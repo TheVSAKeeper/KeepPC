@@ -189,6 +189,110 @@ public static class ConsoleFormatter
         return sb.ToString().TrimEnd();
     }
 
+    public static string FormatSpace(SpaceReport r)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine($"Space {r.CapturedAtLocal:yyyy-MM-dd HH:mm:ss} | Root: {r.RootPath} (top {r.TopCount})");
+        foreach (var d in r.Directories)
+        {
+            sb.AppendLine($"  {d.SizeGb,7:F2} GB  {d.Name}");
+        }
+
+        if (r.LargeRootFiles.Count > 0)
+        {
+            sb.AppendLine("Large root files (>=100 MB):");
+            foreach (var f in r.LargeRootFiles)
+            {
+                sb.AppendLine($"  {f.SizeMb / 1024.0,7:F2} GB  {Path.GetFileName(f.Path)}");
+            }
+        }
+
+        return sb.ToString().TrimEnd();
+    }
+
+    public static string FormatStorage(StorageReport r)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine($"Storage {r.CapturedAtLocal:yyyy-MM-dd HH:mm:ss} | Disks: {r.Disks.Count}");
+        foreach (var d in r.Disks)
+        {
+            var wear = d.WearPct is null ? "-" : $"{d.WearPct}%";
+            var temp = d.TempC is null ? "-" : $"{d.TempC}C";
+            var hrs = d.PowerOnHours is null ? "-" : $"{d.PowerOnHours}h";
+            var unalloc = d.UnallocatedGb >= 0.5 ? $" | Unalloc={d.UnallocatedGb:F1}GB" : string.Empty;
+            sb.AppendLine($"  Disk {d.Number}: {d.FriendlyName} ({d.BusType}/{d.MediaType}) {d.SizeGb:F1}GB{unalloc} | {d.HealthStatus} | Wear={wear} Temp={temp} Hrs={hrs}");
+        }
+
+        if (r.ShadowStorage.Count > 0)
+        {
+            sb.AppendLine("VSS Shadow Storage:");
+            foreach (var v in r.ShadowStorage)
+            {
+                sb.AppendLine($"  {v.Volume} Used={v.Used} | Alloc={v.Allocated} | Max={v.Maximum}");
+            }
+        }
+
+        AppendAnomalies(sb, r.Anomalies);
+        return sb.ToString().TrimEnd();
+    }
+
+    public static string FormatErrors(ErrorsReport r)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine($"Errors {r.CapturedAtLocal:yyyy-MM-dd HH:mm:ss} | Window: {r.Days}d (Critical + Error)");
+        foreach (var ch in r.Channels)
+        {
+            sb.AppendLine($"Channel: {ch.LogName} | Sampled={ch.SampledEvents}");
+            if (!string.IsNullOrEmpty(ch.Error))
+            {
+                sb.AppendLine($"  Error: {ch.Error}");
+                continue;
+            }
+
+            if (ch.TopGroups.Count == 0)
+            {
+                sb.AppendLine("  none");
+                continue;
+            }
+
+            foreach (var g in ch.TopGroups)
+            {
+                var crit = g.CriticalCount > 0 ? $" (crit={g.CriticalCount})" : string.Empty;
+                var detail = string.IsNullOrWhiteSpace(g.SampleDetail) ? string.Empty : $" – {g.SampleDetail}";
+                sb.AppendLine($"  {g.Count,4}x  {g.Provider} [ID {g.EventId}]{crit}{detail}");
+            }
+        }
+
+        return sb.ToString().TrimEnd();
+    }
+
+    public static string FormatServices(ServicesReport r)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine($"Services {r.CapturedAtLocal:yyyy-MM-dd HH:mm:ss}");
+        sb.AppendLine($"AuditPolicy: ProcessCreationIncludeCmdLine_Enabled={r.AuditPolicy.ProcessCreationIncludeCmdLine?.ToString() ?? "-"} | SCENoApplyLegacyAuditPolicy={r.AuditPolicy.SceNoApplyLegacyAuditPolicy?.ToString() ?? "-"}");
+        sb.AppendLine("Key services:");
+        foreach (var s in r.KeyServices)
+        {
+            sb.AppendLine($"  {s.Name}: {s.State} ({s.StartMode})");
+        }
+
+        sb.AppendLine($"Broken auto-start paths ({r.BrokenAutoPaths.Count}):");
+        foreach (var b in r.BrokenAutoPaths)
+        {
+            sb.AppendLine($"  {b.Name} ({b.StartMode}, {b.State}): {b.NormalizedPath}");
+        }
+
+        sb.AppendLine($"Duplicate auto-start binaries ({r.DuplicateAutoBinaries.Count}):");
+        foreach (var d in r.DuplicateAutoBinaries)
+        {
+            sb.AppendLine($"  [{string.Join(", ", d.ServiceNames)}] -> {d.NormalizedPath}");
+        }
+
+        AppendAnomalies(sb, r.Anomalies);
+        return sb.ToString().TrimEnd();
+    }
+
     private static void AppendAnomalies(StringBuilder sb, IReadOnlyList<AnomalyItem> anomalies)
     {
         if (anomalies.Count == 0)

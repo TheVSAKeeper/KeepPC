@@ -125,3 +125,76 @@ public sealed record SnapshotDiffReport(
     IReadOnlyList<string> VolumeFreeDeltas,
     IReadOnlyList<string> ResolvedAnomalies,
     IReadOnlyList<string> NewAnomalies);
+
+public sealed record DirectorySizeEntry(string Name, string FullPath, double SizeGb);
+
+public sealed record SpaceReport(
+    DateTimeOffset CapturedAtLocal,
+    string RootPath,
+    int TopCount,
+    IReadOnlyList<DirectorySizeEntry> Directories,
+    IReadOnlyList<FileMetric> LargeRootFiles);
+
+public sealed record DiskHealthEntry(
+    int Number,
+    string FriendlyName,
+    string BusType,
+    string MediaType,
+    double SizeGb,
+    double UnallocatedGb,
+    string HealthStatus,
+    int? WearPct,
+    int? TempC,
+    long? ReadErrorsUncorrected,
+    long? WriteErrorsUncorrected,
+    int? PowerOnHours);
+
+public sealed record VssShadowStorageEntry(string Volume, string Used, string Allocated, string Maximum);
+
+public sealed record StorageReport(
+    DateTimeOffset CapturedAtLocal,
+    IReadOnlyList<DiskHealthEntry> Disks,
+    IReadOnlyList<VssShadowStorageEntry> ShadowStorage,
+    IReadOnlyList<AnomalyItem> Anomalies);
+
+public sealed record ErrorEventGroup(
+    string Provider,
+    string EventId,
+    int Count,
+    int CriticalCount,
+    string? SampleDetail,
+    DateTimeOffset? LatestUtc);
+
+public sealed record ErrorChannelSummary(
+    string LogName,
+    int Days,
+    int SampledEvents,
+    IReadOnlyList<ErrorEventGroup> TopGroups,
+    string? Error);
+
+public sealed record ErrorsReport(
+    DateTimeOffset CapturedAtLocal,
+    int Days,
+    IReadOnlyList<ErrorChannelSummary> Channels);
+
+public sealed record ServiceAuditEntry(
+    string Name,
+    string DisplayName,
+    bool IsDriver,
+    string State,
+    string StartMode,
+    string RawPath,
+    string NormalizedPath,
+    bool PathExists);
+
+public sealed record DuplicateServiceBinary(string NormalizedPath, IReadOnlyList<string> ServiceNames);
+
+public sealed record AuditPolicyStatus(int? ProcessCreationIncludeCmdLine, int? SceNoApplyLegacyAuditPolicy);
+
+public sealed record ServicesReport(
+    DateTimeOffset CapturedAtLocal,
+    IReadOnlyList<ServiceAuditEntry> KeyServices,
+    AuditPolicyStatus AuditPolicy,
+    IReadOnlyList<ServiceAuditEntry> BrokenAutoPaths,
+    IReadOnlyList<DuplicateServiceBinary> DuplicateAutoBinaries,
+    IReadOnlyList<AnomalyItem> Anomalies);
