@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/KeepPC.Cli/KeepPC.Cli.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/KeepPC.Tests/KeepPC.Tests.csproj" />
+  </Folder>
+</Solution>

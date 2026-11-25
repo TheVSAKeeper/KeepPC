@@ -1,0 +1,453 @@
+using System.Runtime.InteropServices;
+
+namespace KeepPC.Cli.Native;
+
+internal static class Win32
+{
+    internal const uint ProcessQueryLimitedInformation = 0x1000;
+    internal const uint Th32csSnapProcess = 0x00000002;
+    internal const uint ScManagerEnumerateService = 0x0004;
+    internal const uint ServiceQueryConfig = 0x0001;
+    internal const uint ServiceKernelDriver = 0x00000001;
+    internal const uint ServiceFileSystemDriver = 0x00000002;
+    internal const uint ServiceWin32OwnProcess = 0x00000010;
+    internal const uint ServiceWin32ShareProcess = 0x00000020;
+    internal const uint ServiceStateAll = 0x00000003;
+    internal const uint ScEnumProcessInfo = 0;
+    internal const uint PdhFmtDouble = 0x00000200;
+    internal const uint PdhMoreData = 0x800007D2;
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct MemoryStatusEx
+    {
+        public uint Length;
+        public uint MemoryLoad;
+        public ulong TotalPhys;
+        public ulong AvailPhys;
+        public ulong TotalPageFile;
+        public ulong AvailPageFile;
+        public ulong TotalVirtual;
+        public ulong AvailVirtual;
+        public ulong AvailExtendedVirtual;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct IoCounters
+    {
+        public ulong ReadOperationCount;
+        public ulong WriteOperationCount;
+        public ulong OtherOperationCount;
+        public ulong ReadTransferCount;
+        public ulong WriteTransferCount;
+        public ulong OtherTransferCount;
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    internal struct ProcessEntry32
+    {
+        public uint Size;
+        public uint Usage;
+        public uint ProcessId;
+        public nint DefaultHeapId;
+        public uint ModuleId;
+        public uint Threads;
+        public uint ParentProcessId;
+        public int PriClassBase;
+        public uint Flags;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)]
+        public string ExeFile;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct PdhFmtCounterValue
+    {
+        public uint CStatus;
+        public double DoubleValue;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct PdhFmtCounterValueItem
+    {
+        public nint NamePtr;
+        public PdhFmtCounterValue FmtValue;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct ServiceStatusProcess
+    {
+        public uint ServiceType;
+        public uint CurrentState;
+        public uint ControlsAccepted;
+        public uint Win32ExitCode;
+        public uint ServiceSpecificExitCode;
+        public uint CheckPoint;
+        public uint WaitHint;
+        public uint ProcessId;
+        public uint ServiceFlags;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct EnumServiceStatusProcess
+    {
+        public nint ServiceNamePtr;
+        public nint DisplayNamePtr;
+        public ServiceStatusProcess Status;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct QueryServiceConfigStruct
+    {
+        public uint ServiceType;
+        public uint StartType;
+        public uint ErrorControl;
+        public nint BinaryPathNamePtr;
+        public nint LoadOrderGroupPtr;
+        public uint TagId;
+        public nint DependenciesPtr;
+        public nint ServiceStartNamePtr;
+        public nint DisplayNamePtr;
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool GlobalMemoryStatusEx(ref MemoryStatusEx buffer);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    internal static extern nint OpenProcess(uint desiredAccess, [MarshalAs(UnmanagedType.Bool)] bool inheritHandle, int processId);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool CloseHandle(nint handle);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool GetProcessIoCounters(nint processHandle, out IoCounters ioCounters);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    internal static extern nint CreateToolhelp32Snapshot(uint flags, uint processId);
+
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool Process32FirstW(nint snapshot, ref ProcessEntry32 entry);
+
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool Process32NextW(nint snapshot, ref ProcessEntry32 entry);
+
+    [DllImport("pdh.dll", CharSet = CharSet.Unicode)]
+    internal static extern uint PdhOpenQueryW(string? dataSource, nint userData, out nint query);
+
+    [DllImport("pdh.dll", CharSet = CharSet.Unicode)]
+    internal static extern uint PdhAddEnglishCounterW(nint query, string fullCounterPath, nint userData, out nint counter);
+
+    [DllImport("pdh.dll")]
+    internal static extern uint PdhCollectQueryData(nint query);
+
+    [DllImport("pdh.dll")]
+    internal static extern uint PdhGetFormattedCounterValue(nint counter, uint format, out uint type, out PdhFmtCounterValue value);
+
+    [DllImport("pdh.dll", CharSet = CharSet.Unicode)]
+    internal static extern uint PdhGetFormattedCounterArrayW(nint counter, uint format, ref uint bufferSize, out uint itemCount, nint itemBuffer);
+
+    [DllImport("pdh.dll")]
+    internal static extern uint PdhCloseQuery(nint query);
+
+    [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    internal static extern nint OpenSCManagerW(string? machineName, string? databaseName, uint desiredAccess);
+
+    [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    internal static extern nint OpenServiceW(nint scmHandle, string serviceName, uint desiredAccess);
+
+    [DllImport("advapi32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool CloseServiceHandle(nint handle);
+
+    [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool EnumServicesStatusExW(
+        nint scmHandle,
+        uint infoLevel,
+        uint serviceType,
+        uint serviceState,
+        nint services,
+        uint bufSize,
+        out uint bytesNeeded,
+        out uint servicesReturned,
+        ref uint resumeHandle,
+        string? groupName);
+
+    [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool QueryServiceConfigW(
+        nint serviceHandle,
+        nint serviceConfig,
+        uint bufSize,
+        out uint bytesNeeded);
+
+    internal static Dictionary<int, (int ParentPid, string ExeName)> GetProcessParentMap()
+    {
+        var map = new Dictionary<int, (int, string)>();
+        var snap = CreateToolhelp32Snapshot(Th32csSnapProcess, 0);
+        if (snap == nint.Zero || snap == -1)
+        {
+            return map;
+        }
+
+        try
+        {
+            var entry = new ProcessEntry32 { Size = (uint)Marshal.SizeOf<ProcessEntry32>() };
+            if (!Process32FirstW(snap, ref entry))
+            {
+                return map;
+            }
+
+            do
+            {
+                map[(int)entry.ProcessId] = ((int)entry.ParentProcessId, entry.ExeFile ?? string.Empty);
+            }
+            while (Process32NextW(snap, ref entry));
+        }
+        finally
+        {
+            CloseHandle(snap);
+        }
+
+        return map;
+    }
+
+    internal static bool TryGetProcessIo(int pid, out IoCounters counters)
+    {
+        counters = default;
+        var h = OpenProcess(ProcessQueryLimitedInformation, false, pid);
+        if (h == nint.Zero)
+        {
+            return false;
+        }
+
+        try
+        {
+            return GetProcessIoCounters(h, out counters);
+        }
+        finally
+        {
+            CloseHandle(h);
+        }
+    }
+
+    internal static MemoryStatusEx GetMemoryStatus()
+    {
+        var status = new MemoryStatusEx { Length = (uint)Marshal.SizeOf<MemoryStatusEx>() };
+        GlobalMemoryStatusEx(ref status);
+        return status;
+    }
+
+    internal static List<ServiceEntry> EnumerateServices(bool driversOnly)
+    {
+        var result = new List<ServiceEntry>();
+        var scm = OpenSCManagerW(null, null, ScManagerEnumerateService);
+        if (scm == nint.Zero)
+        {
+            return result;
+        }
+
+        try
+        {
+            var svcType = driversOnly
+                ? ServiceKernelDriver | ServiceFileSystemDriver
+                : ServiceWin32OwnProcess | ServiceWin32ShareProcess;
+            uint resume = 0;
+            EnumServicesStatusExW(scm, ScEnumProcessInfo, svcType, ServiceStateAll, nint.Zero, 0, out var needed, out _, ref resume, null);
+            if (needed == 0)
+            {
+                return result;
+            }
+
+            var buf = Marshal.AllocHGlobal((int)needed);
+            try
+            {
+                resume = 0;
+                if (!EnumServicesStatusExW(scm, ScEnumProcessInfo, svcType, ServiceStateAll, buf, needed, out _, out var count, ref resume, null))
+                {
+                    return result;
+                }
+
+                var itemSize = Marshal.SizeOf<EnumServiceStatusProcess>();
+                for (var i = 0; i < count; i++)
+                {
+                    var item = Marshal.PtrToStructure<EnumServiceStatusProcess>(buf + i * itemSize);
+                    var name = Marshal.PtrToStringUni(item.ServiceNamePtr) ?? string.Empty;
+                    var display = Marshal.PtrToStringUni(item.DisplayNamePtr) ?? string.Empty;
+                    var state = item.Status.CurrentState switch
+                    {
+                        1 => "Stopped",
+                        4 => "Running",
+                        2 => "StartPending",
+                        3 => "StopPending",
+                        _ => item.Status.CurrentState.ToString()
+                    };
+                    var (startMode, path) = QueryStartAndPath(scm, name);
+                    result.Add(new ServiceEntry(name, display, state, startMode, (int)item.Status.ProcessId, path));
+                }
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(buf);
+            }
+        }
+        finally
+        {
+            CloseServiceHandle(scm);
+        }
+
+        return result;
+    }
+
+    private static (string StartMode, string Path) QueryStartAndPath(nint scm, string name)
+    {
+        var h = OpenServiceW(scm, name, ServiceQueryConfig);
+        if (h == nint.Zero)
+        {
+            return ("Unknown", string.Empty);
+        }
+
+        try
+        {
+            QueryServiceConfigW(h, nint.Zero, 0, out var needed);
+            if (needed == 0)
+            {
+                return ("Unknown", string.Empty);
+            }
+
+            var buf = Marshal.AllocHGlobal((int)needed);
+            try
+            {
+                if (!QueryServiceConfigW(h, buf, needed, out _))
+                {
+                    return ("Unknown", string.Empty);
+                }
+
+                var cfg = Marshal.PtrToStructure<QueryServiceConfigStruct>(buf);
+                var start = cfg.StartType switch
+                {
+                    0 => "Boot",
+                    1 => "System",
+                    2 => "Auto",
+                    3 => "Manual",
+                    4 => "Disabled",
+                    _ => cfg.StartType.ToString()
+                };
+                var path = Marshal.PtrToStringUni(cfg.BinaryPathNamePtr) ?? string.Empty;
+                return (start, path);
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(buf);
+            }
+        }
+        finally
+        {
+            CloseServiceHandle(h);
+        }
+    }
+
+    internal sealed record ServiceEntry(string Name, string DisplayName, string State, string StartMode, int ProcessId, string Path);
+}
+
+internal sealed class PdhSampler : IDisposable
+{
+    private nint _query;
+    private readonly Dictionary<string, nint> _counters = new(StringComparer.OrdinalIgnoreCase);
+
+    internal PdhSampler()
+    {
+        if (Win32.PdhOpenQueryW(null, nint.Zero, out _query) != 0)
+        {
+            _query = nint.Zero;
+        }
+    }
+
+    internal void Add(string key, string englishPath)
+    {
+        if (_query == nint.Zero)
+        {
+            return;
+        }
+
+        if (Win32.PdhAddEnglishCounterW(_query, englishPath, nint.Zero, out var handle) == 0)
+        {
+            _counters[key] = handle;
+        }
+    }
+
+    internal bool Collect()
+    {
+        return _query != nint.Zero && Win32.PdhCollectQueryData(_query) == 0;
+    }
+
+    internal double? ReadScalar(string key)
+    {
+        if (!_counters.TryGetValue(key, out var handle))
+        {
+            return null;
+        }
+
+        var status = Win32.PdhGetFormattedCounterValue(handle, Win32.PdhFmtDouble, out _, out var value);
+        return status == 0 && value.CStatus == 0 ? value.DoubleValue : null;
+    }
+
+    internal Dictionary<string, double> ReadArray(string key)
+    {
+        var result = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+        if (!_counters.TryGetValue(key, out var handle))
+        {
+            return result;
+        }
+
+        uint bufSize = 0;
+        var status = Win32.PdhGetFormattedCounterArrayW(handle, Win32.PdhFmtDouble, ref bufSize, out var count, nint.Zero);
+        if (status != Win32.PdhMoreData || bufSize == 0)
+        {
+            return result;
+        }
+
+        var buf = Marshal.AllocHGlobal((int)bufSize);
+        try
+        {
+            if (Win32.PdhGetFormattedCounterArrayW(handle, Win32.PdhFmtDouble, ref bufSize, out count, buf) != 0)
+            {
+                return result;
+            }
+
+            var itemSize = Marshal.SizeOf<Win32.PdhFmtCounterValueItem>();
+            for (var i = 0; i < count; i++)
+            {
+                var item = Marshal.PtrToStructure<Win32.PdhFmtCounterValueItem>(buf + i * itemSize);
+                if (item.FmtValue.CStatus != 0)
+                {
+                    continue;
+                }
+
+                var name = Marshal.PtrToStringUni(item.NamePtr) ?? string.Empty;
+                if (!string.IsNullOrEmpty(name))
+                {
+                    result[name] = item.FmtValue.DoubleValue;
+                }
+            }
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(buf);
+        }
+
+        return result;
+    }
+
+    public void Dispose()
+    {
+        if (_query != nint.Zero)
+        {
+            Win32.PdhCloseQuery(_query);
+            _query = nint.Zero;
+        }
+    }
+}

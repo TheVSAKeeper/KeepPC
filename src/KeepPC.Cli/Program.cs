@@ -1,0 +1,135 @@
+using System.Text;
+using System.Text.Json;
+using KeepPC.Cli.Collectors;
+using KeepPC.Cli.Formatting;
+using KeepPC.Cli.Models;
+
+namespace KeepPC.Cli;
+
+public static class Program
+{
+    public static int Main(string[] args)
+    {
+        Console.OutputEncoding = Encoding.UTF8;
+        if (args.Length == 0 || args[0] is "-h" or "--help" or "help")
+        {
+            PrintHelp();
+            return 0;
+        }
+
+        var command = args[0].ToLowerInvariant();
+        var asJson = args.Any(a => a is "--json" or "-j");
+        var seconds = ParseIntOption(args, "--seconds", 3);
+        var minutes = ParseIntOption(args, "--minutes", 5);
+        var savePath = ParseStringOption(args, "--save");
+
+        try
+        {
+            switch (command)
+            {
+                case "snapshot":
+                {
+                    var report = SystemCollector.CollectSnapshot(seconds);
+                    if (!string.IsNullOrWhiteSpace(savePath))
+                    {
+                        var dir = Path.GetDirectoryName(Path.GetFullPath(savePath));
+                        if (!string.IsNullOrEmpty(dir))
+                        {
+                            Directory.CreateDirectory(dir);
+                        }
+
+                        File.WriteAllText(savePath, ConsoleFormatter.ToJson(report), new UTF8Encoding(false));
+                    }
+
+                    Console.WriteLine(asJson ? ConsoleFormatter.ToJson(report) : ConsoleFormatter.FormatSnapshot(report));
+                    return 0;
+                }
+                case "disk":
+                {
+                    var report = SystemCollector.CollectDisk(seconds);
+                    Console.WriteLine(asJson ? ConsoleFormatter.ToJson(report) : ConsoleFormatter.FormatDisk(report));
+                    return 0;
+                }
+                case "procs":
+                {
+                    var report = SystemCollector.CollectProcs(seconds);
+                    Console.WriteLine(asJson ? ConsoleFormatter.ToJson(report) : ConsoleFormatter.FormatProcs(report));
+                    return 0;
+                }
+                case "hardware":
+                {
+                    var report = SystemCollector.CollectHardware();
+                    Console.WriteLine(asJson ? ConsoleFormatter.ToJson(report) : ConsoleFormatter.FormatHardware(report));
+                    return 0;
+                }
+                case "startup":
+                {
+                    var report = SystemCollector.CollectStartup();
+                    Console.WriteLine(asJson ? ConsoleFormatter.ToJson(report) : ConsoleFormatter.FormatStartup(report));
+                    return 0;
+                }
+                case "eventlog":
+                {
+                    var report = SystemCollector.CollectEventLog(minutes);
+                    Console.WriteLine(asJson ? ConsoleFormatter.ToJson(report) : ConsoleFormatter.FormatEventLog(report));
+                    return 0;
+                }
+                case "diff":
+                {
+                    var positional = args.Skip(1).Where(a => !a.StartsWith('-')).ToList();
+                    if (positional.Count < 2)
+                    {
+                        Console.Error.WriteLine("Usage: keeppc diff <before.json> <after.json> [--json]");
+                        return 2;
+                    }
+
+                    var before = JsonSerializer.Deserialize<SnapshotReport>(File.ReadAllText(positional[0]), ConsoleFormatter.JsonOptions)
+                        ?? throw new InvalidOperationException($"Invalid snapshot JSON: {positional[0]}");
+                    var after = JsonSerializer.Deserialize<SnapshotReport>(File.ReadAllText(positional[1]), ConsoleFormatter.JsonOptions)
+                        ?? throw new InvalidOperationException($"Invalid snapshot JSON: {positional[1]}");
+                    var diff = SystemCollector.ComputeDiff(before, after);
+                    Console.WriteLine(asJson ? ConsoleFormatter.ToJson(diff) : ConsoleFormatter.FormatDiff(diff));
+                    return 0;
+                }
+                default:
+                    Console.Error.WriteLine($"Unknown command: {command}");
+                    PrintHelp();
+                    return 2;
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"ERROR: {ex.Message}");
+            return 1;
+        }
+    }
+
+    private static int ParseIntOption(string[] args, string flag, int fallback)
+    {
+        var idx = Array.IndexOf(args, flag);
+        return idx >= 0 && idx + 1 < args.Length && int.TryParse(args[idx + 1], out var val) ? val : fallback;
+    }
+
+    private static string? ParseStringOption(string[] args, string flag)
+    {
+        var idx = Array.IndexOf(args, flag);
+        return idx >= 0 && idx + 1 < args.Length ? args[idx + 1] : null;
+    }
+
+    private static void PrintHelp()
+    {
+        Console.WriteLine(
+            """
+            keeppc — lightweight Windows PC diagnostics CLI (.NET 11)
+
+            Commands:
+              snapshot [--seconds 3] [--json] [--save <file>]   Full system snapshot + anomaly list
+              disk     [--seconds 3] [--json]                   Disks, I/O, SearchIndexer, nvlog, .evtx sizes
+              procs    [--seconds 3] [--json]                   Process groups, spinners, leaks, orphans
+              hardware [--json]                                 Power scheme, CPU counters, MSR drivers, GPU
+              startup  [--json]                                 Run keys, Startup folders, tasks, auto drivers
+              eventlog [--minutes 5] [--json]                   Sysmon/Security volume and top Event IDs
+              diff     <before.json> <after.json> [--json]      Compare two saved snapshots
+            """);
+    }
+}
