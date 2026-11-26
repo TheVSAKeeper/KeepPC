@@ -18,18 +18,43 @@ internal static class BootCheck
             $type = if ($typeEvent) { [int]$typeEvent.Properties[0].Value }
             $session = (Get-Process -Id $PID).SessionId
             $shell = Get-Process explorer -ErrorAction Ignore | Where-Object SessionId -eq $session | Sort-Object StartTime | Select-Object -First 1
+            $tracked = @{
+                'CodexSandboxService.OpenAI.Codex' = 1003
+                'Microsoft-Windows-CertificateServicesClient-CertEnroll' = 87
+                'Universal Print' = 1
+                'Microsoft-Windows-DistributedCOM' = 10010
+                'Microsoft-Windows-Windows Firewall With Advanced Security' = 2042
+            }
             $events = foreach ($log in 'Application','System') {
                 try {
                     $entries = Get-WinEvent -FilterHashtable @{LogName=$log;Level=1,2;StartTime=$boot} -ErrorAction Stop
                 } catch { if ($_.FullyQualifiedErrorId -like 'NoMatchingEventsFound*') { continue }; throw }
                 foreach ($entry in $entries) {
-                    if ($entry.Id -in 1003,87,1,10010,2042) {
+                    if ($tracked[$entry.ProviderName] -eq $entry.Id) {
                         [ordered]@{Provider=$entry.ProviderName;Id=$entry.Id;Time=$entry.TimeCreated.ToString('o');AfterShellStart=if($shell){$entry.TimeCreated -ge $shell.StartTime}}
                     }
                 }
             }
             $tpm = try { Get-Tpm -ErrorAction Stop | Select-Object TpmReady,RestartPending,LockedOut } catch { $null }
-            [ordered]@{Boot=$boot.ToString('o');BootType=$type;Captured=(Get-Date).ToString('o');ShellStarted=if($shell){$shell.StartTime.ToString('o')};AmdService=[string](Get-Service amd3dvcacheSvc -ErrorAction Ignore).Status;AmdUserHelper=@(Get-Process amd3dvcacheUser -ErrorAction Ignore | Where-Object SessionId -eq $session).Count;CodexService=[string](Get-Service CodexSandboxService.OpenAI.Codex -ErrorAction Ignore).Status;Tpm=$tpm;Events=@($events | Where-Object {$_})} | ConvertTo-Json -Depth 4
+            $cowork = try { [string](Get-Service CoworkVMService).Status }
+                catch { if ($_.FullyQualifiedErrorId -like 'NoServiceFoundForGivenName*') { 'Absent' } else { 'Unknown' } }
+            $registered = try { [bool](Get-AppxPackage -Name Claude) } catch { $null }
+            $stagedPath = Join-Path $env:ProgramFiles 'WindowsApps\Claude_1.15962.1.0_x64__pzs8sxrjxfjjc'
+            $staged = try { (Get-Item -LiteralPath $stagedPath -Force).PSIsContainer }
+                catch [System.UnauthorizedAccessException] { $null }
+                catch [System.Management.Automation.ItemNotFoundException] { $false }
+                catch { $null }
+            [ordered]@{
+                Boot=$boot.ToString('o'); BootType=$type; Captured=(Get-Date).ToString('o')
+                ShellStarted=$(if($shell){$shell.StartTime.ToString('o')})
+                AmdService=[string](Get-Service amd3dvcacheSvc -ErrorAction Ignore).Status
+                AmdUserHelper=@(Get-Process amd3dvcacheUser -ErrorAction Ignore | Where-Object SessionId -eq $session).Count
+                CodexService=[string](Get-Service CodexSandboxService.OpenAI.Codex -ErrorAction Ignore).Status
+                CoworkService=$cowork; ClaudeDesktopRegisteredForUser=$registered
+                ClaudeStagedPath=$stagedPath; ClaudeStagedDirectoryPresent=$staged
+                Tpm=$tpm; CertificateEnrollmentSuccessConfirmed=$null
+                Events=@($events | Where-Object {$_})
+            } | ConvertTo-Json -Depth 4
             """;
         var shell = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
         var result = ProcessRunner.Run(shell, ["-NoProfile", "-NonInteractive", "-Command", script], 60000);
