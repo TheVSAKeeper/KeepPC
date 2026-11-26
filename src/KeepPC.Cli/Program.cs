@@ -96,6 +96,8 @@ public static class Program
                     Console.WriteLine(asJson ? ConsoleFormatter.ToJson(report) : ConsoleFormatter.FormatErrors(report));
                     return 0;
                 }
+                case "boot-check":
+                    return BootCheck.Run(savePath, ParseStringOption(args, "--after"));
                 case "services":
                 {
                     var report = SystemCollector.CollectServices();
@@ -176,6 +178,7 @@ public static class Program
             keeppc – lightweight Windows PC diagnostics CLI (.NET 11)
 
             Commands:
+              boot-check [--after <timestamp> --save <path>]    Post-logon diagnostics, JSON; saves first qualifying full boot
               snapshot [--seconds 3] [--json] [--save <file>]   Full system snapshot + anomaly list
               disk     [--seconds 3] [--json]                   Disks, I/O, SearchIndexer, nvlog, .evtx sizes
               space    [path] [--top 12] [--json]               Parallel folder size breakdown (default C:\)
