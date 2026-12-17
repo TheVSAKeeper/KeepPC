@@ -31,95 +31,95 @@ public static class Program
             switch (command)
             {
                 case "snapshot":
-                {
-                    var report = SystemCollector.CollectSnapshot(seconds);
-                    if (!string.IsNullOrWhiteSpace(savePath))
                     {
-                        var dir = Path.GetDirectoryName(Path.GetFullPath(savePath));
-                        if (!string.IsNullOrEmpty(dir))
+                        var report = SystemCollector.CollectSnapshot(seconds);
+                        if (!string.IsNullOrWhiteSpace(savePath))
                         {
-                            Directory.CreateDirectory(dir);
+                            var dir = Path.GetDirectoryName(Path.GetFullPath(savePath));
+                            if (!string.IsNullOrEmpty(dir))
+                            {
+                                Directory.CreateDirectory(dir);
+                            }
+
+                            File.WriteAllText(savePath, ConsoleFormatter.ToJson(report), new UTF8Encoding(false));
                         }
 
-                        File.WriteAllText(savePath, ConsoleFormatter.ToJson(report), new UTF8Encoding(false));
+                        Console.WriteLine(asJson ? ConsoleFormatter.ToJson(report) : ConsoleFormatter.FormatSnapshot(report));
+                        return 0;
                     }
-
-                    Console.WriteLine(asJson ? ConsoleFormatter.ToJson(report) : ConsoleFormatter.FormatSnapshot(report));
-                    return 0;
-                }
                 case "disk":
-                {
-                    var report = SystemCollector.CollectDisk(seconds);
-                    Console.WriteLine(asJson ? ConsoleFormatter.ToJson(report) : ConsoleFormatter.FormatDisk(report));
-                    return 0;
-                }
+                    {
+                        var report = SystemCollector.CollectDisk(seconds);
+                        Console.WriteLine(asJson ? ConsoleFormatter.ToJson(report) : ConsoleFormatter.FormatDisk(report));
+                        return 0;
+                    }
                 case "procs":
-                {
-                    var report = SystemCollector.CollectProcs(seconds);
-                    Console.WriteLine(asJson ? ConsoleFormatter.ToJson(report) : ConsoleFormatter.FormatProcs(report));
-                    return 0;
-                }
+                    {
+                        var report = SystemCollector.CollectProcs(seconds);
+                        Console.WriteLine(asJson ? ConsoleFormatter.ToJson(report) : ConsoleFormatter.FormatProcs(report));
+                        return 0;
+                    }
                 case "hardware":
-                {
-                    var report = SystemCollector.CollectHardware();
-                    Console.WriteLine(asJson ? ConsoleFormatter.ToJson(report) : ConsoleFormatter.FormatHardware(report));
-                    return 0;
-                }
+                    {
+                        var report = SystemCollector.CollectHardware();
+                        Console.WriteLine(asJson ? ConsoleFormatter.ToJson(report) : ConsoleFormatter.FormatHardware(report));
+                        return 0;
+                    }
                 case "startup":
-                {
-                    var report = SystemCollector.CollectStartup();
-                    Console.WriteLine(asJson ? ConsoleFormatter.ToJson(report) : ConsoleFormatter.FormatStartup(report));
-                    return 0;
-                }
+                    {
+                        var report = SystemCollector.CollectStartup();
+                        Console.WriteLine(asJson ? ConsoleFormatter.ToJson(report) : ConsoleFormatter.FormatStartup(report));
+                        return 0;
+                    }
                 case "eventlog":
-                {
-                    var report = SystemCollector.CollectEventLog(minutes);
-                    Console.WriteLine(asJson ? ConsoleFormatter.ToJson(report) : ConsoleFormatter.FormatEventLog(report));
-                    return 0;
-                }
+                    {
+                        var report = SystemCollector.CollectEventLog(minutes);
+                        Console.WriteLine(asJson ? ConsoleFormatter.ToJson(report) : ConsoleFormatter.FormatEventLog(report));
+                        return 0;
+                    }
                 case "space":
-                {
-                    var rootPath = positional.Count > 0 ? positional[0] : @"C:\";
-                    var report = SystemCollector.CollectSpace(rootPath, top);
-                    Console.WriteLine(asJson ? ConsoleFormatter.ToJson(report) : ConsoleFormatter.FormatSpace(report));
-                    return 0;
-                }
+                    {
+                        var rootPath = positional.Count > 0 ? positional[0] : @"C:\";
+                        var report = SystemCollector.CollectSpace(rootPath, top);
+                        Console.WriteLine(asJson ? ConsoleFormatter.ToJson(report) : ConsoleFormatter.FormatSpace(report));
+                        return 0;
+                    }
                 case "storage":
-                {
-                    var report = SystemCollector.CollectStorage();
-                    Console.WriteLine(asJson ? ConsoleFormatter.ToJson(report) : ConsoleFormatter.FormatStorage(report));
-                    return 0;
-                }
+                    {
+                        var report = SystemCollector.CollectStorage();
+                        Console.WriteLine(asJson ? ConsoleFormatter.ToJson(report) : ConsoleFormatter.FormatStorage(report));
+                        return 0;
+                    }
                 case "errors":
-                {
-                    var report = SystemCollector.CollectErrors(days, top);
-                    Console.WriteLine(asJson ? ConsoleFormatter.ToJson(report) : ConsoleFormatter.FormatErrors(report));
-                    return 0;
-                }
+                    {
+                        var report = SystemCollector.CollectErrors(days, top);
+                        Console.WriteLine(asJson ? ConsoleFormatter.ToJson(report) : ConsoleFormatter.FormatErrors(report));
+                        return 0;
+                    }
                 case "boot-check":
                     return BootCheck.Run(savePath, ParseStringOption(args, "--after"));
                 case "services":
-                {
-                    var report = SystemCollector.CollectServices();
-                    Console.WriteLine(asJson ? ConsoleFormatter.ToJson(report) : ConsoleFormatter.FormatServices(report));
-                    return 0;
-                }
-                case "diff":
-                {
-                    if (positional.Count < 2)
                     {
-                        Console.Error.WriteLine("Usage: keeppc diff <before.json> <after.json> [--json]");
-                        return 2;
+                        var report = SystemCollector.CollectServices();
+                        Console.WriteLine(asJson ? ConsoleFormatter.ToJson(report) : ConsoleFormatter.FormatServices(report));
+                        return 0;
                     }
+                case "diff":
+                    {
+                        if (positional.Count < 2)
+                        {
+                            Console.Error.WriteLine("Usage: keeppc diff <before.json> <after.json> [--json]");
+                            return 2;
+                        }
 
-                    var before = JsonSerializer.Deserialize<SnapshotReport>(File.ReadAllText(positional[0]), ConsoleFormatter.JsonOptions)
-                        ?? throw new InvalidOperationException($"Invalid snapshot JSON: {positional[0]}");
-                    var after = JsonSerializer.Deserialize<SnapshotReport>(File.ReadAllText(positional[1]), ConsoleFormatter.JsonOptions)
-                        ?? throw new InvalidOperationException($"Invalid snapshot JSON: {positional[1]}");
-                    var diff = SystemCollector.ComputeDiff(before, after);
-                    Console.WriteLine(asJson ? ConsoleFormatter.ToJson(diff) : ConsoleFormatter.FormatDiff(diff));
-                    return 0;
-                }
+                        var before = JsonSerializer.Deserialize<SnapshotReport>(File.ReadAllText(positional[0]), ConsoleFormatter.JsonOptions)
+                            ?? throw new InvalidOperationException($"Invalid snapshot JSON: {positional[0]}");
+                        var after = JsonSerializer.Deserialize<SnapshotReport>(File.ReadAllText(positional[1]), ConsoleFormatter.JsonOptions)
+                            ?? throw new InvalidOperationException($"Invalid snapshot JSON: {positional[1]}");
+                        var diff = SystemCollector.ComputeDiff(before, after);
+                        Console.WriteLine(asJson ? ConsoleFormatter.ToJson(diff) : ConsoleFormatter.FormatDiff(diff));
+                        return 0;
+                    }
                 default:
                     Console.Error.WriteLine($"Unknown command: {command}");
                     PrintHelp();

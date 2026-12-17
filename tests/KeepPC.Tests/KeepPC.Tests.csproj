@@ -2,11 +2,9 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net11.0-windows</TargetFramework>
-    <ImplicitUsings>enable</ImplicitUsings>
-    <Nullable>enable</Nullable>
-    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="TUnit" Version="1.90.2" />
     <ProjectReference Include="..\..\src\KeepPC.Cli\KeepPC.Cli.csproj" />
   </ItemGroup>
 </Project>

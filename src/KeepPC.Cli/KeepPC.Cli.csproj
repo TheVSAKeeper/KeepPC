@@ -4,8 +4,5 @@
     <TargetFramework>net11.0-windows</TargetFramework>
     <AssemblyName>keeppc</AssemblyName>
     <RootNamespace>KeepPC.Cli</RootNamespace>
-    <ImplicitUsings>enable</ImplicitUsings>
-    <Nullable>enable</Nullable>
-    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
 </Project>

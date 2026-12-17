@@ -7,3 +7,4 @@ publish/
 /.codex/config.toml
 /.mcp.json
 /.claude/settings.local.json
+TestResults/
