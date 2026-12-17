@@ -2,6 +2,7 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net11.0-windows</TargetFramework>
+    <PublishSingleFile>true</PublishSingleFile>
     <AssemblyName>keeppc</AssemblyName>
     <RootNamespace>KeepPC.Cli</RootNamespace>
   </PropertyGroup>
