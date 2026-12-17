@@ -96,9 +96,9 @@ public sealed class ShellTests
         await Assert.That(reopened.Rows.Single().Title).IsEqualTo("LAN;1");
         reopened.Display(Report(report.SessionId, 3));
         await Assert.That(reopened.Rows.Single().Title).IsEqualTo("Процессор");
-        reopened.SetResource(reopened.Resources.Last(), true);
+        reopened.SetResource(reopened.Resources[^1], true);
         await Assert.That(reopened.Rows.Count).IsEqualTo(2);
-        reopened.SetResource(reopened.Rows.First(), false);
+        reopened.SetResource(reopened.Rows[0], false);
         reopened.ShowAllResources();
         await Assert.That(reopened.Rows.Count).IsEqualTo(2);
     }
@@ -178,12 +178,12 @@ public sealed class ShellTests
         };
         var dashboard = new DashboardViewModel(new ClipboardDouble(), new(), store);
         dashboard.Display(report);
-        dashboard.Selected = dashboard.Rows.Last();
+        dashboard.Selected = dashboard.Rows[^1];
         dashboard.SetCard("write", false);
         dashboard.SetCard("transfer", true);
         var reopened = new DashboardViewModel(new ClipboardDouble(), new(), store);
         reopened.Display(report);
-        reopened.Selected = reopened.Rows.Last();
+        reopened.Selected = reopened.Rows[^1];
         reopened.Seek(0);
         await Assert.That(reopened.Cards.Single(c => c.Title == "Суммарно").Value).IsEqualTo("3 МБ/с");
         await Assert.That(reopened.Cards.Any(c => c.Title == "Запись")).IsFalse();
@@ -286,7 +286,7 @@ public sealed class ShellTests
         dashboard.SetHidden(true);
         dashboard.Display(Report(Guid.NewGuid(), 7));
         await Assert.That(card.State).IsEqualTo(DiagnosticsCardState.Ok);
-        await Assert.That(card.Rows.Last().Value).IsEqualTo("7");
+        await Assert.That(card.Rows[^1].Value).IsEqualTo("7");
         dashboard.ShowError("Нет связи");
         await Assert.That(card.State).IsEqualTo(DiagnosticsCardState.Error);
     }

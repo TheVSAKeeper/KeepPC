@@ -23,7 +23,7 @@ internal static class MonitorCommand
                 continue;
             }
 
-            if (++i == args.Length) throw new ArgumentException($"Отсутствует значение {flag}.");
+            if (++i == args.Length) throw new ArgumentException($"Отсутствует значение {flag}.", nameof(args));
             var value = args[i];
             if (!collect && flag == "--sample")
             {
@@ -36,7 +36,7 @@ internal static class MonitorCommand
                 continue;
             }
             if (!int.TryParse(value, out var number) || number <= 0)
-                throw new ArgumentException($"Для {flag} требуется положительное целое число.");
+                throw new ArgumentException($"Для {flag} требуется положительное целое число.", nameof(args));
             switch (flag)
             {
                 case "--seconds" when collect: seconds = number; break;
@@ -44,7 +44,7 @@ internal static class MonitorCommand
                 case "--samples" when collect: count = number; break;
                 case "--pid" when !collect: pid = number; break;
                 case "--top" when !collect: top = number; break;
-                default: throw new ArgumentException($"Неизвестный параметр {flag}.");
+                default: throw new ArgumentException($"Неизвестный параметр {flag}.", nameof(args));
             }
         }
 
@@ -124,6 +124,6 @@ internal static class MonitorCommand
             var factor = value[^1] switch { 's' => 1, 'm' => 60, 'h' => 3600, _ => 0 };
             if (factor > 0 && amount <= int.MaxValue / factor) return amount * factor;
         }
-        throw new ArgumentException("Укажите период в секундах, минутах или часах, например --last 5m.");
+        throw new ArgumentException("Укажите период в секундах, минутах или часах, например --last 5m.", nameof(value));
     }
 }

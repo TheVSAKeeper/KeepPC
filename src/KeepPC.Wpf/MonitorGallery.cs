@@ -11,8 +11,8 @@ namespace KeepPC.Wpf;
 
 internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel shell, string input) : IGalleryHost
 {
-    private readonly HistoryReport _report = JsonSerializer.Deserialize<HistoryReport>(File.ReadAllText(input),
-        new JsonSerializerOptions { Converters = { new JsonStringEnumConverter() } })
+    private static readonly JsonSerializerOptions Options = new() { Converters = { new JsonStringEnumConverter() } };
+    private readonly HistoryReport _report = JsonSerializer.Deserialize<HistoryReport>(File.ReadAllText(input), Options)
         ?? throw new InvalidDataException("Нет данных истории.");
 
     private readonly ProcessDetails _details = new();
@@ -86,7 +86,7 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
             var header = ViewCapture.Find(window, target) ?? throw new InvalidOperationException(target);
             if (header is System.Windows.Controls.ListBox list)
             {
-                var row = dashboard.Rows.FirstOrDefault(r => r.Subtitle != null) ?? dashboard.Rows.First();
+                var row = dashboard.Rows.FirstOrDefault(r => r.Subtitle != null) ?? dashboard.Rows[0];
                 list.ScrollIntoView(row);
                 list.UpdateLayout();
                 header = (FrameworkElement)list.ItemContainerGenerator.ContainerFromItem(row);

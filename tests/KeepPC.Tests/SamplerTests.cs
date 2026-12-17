@@ -13,7 +13,7 @@ public sealed class SamplerTests
         await Assert.That(samples.MoveNext()).IsTrue();
         var first = samples.Current;
         await Assert.That(first.Processes.Any(p => p.Pid == Environment.ProcessId && p.HasCpuRate == true && p.Threads > 0)).IsTrue();
-        stop.Cancel();
+        await stop.CancelAsync();
         await Assert.That(samples.MoveNext()).IsFalse();
         var restarted = WindowsSampler.Observe(TimeSpan.FromMilliseconds(20), CancellationToken.None).First();
         await Assert.That(restarted.Elapsed > TimeSpan.Zero).IsTrue();
@@ -31,7 +31,7 @@ public sealed class SamplerTests
     public async Task CoreHasNoPlatformDependencies()
     {
         var references = typeof(Core.Diagnostics).Assembly.GetReferencedAssemblies();
-        await Assert.That(references.Any(r => r.Name!.StartsWith("KeepPC.") ||
-            r.Name.StartsWith("Presentation") || r.Name == "WindowsBase")).IsFalse();
+        await Assert.That(references.Any(r => r.Name!.StartsWith("KeepPC.", StringComparison.Ordinal) ||
+            r.Name.StartsWith("Presentation", StringComparison.Ordinal) || r.Name == "WindowsBase")).IsFalse();
     }
 }

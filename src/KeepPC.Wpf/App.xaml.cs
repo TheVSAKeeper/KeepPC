@@ -81,7 +81,7 @@ public partial class App : Application
                     Height = 830
                 }, (pages, _) => pages);
             else if (e.Args is ["--measure", var duration, _] && (!int.TryParse(duration, out seconds) || seconds <= 0))
-                throw new ArgumentException("Укажите длительность замера в секундах.");
+                throw new ArgumentException("Укажите длительность замера в секундах.", nameof(e));
 
             _settings = new SettingsStore(gallery != null || seconds > 0
                 ? Path.Combine(Path.GetTempPath(), Path.GetRandomFileName())
@@ -114,7 +114,7 @@ public partial class App : Application
         catch (Exception ex)
         {
             _logging?.CreateLogger<App>().LogError(ex, "Ошибка запуска KeepPC");
-            Console.Error.WriteLine(ex);
+            await Console.Error.WriteLineAsync(ex.ToString());
             if (e.Args.Length == 0) MessageBox.Show("Не удалось открыть монитор. Подробности в журнале KeepPC.", "KeepPC");
             Shutdown(1);
         }
@@ -161,7 +161,7 @@ public partial class App : Application
         }
         catch (Exception ex)
         {
-            Console.Error.WriteLine(ex);
+            await Console.Error.WriteLineAsync(ex.ToString());
             Shutdown(1);
         }
         finally

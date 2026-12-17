@@ -8,10 +8,10 @@
   </PropertyGroup>
   <ItemGroup>
     <Resource Include="Resources/KeepPC.ico" />
-    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="11.0.0" />
-    <PackageReference Include="KeepShell.Themes" Version="0.1.613" />
-    <PackageReference Include="KeepShell.Automation" Version="0.1.613" />
-    <PackageReference Include="KeepShell" Version="0.1.613" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+    <PackageReference Include="KeepShell.Themes" />
+    <PackageReference Include="KeepShell.Automation" />
+    <PackageReference Include="KeepShell" />
     <ProjectReference Include="../KeepPC.Monitor/KeepPC.Monitor.csproj" />
   </ItemGroup>
 </Project>

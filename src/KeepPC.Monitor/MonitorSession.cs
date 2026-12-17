@@ -47,7 +47,7 @@ public sealed class MonitorSession
             }
         });
         await Task.WhenAny(server, sampler);
-        lifetime.Cancel();
+        await lifetime.CancelAsync();
         try
         {
             await Task.WhenAll(server, sampler);
@@ -73,7 +73,7 @@ public sealed class MonitorSession
                 }
                 catch
                 {
-                    pipe.Dispose();
+                    await pipe.DisposeAsync();
                     throw;
                 }
                 clients.Add(ReplyAsync(pipe, history, stop.Token));
@@ -82,7 +82,7 @@ public sealed class MonitorSession
         }
         finally
         {
-            stop.Cancel();
+            await stop.CancelAsync();
             await Task.WhenAll(clients);
         }
     }
@@ -117,13 +117,13 @@ public sealed class MonitorSession
             token.ThrowIfCancellationRequested();
             try
             {
-                pipe.Connect(0);
+                await pipe.ConnectAsync(0, token);
                 break;
             }
-            catch (TimeoutException)
+            catch (TimeoutException ex)
             {
                 if (!Mutex.TryOpenExisting(_name, out var owner))
-                    throw new InvalidOperationException("Сборщик не запущен. Запустите keeppc monitor.");
+                    throw new InvalidOperationException("Сборщик не запущен. Запустите keeppc monitor.", ex);
                 owner.Dispose();
                 await Task.Delay(TimeSpan.FromMilliseconds(1), token);
             }

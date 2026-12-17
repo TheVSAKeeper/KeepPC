@@ -69,10 +69,15 @@ internal sealed class DeviceInventory : IDisposable
                 result[key] = new(key, null, null, up);
                 try
                 {
-                    var address = adapter.GetIPProperties().UnicastAddresses.FirstOrDefault(a =>
-                        a.Address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork);
+                    string? address = null;
+                    foreach (var unicast in adapter.GetIPProperties().UnicastAddresses)
+                    {
+                        if (unicast.Address.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork) continue;
+                        address = unicast.Address.ToString();
+                        break;
+                    }
                     result[key] = new(key, null, null, up, adapter.Speed > 0 ? adapter.Speed : null,
-                        adapter.NetworkInterfaceType.ToString(), address?.Address.ToString());
+                        adapter.NetworkInterfaceType.ToString(), address);
                 }
                 catch (NetworkInformationException) { }
             }
@@ -93,7 +98,10 @@ internal sealed class DeviceInventory : IDisposable
             ? link with { ReceiveBps = n.ReceiveBps, SendBps = n.SendBps } : n).ToArray(), counters.Graphics.Select(g =>
         {
             if (!_graphics.TryGetValue(g.Id, out var adapter))
-                _graphics[g.Id] = adapter = new GraphicsAdapter(g.Id);
+            {
+                adapter = new GraphicsAdapter(g.Id);
+                _graphics.Add(g.Id, adapter);
+            }
             return adapter.Describe(g);
         }).ToArray());
     }

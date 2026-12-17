@@ -1,0 +1,2 @@
+M:System.Threading.Thread.Sleep(System.Int32);Use cancellable delays in KeepPC.
+M:System.Threading.Thread.Sleep(System.TimeSpan);Use cancellable delays in KeepPC.

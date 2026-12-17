@@ -111,7 +111,7 @@ public static class WindowsSampler
                 Math.Round((now.Counters.WriteBytes ?? 0) / Gb, 2))
             {
                 Gpu = gpu.GetValueOrDefault(pid),
-                StartedAtUtc = now.Counters.Creation > 0 ? DateTime.FromFileTimeUtc(now.Counters.Creation) : null,
+                StartedAtUtc = now.Counters.Creation > 0 ? new DateTimeOffset(DateTime.FromFileTimeUtc(now.Counters.Creation)) : null,
                 HasCpuRate = rates.CpuPct.HasValue,
                 HasReadRate = rates.ReadKbs.HasValue,
                 HasWriteRate = rates.WriteKbs.HasValue

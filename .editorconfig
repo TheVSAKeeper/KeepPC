@@ -9,6 +9,63 @@ trim_trailing_whitespace = true
 [*.cs]
 indent_style = space
 indent_size = 4
+csharp_prefer_system_threading_lock = true
+csharp_style_namespace_declarations = file_scoped
+dotnet_diagnostic.IDE0330.severity = error
+dotnet_diagnostic.IDE0161.severity = warning
+dotnet_diagnostic.IDE0051.severity = warning
+dotnet_diagnostic.CA5392.severity = error
+dotnet_diagnostic.RS0030.severity = error
+dotnet_diagnostic.CA1854.severity = warning
+dotnet_diagnostic.CA1851.severity = warning
+dotnet_diagnostic.CA1859.severity = warning
+dotnet_diagnostic.CA1846.severity = warning
+dotnet_diagnostic.CA1869.severity = warning
+dotnet_diagnostic.CA1870.severity = warning
+dotnet_diagnostic.CA1826.severity = warning
+
+# Ordinal string operators, UI culture, collection API shape and file layout require context.
+dotnet_diagnostic.MA0006.severity = suggestion
+dotnet_diagnostic.MA0011.severity = suggestion
+dotnet_diagnostic.MA0002.severity = suggestion
+dotnet_diagnostic.MA0048.severity = suggestion
+dotnet_diagnostic.MA0051.severity = suggestion
+dotnet_diagnostic.MA0016.severity = suggestion
+# Managed value records have no native layout contract. Await context differs in WPF and CLI.
+dotnet_diagnostic.MA0008.severity = suggestion
+dotnet_diagnostic.MA0004.severity = suggestion
+
+# Application owns its services from OnStartup to OnExit. WPF overrides have void signatures.
+[src/KeepPC.Wpf/App.xaml.cs]
+dotnet_diagnostic.IDISP006.severity = suggestion
+dotnet_diagnostic.IDISP003.severity = suggestion
+dotnet_diagnostic.VSTHRD100.severity = suggestion
+
+# OnClosing joins the existing watch task, then re-enters Close through the WPF dispatcher.
+[src/KeepPC.Wpf/MainWindow.xaml.cs]
+dotnet_diagnostic.VSTHRD100.severity = suggestion
+dotnet_diagnostic.VSTHRD001.severity = suggestion
+dotnet_diagnostic.VSTHRD003.severity = suggestion
+
+# DeviceInventory owns cached adapters until removal or disposal.
+[src/KeepPC.Windows/DeviceInventory.cs]
+dotnet_diagnostic.IDISP001.severity = suggestion
+
+# ReplyAsync takes ownership of each accepted stream.
+[src/KeepPC.Monitor/MonitorSession.cs]
+dotnet_diagnostic.IDISP007.severity = suggestion
+
+# Validation targets record properties, not method parameters.
+[src/KeepPC.Monitor/SampleHistory.cs]
+dotnet_diagnostic.MA0015.severity = suggestion
+
+# Synchronous CLI diagnostics drain both pipes concurrently before returning.
+[src/KeepPC.Cli/Collectors/ProcessRunner.cs]
+dotnet_diagnostic.VSTHRD002.severity = suggestion
+
+# Fixed, linear patterns parse local tool output. No user-defined patterns.
+[src/KeepPC.Cli/Collectors/SystemCollector*.cs]
+dotnet_diagnostic.MA0009.severity = suggestion
 
 [*.{json,xml,csproj,slnx,md,ps1}]
 indent_style = space

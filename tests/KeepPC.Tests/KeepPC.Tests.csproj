@@ -4,9 +4,9 @@
     <TargetFramework>net11.0-windows</TargetFramework>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="KeepShell.Testing" Version="0.1.613" />
+    <PackageReference Include="KeepShell.Testing" />
     <ProjectReference Include="../../src/KeepPC.Wpf/KeepPC.Wpf.csproj" />
-    <PackageReference Include="TUnit" Version="1.90.2" />
+    <PackageReference Include="TUnit" />
     <ProjectReference Include="..\..\src\KeepPC.Cli\KeepPC.Cli.csproj" />
   </ItemGroup>
 </Project>

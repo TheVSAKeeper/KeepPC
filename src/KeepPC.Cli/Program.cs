@@ -8,7 +8,7 @@ namespace KeepPC.Cli;
 
 public static class Program
 {
-    public static int Main(string[] args)
+    public static async Task<int> Main(string[] args)
     {
         Console.OutputEncoding = Encoding.UTF8;
         if (args.Length == 0 || args[0] is "-h" or "--help" or "help")
@@ -33,7 +33,7 @@ public static class Program
                 case "monitor":
                 case "history":
                 case "explain":
-                    return MonitorCommand.RunAsync(args).GetAwaiter().GetResult();
+                    return await MonitorCommand.RunAsync(args);
                 case "snapshot":
                     {
                         var report = SystemCollector.CollectSnapshot(seconds);
@@ -112,7 +112,7 @@ public static class Program
                     {
                         if (positional.Count < 2)
                         {
-                            Console.Error.WriteLine("Usage: keeppc diff <before.json> <after.json> [--json]");
+                            await Console.Error.WriteLineAsync("Usage: keeppc diff <before.json> <after.json> [--json]");
                             return 2;
                         }
 
@@ -125,14 +125,14 @@ public static class Program
                         return 0;
                     }
                 default:
-                    Console.Error.WriteLine($"Unknown command: {command}");
+                    await Console.Error.WriteLineAsync($"Unknown command: {command}");
                     PrintHelp();
                     return 2;
             }
         }
         catch (Exception ex)
         {
-            Console.Error.WriteLine($"ERROR: {ex.Message}");
+            await Console.Error.WriteLineAsync($"ERROR: {ex.Message}");
             return 1;
         }
     }

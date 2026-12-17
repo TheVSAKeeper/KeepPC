@@ -77,7 +77,7 @@ public sealed class HistoryTests
         var latest = history.Read(new HistoryQuery(1, 1, 0)).Samples.Single();
         await Assert.That(latest.TopCpu.Count + latest.TopIo.Count).IsEqualTo(0);
         await Assert.That(latest.TopMemory.Single().Pid).IsEqualTo(8);
-        await Assert.That(history.Read(new HistoryQuery(0, 1, 7)).Samples.Last().TopMemory.Count).IsEqualTo(0);
+        await Assert.That(history.Read(new HistoryQuery(0, 1, 7)).Samples[^1].TopMemory.Count).IsEqualTo(0);
         clock.Seconds = 3;
         await Assert.That(history.Read(all).Samples.Single().Sequence).IsEqualTo(2L);
         clock.Seconds = 5;
@@ -128,7 +128,7 @@ public sealed class HistoryTests
         }
         finally
         {
-            stop.Cancel();
+            await stop.CancelAsync();
             try { await server; }
             catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
         }
@@ -153,7 +153,7 @@ public sealed class HistoryTests
         }
         finally
         {
-            stop.Cancel();
+            await stop.CancelAsync();
             await run;
         }
 
@@ -168,7 +168,7 @@ public sealed class HistoryTests
         }
         finally
         {
-            next.Cancel();
+            await next.CancelAsync();
             await restarted;
         }
     }

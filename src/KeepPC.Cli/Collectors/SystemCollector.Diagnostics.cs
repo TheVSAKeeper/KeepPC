@@ -47,7 +47,7 @@ public static partial class SystemCollector
             {
                 foreach (var entry in topDirs[i].EnumerateFileSystemInfos("*", enumOpts))
                 {
-                    if ((entry.Attributes & FileAttributes.Directory) != 0)
+                    if (entry.Attributes.HasFlag(FileAttributes.Directory))
                     {
                         workItems.Add((i, entry.FullName));
                     }
@@ -240,7 +240,7 @@ public static partial class SystemCollector
             var extMatch = ExecutablePathRegex().Match(expanded);
             if (extMatch.Success)
             {
-                candidate = extMatch.Groups[1].Value.Trim();
+                candidate = extMatch.Groups["path"].Value.Trim();
             }
             else
             {
@@ -351,9 +351,9 @@ public static partial class SystemCollector
             using var doc = JsonDocument.Parse(trimmed);
             if (doc.RootElement.ValueKind == JsonValueKind.Array)
             {
-                foreach (var el in doc.RootElement.EnumerateArray())
+                for (int index = 0; index < doc.RootElement.GetArrayLength(); index++)
                 {
-                    list.Add(ParseDiskHealthElement(el));
+                    list.Add(ParseDiskHealthElement(doc.RootElement[index]));
                 }
             }
             else if (doc.RootElement.ValueKind == JsonValueKind.Object)
@@ -403,7 +403,7 @@ public static partial class SystemCollector
             {
                 Flush();
                 var m = VolumeLetterRegex().Match(line);
-                volume = m.Success ? m.Groups[1].Value : line["For volume:".Length..].Trim();
+                volume = m.Success ? m.Groups["volume"].Value : line["For volume:".Length..].Trim();
             }
             else if (line.StartsWith("Used Shadow Copy Storage space:", StringComparison.OrdinalIgnoreCase))
             {
@@ -555,7 +555,7 @@ public static partial class SystemCollector
             {
                 foreach (var entry in new DirectoryInfo(cur).EnumerateFileSystemInfos("*", enumOpts))
                 {
-                    if ((entry.Attributes & FileAttributes.Directory) != 0)
+                    if (entry.Attributes.HasFlag(FileAttributes.Directory))
                     {
                         stack.Push(entry.FullName);
                     }
@@ -633,9 +633,9 @@ public static partial class SystemCollector
         return new AuditPolicyStatus(cmdLine, noLegacy);
     }
 
-    [GeneratedRegex(@"^(.+?\.(?:exe|sys|dll|bat|cmd))(?:\s|$)", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^(?<path>.+?\.(?:exe|sys|dll|bat|cmd))(?:\s|$)", RegexOptions.IgnoreCase)]
     private static partial Regex ExecutablePathRegex();
 
-    [GeneratedRegex(@"\(([A-Za-z]:)\)")]
+    [GeneratedRegex(@"\((?<volume>[A-Za-z]:)\)")]
     private static partial Regex VolumeLetterRegex();
 }

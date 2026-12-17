@@ -345,7 +345,7 @@ public static partial class SystemCollector
     public static double ParseWevtutilMaxSizeMb(string stdout)
     {
         var m = MaxSizeRegex().Match(stdout);
-        if (m.Success && long.TryParse(m.Groups[1].Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var bytes))
+        if (m.Success && long.TryParse(m.Groups["value"].Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var bytes))
         {
             return Math.Round(bytes / Mb, 1);
         }
@@ -395,7 +395,7 @@ public static partial class SystemCollector
             foreach (Match m in EventIdFallbackRegex().Matches(xmlOutput))
             {
                 count++;
-                var id = m.Groups[1].Value;
+                var id = m.Groups["value"].Value;
                 idCounts[id] = idCounts.GetValueOrDefault(id) + 1;
             }
         }
@@ -458,7 +458,7 @@ public static partial class SystemCollector
         var run = ProcessRunner.Run("wevtutil.exe", ["gl", logName], timeoutMs: 3000);
         var maxSizeMb = run.ExitCode == 0 ? ParseWevtutilMaxSizeMb(run.StdOut) : 0;
         var fileMatch = LogFileRegex().Match(run.StdOut);
-        var rawPath = fileMatch.Success ? Environment.ExpandEnvironmentVariables(fileMatch.Groups[1].Value.Trim()) : string.Empty;
+        var rawPath = fileMatch.Success ? Environment.ExpandEnvironmentVariables(fileMatch.Groups["value"].Value.Trim()) : string.Empty;
         var metric = string.IsNullOrEmpty(rawPath) ? new FileMetric(string.Empty, false, 0, null) : InspectFile(rawPath);
         return new EventLogFileSummary(logName, metric.Path, metric.SizeMb, maxSizeMb, metric.LastWriteLocal);
     }
@@ -610,13 +610,13 @@ public static partial class SystemCollector
         return m.Success && double.TryParse(m.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var val) ? val : 0;
     }
 
-    [GeneratedRegex(@"maxSize:\s*(\d+)", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"maxSize:\s*(?<value>\d+)", RegexOptions.IgnoreCase)]
     private static partial Regex MaxSizeRegex();
 
-    [GeneratedRegex(@"logFileName:\s*(.+)", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"logFileName:\s*(?<value>.+)", RegexOptions.IgnoreCase)]
     private static partial Regex LogFileRegex();
 
-    [GeneratedRegex(@"<EventID[^>]*>(\d+)</EventID>", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"<EventID[^>]*>(?<value>\d+)</EventID>", RegexOptions.IgnoreCase)]
     private static partial Regex EventIdFallbackRegex();
 
     [GeneratedRegex(@"-?\d+(?:\.\d+)?")]

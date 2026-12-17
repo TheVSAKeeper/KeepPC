@@ -9,7 +9,7 @@ namespace KeepPC.Wpf;
 
 public sealed class MonitorFeed(MonitorSession session, ProcessesViewModel processes, PreferencesViewModel preferences, IUiDispatcher dispatcher, ILogger<MonitorFeed> log)
 {
-    private async void ShowProcesses(HistoryPoint point, IReadOnlyList<KeepPC.Core.ProcessLiveEntry> entries)
+    private async Task ShowProcessesAsync(HistoryPoint point, IReadOnlyList<KeepPC.Core.ProcessLiveEntry> entries)
     {
         try { await processes.DisplayLiveAsync(entries, point); }
         catch (Exception ex) { log.LogWarning(ex, "Не удалось обновить сведения о процессах"); }
@@ -31,7 +31,7 @@ public sealed class MonitorFeed(MonitorSession session, ProcessesViewModel proce
                             if (token.IsCancellationRequested) return;
                             dashboard.Display(report);
                             if (processes.NeedsSample && report.LatestProcesses is { } entries)
-                                ShowProcesses(report.Samples[^1], entries);
+                                _ = ShowProcessesAsync(report.Samples[^1], entries);
                         }));
                     return;
                 }
@@ -45,9 +45,10 @@ public sealed class MonitorFeed(MonitorSession session, ProcessesViewModel proce
                             bool full = processes.NeedsSample && seconds > 0;
                             var report = await session.ReadAsync(new HistoryQuery(seconds, full ? int.MaxValue : 3, 0), token);
                             token.ThrowIfCancellationRequested();
-                            if (full && report.Samples.LastOrDefault() is { } point)
+                            if (full && report.Samples.Count > 0)
                             {
-                                if (processes.NeedsSample) ShowProcesses(point, point.TopMemory);
+                                var point = report.Samples[^1];
+                                if (processes.NeedsSample) _ = ShowProcessesAsync(point, point.TopMemory);
                                 report = report with
                                 {
                                     Samples = report.Samples.Select(p => p with
