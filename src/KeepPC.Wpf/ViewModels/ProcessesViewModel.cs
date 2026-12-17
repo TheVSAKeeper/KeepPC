@@ -48,8 +48,8 @@ public sealed partial class ProcessesViewModel : ObservableObject
     public ProcessComparison Comparison { get; }
     public int PinCount => _selection.PinCount;
     public string PinLabel => $"Только закреплённые ({_selection.PinCount})";
-    public string CompareLabel => $"Сравнить ({_selection.Count})";
-    public bool CanCompare => _selection.Count >= 2;
+    public string CompareLabel => $"Сравнить ({_selection.LiveCount})";
+    public bool CanCompare => _selection.LiveCount >= 2;
     public bool HasComparison => _selection.Count > 0;
 
     partial void OnPinnedOnlyChanged(bool value)
@@ -78,8 +78,8 @@ public sealed partial class ProcessesViewModel : ObservableObject
     [RelayCommand]
     private void Mark(ProcessRow row)
     {
-        if (row.Instance is not { } key || !_entries.Any(p => ProcessInstance.From(p) == key)) return;
-        _selection.ToggleComparison(key);
+        if (row.Instance is not { } key || _entries.FirstOrDefault(p => ProcessInstance.From(p) == key) is not { } entry) return;
+        _selection.ToggleComparison(key, entry.Name);
         SelectionChanged();
     }
 
@@ -118,9 +118,9 @@ public sealed partial class ProcessesViewModel : ObservableObject
         UpdateHeaders();
         _windows = windows;
         _time = point.CapturedAtUtc.LocalDateTime.ToString("HH:mm:ss");
-        var before = (_selection.PinCount, _selection.Count);
+        var before = (_selection.PinCount, _selection.Count, _selection.LiveCount);
         _selection.Reconcile(entries);
-        if (before != (_selection.PinCount, _selection.Count)) SelectionChanged();
+        if (before != (_selection.PinCount, _selection.Count, _selection.LiveCount)) SelectionChanged();
         else Refresh();
     }
 
@@ -174,8 +174,9 @@ public sealed partial class ProcessesViewModel : ObservableObject
     {
         if (Comparing)
         {
+            if (!CanCompare) Comparison.ShowWaiting(_selection.WaitingNames);
             if (_point != null) Comparison.Observe(_selection.Selected(_entries), _point, _details);
-            Status = $"{(Paused ? "Пауза   ·   " : "")}{_time}   ·   Выбрано процессов: {_selection.Count}";
+            Status = $"{(Paused ? "Пауза   ·   " : "")}{_time}   ·   Выбрано процессов: {_selection.LiveCount}{_selection.Waiting}";
             OnPropertyChanged(nameof(Status));
             return;
         }
@@ -235,7 +236,7 @@ public sealed partial class ProcessesViewModel : ObservableObject
         }
         Status = PinnedOnly && _selection.PinCount == 0
             ? "Снимите фильтр и выберите «Закрепить» в меню строки"
-            : $"{(Paused ? "Пауза   ·   " : "")}{_time}   ·   Найдено {found} из {_entries.Count}";
+            : $"{(Paused ? "Пауза   ·   " : "")}{_time}   ·   Найдено {found} из {_entries.Count}{_selection.Waiting}";
         OnPropertyChanged(nameof(Status));
     }
 

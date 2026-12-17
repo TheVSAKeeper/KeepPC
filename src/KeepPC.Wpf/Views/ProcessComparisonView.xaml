@@ -65,8 +65,8 @@
       <DataTrigger Binding="{Binding Ready}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
      </Style.Triggers></Style></StackPanel.Style>
      <ks:VectorIcon Glyph="{x:Static ks:IconKind.GitCompare}" Width="32" Height="32" Foreground="{DynamicResource Accent.Text}" HorizontalAlignment="Center"/>
-     <TextBlock Text="Выберите хотя бы два процесса" TextAlignment="Center" FontWeight="SemiBold" Margin="0,16,0,6"/>
-     <TextBlock Text="В списке процессов удерживайте Ctrl и нажимайте на строки. Затем нажмите «Сравнить»." TextAlignment="Center" MaxWidth="350" TextWrapping="Wrap" Foreground="{DynamicResource Fg.Secondary}"/>
+     <TextBlock Text="{Binding EmptyTitle}" TextAlignment="Center" FontWeight="SemiBold" Margin="0,16,0,6"/>
+     <TextBlock Text="{Binding EmptyHint}" TextAlignment="Center" MaxWidth="350" TextWrapping="Wrap" Foreground="{DynamicResource Fg.Secondary}"/>
      <Button Content="Выбрать процессы" Command="{Binding DataContext.ChooseProcessesCommand, RelativeSource={RelativeSource AncestorType=Window}}" HorizontalAlignment="Center" Margin="0,16"/>
     </StackPanel>
     <StackPanel Visibility="{Binding Ready, Converter={StaticResource BoolToVisibility}}">

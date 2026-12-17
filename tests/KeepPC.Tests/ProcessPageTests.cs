@@ -76,6 +76,57 @@ public sealed class ProcessPageTests
     }
 
     [Test]
+    public async Task RestartedComparisonWaitsForNamesAndKeepsOrderAndReference()
+    {
+        var store = new KeepShell.Testing.MemorySettings();
+        var page = new ProcessesViewModel(store) { Grouped = false };
+        var a = Entry(1, "app") with { StartedAtUtc = DateTimeOffset.UnixEpoch };
+        var b = Entry(2, "Тест, 100%") with { StartedAtUtc = DateTimeOffset.UnixEpoch };
+        page.Display([a, b], Point, new HashSet<int>());
+        page.MarkCommand.Execute(page.Rows.Single(r => r.Pid == "1"));
+        page.MarkCommand.Execute(page.Rows.Single(r => r.Pid == "2"));
+        page.Comparing = true;
+        page.Comparison.UseBaselineCommand.Execute(2);
+        page = new ProcessesViewModel(store) { Comparing = true };
+        var other = b with { Name = "other", StartedAtUtc = DateTimeOffset.UnixEpoch.AddDays(1) };
+        page.Display([other], Point, new HashSet<int>());
+        await Assert.That(page.CanCompare).IsFalse();
+        await Assert.That(page.Status).Contains("Тест, 100%");
+        page = new ProcessesViewModel(store) { Comparing = true };
+        var next = b with { Pid = 4, Name = "тест, 100%", StartedAtUtc = other.StartedAtUtc };
+        page.Display([next, other, a with { Pid = 3 }], Point, new HashSet<int>());
+        await Assert.That(page.Comparison.Columns[0].Pid).IsEqualTo(3);
+        await Assert.That(page.Comparison.Reference!.Pid).IsEqualTo(4);
+        page.Display([], Point, new HashSet<int>());
+        page.ClearComparisonCommand.Execute(null);
+        page = new ProcessesViewModel(store);
+        page.Display([a, b], Point, new HashSet<int>());
+        await Assert.That(page.HasComparison).IsFalse();
+    }
+
+    [Test]
+    public async Task OldComparisonLearnsNamesAndAmbiguousRestartsNeedManualChoice()
+    {
+        var store = new KeepShell.Testing.MemorySettings();
+        var a = Entry(1, "app") with { StartedAtUtc = DateTimeOffset.UnixEpoch };
+        store.SetValue("wpf.processes.compare", $"1:{DateTimeOffset.UnixEpoch.UtcTicks}");
+        var page = new ProcessesViewModel(store);
+        page.Display([a], Point, new HashSet<int>());
+        page = new ProcessesViewModel(store) { Grouped = false };
+        var b = a with { Pid = 2 };
+        var c = a with { Pid = 3 };
+        page.Display([b, c], Point, new HashSet<int>());
+        await Assert.That(page.Rows.Any(r => r.Compared)).IsFalse();
+        page.MarkCommand.Execute(page.Rows.Single(r => r.Pid == "3"));
+        page = new ProcessesViewModel(store) { Grouped = false };
+        page.Display([b, c], Point, new HashSet<int>());
+        await Assert.That(page.Rows.Single(r => r.Compared).Pid).IsEqualTo("3");
+        page.Display([b], Point, new HashSet<int>());
+        await Assert.That(page.Rows.Single().Compared).IsTrue();
+        await Assert.That(page.CanCompare).IsFalse();
+    }
+
+    [Test]
     public async Task ComparisonPairsSamplesChangesBaselineAndExpiresOldPeaks()
     {
         var settings = new KeepShell.Testing.MemorySettings();
