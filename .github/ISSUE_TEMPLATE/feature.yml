@@ -1,0 +1,17 @@
+name: Предложение
+description: Предложить новый показатель, команду или изменение интерфейса
+body:
+  - type: textarea
+    id: scenario
+    attributes:
+      label: Какую задачу вы решаете
+      description: Что сейчас приходится делать вручную?
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Какой результат был бы полезен
+      description: Пример действия, графика или команды без личных данных.
+    validations:
+      required: true

@@ -1,0 +1,18 @@
+{
+  "description": "Монитор ресурсов Windows с историей нагрузки, разбором процессов и CLI для PowerShell и ИИ-агентов.",
+  "homepage": "https://github.com/TheVSAKeeper/KeepPC/releases",
+  "topics": [
+    "windows",
+    "system-monitor",
+    "performance-monitoring",
+    "task-manager",
+    "process-monitor",
+    "wpf",
+    "dotnet",
+    "csharp",
+    "nativeaot",
+    "cli",
+    "powershell"
+  ],
+  "socialPreview": ".github/social-preview.jpg"
+}

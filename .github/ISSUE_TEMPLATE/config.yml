@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Руководство KeepPC
+    url: https://github.com/TheVSAKeeper/KeepPC/blob/master/GUIDE.md
+    about: Настройка монитора, команды CLI и частые вопросы
+  - name: Безопасность
+    url: https://github.com/TheVSAKeeper/KeepPC/blob/master/SECURITY.md
+    about: Как обсудить уязвимость без публикации технических подробностей

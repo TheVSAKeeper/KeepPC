@@ -1,0 +1,33 @@
+name: Ошибка или расхождение в замерах
+description: Сообщить о сбое, неудобстве в окне или необычном показании
+body:
+  - type: markdown
+    attributes:
+      value: Не прикладывайте необработанные отчёты, личные пути, адреса и ключи доступа.
+  - type: input
+    id: version
+    attributes:
+      label: Версии KeepPC и Windows
+      placeholder: KeepPC 1.1.0, Windows 11 x64
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Как воспроизвести
+      description: Укажите страницу или команду. Для замеров добавьте интервал и единицы.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Что вы ожидали
+    validations:
+      required: true
+  - type: textarea
+    id: observed
+    attributes:
+      label: Что произошло
+      description: Можно добавить обезличенный снимок или короткий фрагмент вывода.
+    validations:
+      required: true
