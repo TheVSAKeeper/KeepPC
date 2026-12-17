@@ -2,7 +2,19 @@ namespace KeepPC.Cli.Models;
 
 public sealed record GpuSummary(string Name, double TempC, double PowerW, double UtilizationPct, double MemoryUtilPct, double VramUsedMb, double VramTotalMb);
 
-public sealed record FileMetric(string Path, bool Exists, double SizeMb, DateTimeOffset? LastWriteLocal);
+public sealed record FileMetric(string Path, bool Exists, double SizeMb, DateTimeOffset? LastWriteLocal)
+{
+    internal static FileMetric Inspect(string path)
+    {
+        if (!File.Exists(path))
+        {
+            return new FileMetric(path, false, 0, null);
+        }
+
+        var info = new FileInfo(path);
+        return new FileMetric(path, true, Math.Round(info.Length / 1048576d, 2), new DateTimeOffset(info.LastWriteTime));
+    }
+}
 
 public sealed record EventLogFileSummary(string LogName, string FilePath, double SizeMb, double MaxSizeMb, DateTimeOffset? LastWriteLocal);
 

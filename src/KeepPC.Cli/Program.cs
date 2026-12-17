@@ -71,32 +71,32 @@ public static class Program
                     }
                 case "startup":
                     {
-                        var report = SystemCollector.CollectStartup();
+                        var report = StartupCollector.CollectStartup();
                         Console.WriteLine(asJson ? ConsoleFormatter.ToJson(report) : ConsoleFormatter.FormatStartup(report));
                         return 0;
                     }
                 case "eventlog":
                     {
-                        var report = SystemCollector.CollectEventLog(minutes);
+                        var report = EventLogCollector.CollectEventLog(minutes);
                         Console.WriteLine(asJson ? ConsoleFormatter.ToJson(report) : ConsoleFormatter.FormatEventLog(report));
                         return 0;
                     }
                 case "space":
                     {
                         var rootPath = positional.Count > 0 ? positional[0] : @"C:\";
-                        var report = SystemCollector.CollectSpace(rootPath, top);
+                        var report = StorageCollector.CollectSpace(rootPath, top);
                         Console.WriteLine(asJson ? ConsoleFormatter.ToJson(report) : ConsoleFormatter.FormatSpace(report));
                         return 0;
                     }
                 case "storage":
                     {
-                        var report = SystemCollector.CollectStorage();
+                        var report = StorageCollector.CollectStorage();
                         Console.WriteLine(asJson ? ConsoleFormatter.ToJson(report) : ConsoleFormatter.FormatStorage(report));
                         return 0;
                     }
                 case "errors":
                     {
-                        var report = SystemCollector.CollectErrors(days, top);
+                        var report = EventLogCollector.CollectErrors(days, top);
                         Console.WriteLine(asJson ? ConsoleFormatter.ToJson(report) : ConsoleFormatter.FormatErrors(report));
                         return 0;
                     }
@@ -104,7 +104,7 @@ public static class Program
                     return BootCheck.Run(savePath, ParseStringOption(args, "--after"));
                 case "services":
                     {
-                        var report = SystemCollector.CollectServices();
+                        var report = ServiceAudit.CollectServices();
                         Console.WriteLine(asJson ? ConsoleFormatter.ToJson(report) : ConsoleFormatter.FormatServices(report));
                         return 0;
                     }

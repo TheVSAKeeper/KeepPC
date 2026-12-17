@@ -43,7 +43,7 @@ public sealed class DiagnosticsTests
     [Test]
     public async Task LogSize()
     {
-        await Assert.That(Math.Abs(SystemCollector.ParseWevtutilMaxSizeMb("enabled: true\n  maxSize: 4294967296\n") - 4096.0) < 0.1).IsTrue().Because("ParseWevtutilMaxSizeMb extracts 4 GiB limit");
+        await Assert.That(Math.Abs(EventLogCollector.ParseWevtutilMaxSizeMb("enabled: true\n  maxSize: 4294967296\n") - 4096.0) < 0.1).IsTrue().Because("ParseWevtutilMaxSizeMb extracts 4 GiB limit");
     }
 
     [Test]
@@ -54,7 +54,7 @@ public sealed class DiagnosticsTests
         <Event><System><EventID>1</EventID></System><EventData><Data Name="Image">C:\Windows\System32\cmd.exe</Data></EventData></Event>
         <Event><System><EventID>26</EventID></System><EventData><Data Name="Image">C:\Program Files\dotnet\dotnet.exe</Data></EventData></Event>
         """;
-        var (evCount, topIds, topImgs) = SystemCollector.ParseEventXmlBatch(sampleXml);
+        var (evCount, topIds, topImgs) = EventLogCollector.ParseEventXmlBatch(sampleXml);
         await Assert.That(evCount == 3 && topIds[0].Key == "1" && topIds[0].Count == 2 && topImgs[0].Key == "cmd.exe" && topImgs[0].Count == 2).IsTrue().Because("ParseEventXmlBatch aggregates Event IDs and leaf image names");
     }
 
@@ -90,21 +90,21 @@ public sealed class DiagnosticsTests
     {
         var winDir = @"C:\Windows";
         await Assert.That(
-            SystemCollector.NormalizeServiceImagePath(@"\??\C:\Program Files\AMD\RyzenMaster\bin\AMDRyzenMasterDriver.sys", winDir)
+            ServiceAudit.NormalizeServiceImagePath(@"\??\C:\Program Files\AMD\RyzenMaster\bin\AMDRyzenMasterDriver.sys", winDir)
                 .Equals(@"C:\Program Files\AMD\RyzenMaster\bin\AMDRyzenMasterDriver.sys", StringComparison.OrdinalIgnoreCase)).IsTrue().Because("NormalizeServiceImagePath preserves spaces after NT prefix");
         await Assert.That(
-            SystemCollector.NormalizeServiceImagePath(@"""C:\Program Files\App\svc.exe"" --run", winDir)
+            ServiceAudit.NormalizeServiceImagePath(@"""C:\Program Files\App\svc.exe"" --run", winDir)
                 .Equals(@"C:\Program Files\App\svc.exe", StringComparison.OrdinalIgnoreCase)).IsTrue().Because("NormalizeServiceImagePath strips quotes and arguments");
         await Assert.That(
-            SystemCollector.NormalizeServiceImagePath(@"system32\drivers\foo.sys", winDir)
+            ServiceAudit.NormalizeServiceImagePath(@"system32\drivers\foo.sys", winDir)
                 .Equals(@"C:\Windows\system32\drivers\foo.sys", StringComparison.OrdinalIgnoreCase)).IsTrue().Because("NormalizeServiceImagePath resolves relative system32 driver path");
         await Assert.That(
-            SystemCollector.NormalizeServiceImagePath(@"\SystemRoot\System32\svchost.exe -k netsvcs", winDir)
+            ServiceAudit.NormalizeServiceImagePath(@"\SystemRoot\System32\svchost.exe -k netsvcs", winDir)
                 .Equals(@"C:\Windows\System32\svchost.exe", StringComparison.OrdinalIgnoreCase)).IsTrue().Because("NormalizeServiceImagePath resolves SystemRoot prefix and strips arguments");
     }
 
     [Test]
-    public async Task ServiceAudit()
+    public async Task ServiceAuditNormalizesPathsAndChecksPolicy()
     {
         var auditEntries = new[]
         {
@@ -118,7 +118,7 @@ public sealed class DiagnosticsTests
             new ServiceAuditEntry("AMDRyzenMasterDriverV26", "V26", true, "Stopped", "Auto", @"\??\C:\Program Files\AMD\AMDRyzenMasterDriver.sys", @"C:\Program Files\AMD\AMDRyzenMasterDriver.sys", true),
             new ServiceAuditEntry("AMDRyzenMasterDriverV31", "V31", true, "Running", "Auto", @"\??\C:\Program Files\AMD\AMDRyzenMasterDriver.sys", @"C:\Program Files\AMD\AMDRyzenMasterDriver.sys", true)
         };
-        var svcAudit = SystemCollector.AnalyzeServicesAudit(auditEntries, new AuditPolicyStatus(1, 1));
+        var svcAudit = ServiceAudit.AnalyzeServicesAudit(auditEntries, new AuditPolicyStatus(1, 1));
         await Assert.That(svcAudit.BrokenAutoPaths.Count == 1 && svcAudit.BrokenAutoPaths[0].Name == "BrokenSvc").IsTrue().Because("AnalyzeServicesAudit detects broken auto-start path");
         await Assert.That(svcAudit.DuplicateAutoBinaries.Count == 1 && svcAudit.DuplicateAutoBinaries[0].ServiceNames.Count == 2).IsTrue().Because("AnalyzeServicesAudit detects duplicate driver binary without flagging svchost");
         await Assert.That(!svcAudit.Anomalies.Any(a => a.Category == "KeepGuard")).IsTrue().Because("AnalyzeServicesAudit passes KeepGuard when core services and keys are active");
@@ -131,7 +131,7 @@ public sealed class DiagnosticsTests
     [Arguments("null", false)]
     public async Task StorageAvailability(string json, bool available)
     {
-        await Assert.That(SystemCollector.TryParseStorageDisks(json) is not null).IsEqualTo(available);
+        await Assert.That(StorageCollector.TryParseStorageDisks(json) is not null).IsEqualTo(available);
     }
 
     [Test]
@@ -142,8 +142,8 @@ public sealed class DiagnosticsTests
           {"Number":1,"FriendlyName":"Samsung 990 PRO","BusType":"NVMe","MediaType":"SSD","SizeGb":1863.0,"UnallocatedGb":279.5,"HealthStatus":"Healthy","WearPct":85,"TempC":62,"ReadErrorsUncorrected":0,"WriteErrorsUncorrected":0,"PowerOnHours":100}
         ]
         """;
-        var parsedDisks = SystemCollector.TryParseStorageDisks(storageJson) ?? throw new InvalidDataException();
-        var storageAnomalies = SystemCollector.EvaluateStorageAnomalies(parsedDisks);
+        var parsedDisks = StorageCollector.TryParseStorageDisks(storageJson) ?? throw new InvalidDataException();
+        var storageAnomalies = StorageCollector.EvaluateStorageAnomalies(parsedDisks);
         await Assert.That(parsedDisks.Count == 1 && Math.Abs(parsedDisks[0].UnallocatedGb - 279.5) < 0.01 && parsedDisks[0].WearPct == 85).IsTrue().Because("ParseStorageDisksJson extracts disk health and unallocated space");
         await Assert.That(storageAnomalies.Any(a => a.Category == "StorageWear") && storageAnomalies.Any(a => a.Category == "StorageTemp")).IsTrue().Because("EvaluateStorageAnomalies flags wear and temperature thresholds");
 
@@ -155,7 +155,7 @@ public sealed class DiagnosticsTests
            Allocated Shadow Copy Storage space: 0 bytes (0%)
            Maximum Shadow Copy Storage space: 31,6 GB (1%)
         """;
-        var parsedVss = SystemCollector.ParseVssShadowStorage(vssOut);
+        var parsedVss = StorageCollector.ParseVssShadowStorage(vssOut);
         await Assert.That(parsedVss.Count == 1 && parsedVss[0].Volume == "C:" && parsedVss[0].Maximum.Contains("31,6 GB")).IsTrue().Because("ParseVssShadowStorage parses volume and maximum quota");
     }
 
@@ -167,7 +167,7 @@ public sealed class DiagnosticsTests
         <Event><System><Provider Name="Application Error"/><EventID>1000</EventID><Level>1</Level><TimeCreated SystemTime="2026-11-25T11:00:00Z"/></System><EventData><Data>agy.exe</Data></EventData></Event>
         <Event><System><Provider Name="Volsnap"/><EventID>36</EventID><Level>2</Level><TimeCreated SystemTime="2026-11-25T09:00:00Z"/></System><EventData><Data>C:</Data></EventData></Event>
         """;
-        var (errSampled, errGroups) = SystemCollector.ParseErrorEventXmlBatch(errXml, 5);
+        var (errSampled, errGroups) = EventLogCollector.ParseErrorEventXmlBatch(errXml, 5);
         await Assert.That(errSampled == 3 && errGroups.Count == 2 && errGroups[0].Provider == "Application Error" && errGroups[0].Count == 2 && errGroups[0].CriticalCount == 1 && errGroups[0].SampleDetail == "agy.exe").IsTrue().Because("ParseErrorEventXmlBatch aggregates provider, event ID, critical count and sample detail");
     }
 
@@ -181,7 +181,7 @@ public sealed class DiagnosticsTests
             var subB = Directory.CreateDirectory(Path.Combine(tempRoot, "ASmallDir"));
             File.WriteAllBytes(Path.Combine(subA.FullName, "a.bin"), new byte[64 * 1024]);
             File.WriteAllBytes(Path.Combine(subB.FullName, "b.bin"), new byte[4 * 1024]);
-            var space = SystemCollector.CollectSpace(tempRoot, 5);
+            var space = StorageCollector.CollectSpace(tempRoot, 5);
             await Assert.That(space.Directories.Count == 2 && space.Directories[0].Name == "ZBigDir" && space.Directories[1].Name == "ASmallDir").IsTrue().Because("CollectSpace ranks subdirectories by exact byte size");
         }
         finally

@@ -64,7 +64,7 @@ dotnet_diagnostic.MA0015.severity = suggestion
 dotnet_diagnostic.VSTHRD002.severity = suggestion
 
 # Fixed, linear patterns parse local tool output. No user-defined patterns.
-[src/KeepPC.Cli/Collectors/SystemCollector*.cs]
+[src/KeepPC.Cli/Collectors/{SystemCollector,EventLogCollector,ServiceAudit,StorageCollector}.cs]
 dotnet_diagnostic.MA0009.severity = suggestion
 
 [*.{json,xml,csproj,slnx,md,ps1}]
