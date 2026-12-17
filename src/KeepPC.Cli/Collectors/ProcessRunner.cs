@@ -36,7 +36,21 @@ internal static class ProcessRunner
             var errTask = process.StandardError.ReadToEndAsync();
             if (!process.WaitForExit(timeoutMs))
             {
-                try { process.Kill(entireProcessTree: true); } catch { }
+                try
+                {
+                    process.Kill(entireProcessTree: true);
+                }
+                catch (InvalidOperationException) when (process.HasExited)
+                {
+                    // The process finished between the wait and termination request.
+                }
+                catch (Exception ex) when (!process.HasExited)
+                {
+                    return new RunResult(-1, string.Empty, $"Timed out, termination unconfirmed for PID {process.Id}: {ex.Message}", true);
+                }
+
+                process.WaitForExit();
+                Task.WhenAll(outTask, errTask).GetAwaiter().GetResult();
                 return new RunResult(-1, string.Empty, "Timed out", true);
             }
 

@@ -1,8 +1,8 @@
 using System.Runtime.InteropServices;
 
-namespace KeepPC.Cli.Native;
+namespace KeepPC.Windows;
 
-internal static class Win32
+public static class Win32
 {
     internal const uint ProcessQueryLimitedInformation = 0x1000;
     internal const uint Th32csSnapProcess = 0x00000002;
@@ -257,7 +257,7 @@ internal static class Win32
         return status;
     }
 
-    internal static List<ServiceEntry> EnumerateServices(bool driversOnly)
+    public static List<ServiceEntry> EnumerateServices(bool driversOnly)
     {
         var result = new List<ServiceEntry>();
         var scm = OpenSCManagerW(null, null, ScManagerEnumerateService);
@@ -366,7 +366,7 @@ internal static class Win32
         }
     }
 
-    internal sealed record ServiceEntry(string Name, string DisplayName, string State, string StartMode, int ProcessId, string Path);
+    public sealed record ServiceEntry(string Name, string DisplayName, string State, string StartMode, int ProcessId, string Path);
 }
 
 internal sealed class PdhSampler : IDisposable

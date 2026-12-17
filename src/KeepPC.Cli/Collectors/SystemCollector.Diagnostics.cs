@@ -3,7 +3,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using KeepPC.Cli.Models;
-using KeepPC.Cli.Native;
+using KeepPC.Windows;
 using Microsoft.Win32;
 
 namespace KeepPC.Cli.Collectors;

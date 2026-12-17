@@ -1,0 +1,179 @@
+using System.Diagnostics;
+using KeepPC.Core;
+
+namespace KeepPC.Windows;
+
+public static class WindowsSampler
+{
+    private const double Mb = 1024d * 1024;
+    private const double Gb = Mb * 1024;
+
+    public static IEnumerable<LiveSample> Observe(TimeSpan period, CancellationToken token)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(period, TimeSpan.Zero);
+        token.ThrowIfCancellationRequested();
+        var cores = Environment.ProcessorCount;
+        using var pdh = new PdhSampler();
+        pdh.Add("cpu_time", @"\Processor Information(_Total)\% Processor Time");
+        pdh.Add("cpu_util", @"\Processor Information(_Total)\% Processor Utility");
+        pdh.Add("cpu_freq", @"\Processor Information(_Total)\Processor Frequency");
+        pdh.Add("mem_mod", @"\Memory\Modified Page List Bytes");
+        pdh.Add("mem_pgw", @"\Memory\Page Writes/sec");
+        pdh.Add("disk_read", @"\PhysicalDisk(*)\Disk Read Bytes/sec");
+        pdh.Add("disk_write", @"\PhysicalDisk(*)\Disk Write Bytes/sec");
+        pdh.Add("disk_queue", @"\PhysicalDisk(*)\Current Disk Queue Length");
+        pdh.Add("disk_active", @"\PhysicalDisk(*)\% Disk Time");
+        pdh.Add("search_wait", @"\Search Gatherer Projects(1~SystemIndex)\Waiting Documents");
+        pdh.Add("search_inprog", @"\Search Gatherer Projects(1~SystemIndex)\Documents in Progress");
+
+        pdh.Collect();
+        var previousTime = Stopwatch.GetTimestamp();
+        var previous = CaptureProcessSnapshot();
+        while (!token.IsCancellationRequested)
+        {
+            var wait = period - Stopwatch.GetElapsedTime(previousTime);
+            if (wait > TimeSpan.Zero && token.WaitHandle.WaitOne(wait))
+            {
+                yield break;
+            }
+
+            pdh.Collect();
+            var timestamp = Stopwatch.GetTimestamp();
+            var captured = DateTimeOffset.UtcNow;
+            var current = CaptureProcessSnapshot();
+            var sample = BuildSample(pdh, cores, previous, current, captured,
+                Stopwatch.GetElapsedTime(previousTime, timestamp));
+            if (token.IsCancellationRequested)
+            {
+                yield break;
+            }
+
+            previousTime = timestamp;
+            previous = current;
+            yield return sample;
+        }
+    }
+
+    private static LiveSample BuildSample(PdhSampler pdh, int cores, Dictionary<int, RawProc> t1,
+        Dictionary<int, RawProc> t2, DateTimeOffset captured, TimeSpan elapsed)
+    {
+
+        var parentMap = Win32.GetProcessParentMap();
+
+        var liveProcs = new List<ProcessLiveEntry>(t2.Count);
+        foreach (var (pid, now) in t2)
+        {
+            var rates = now.Counters.Since(t1.GetValueOrDefault(pid)?.Counters ?? default, cores);
+
+            var parentPid = parentMap.TryGetValue(pid, out var pm) ? pm.ParentPid : 0;
+            var parent = t2.GetValueOrDefault(parentPid);
+            var parentAlive = parentPid == 0 || (parent != null
+                && (now.Counters.Creation == 0 || parent.Counters.Creation <= now.Counters.Creation));
+            var parentName = parentPid == 0 ? string.Empty : parentAlive ? parent!.Name : $"<DEAD:{parentPid}>";
+
+            liveProcs.Add(new ProcessLiveEntry(
+                pid,
+                parentPid,
+                now.Name,
+                parentName,
+                parentAlive,
+                Math.Round(rates.CpuPct ?? 0, 1),
+                Math.Round(now.WorkingSetBytes / Mb, 1),
+                Math.Round(now.PrivateBytes / Mb, 1),
+                now.Handles,
+                now.Threads,
+                Math.Round(rates.ReadKbs ?? 0, 1),
+                Math.Round(rates.WriteKbs ?? 0, 1),
+                Math.Round((now.Counters.ReadBytes ?? 0) / Gb, 2),
+                Math.Round((now.Counters.WriteBytes ?? 0) / Gb, 2))
+            {
+                StartedAtUtc = now.Counters.Creation > 0 ? DateTime.FromFileTimeUtc(now.Counters.Creation) : null,
+                HasCpuRate = rates.CpuPct.HasValue,
+                HasReadRate = rates.ReadKbs.HasValue,
+                HasWriteRate = rates.WriteKbs.HasValue
+            });
+        }
+
+        var memStatus = Win32.GetMemoryStatus();
+        var totalRam = memStatus.TotalPhys / Gb;
+        var freeRam = memStatus.AvailPhys / Gb;
+        var totalCommit = memStatus.TotalPageFile / Gb;
+        var freeCommit = memStatus.AvailPageFile / Gb;
+        var memory = new MemorySummary(
+            Math.Round(totalRam, 1),
+            Math.Round(totalRam - freeRam, 1),
+            Math.Round(freeRam, 1),
+            Math.Round(totalCommit, 1),
+            Math.Round(totalCommit - freeCommit, 1),
+            Diagnostics.Round(pdh.ReadScalar("mem_mod") / Mb, 0),
+            Diagnostics.Round(pdh.ReadScalar("mem_pgw"), 1));
+
+        var cpu = new CpuSummary(
+            Diagnostics.Round(pdh.ReadScalar("cpu_time"), 1),
+            Diagnostics.Round(pdh.ReadScalar("cpu_util"), 1),
+            Diagnostics.Round(pdh.ReadScalar("cpu_freq"), 0),
+            cores);
+
+        var diskRead = pdh.ReadArray("disk_read");
+        var diskWrite = pdh.ReadArray("disk_write");
+        var diskQueue = pdh.ReadArray("disk_queue");
+        var diskActive = pdh.ReadArray("disk_active");
+        var diskNames = diskRead.Keys.Concat(diskWrite.Keys).Concat(diskQueue.Keys).Concat(diskActive.Keys).Distinct(StringComparer.OrdinalIgnoreCase)
+            .Where(n => !n.Equals("_Total", StringComparison.OrdinalIgnoreCase))
+            .OrderBy(n => n, StringComparer.OrdinalIgnoreCase);
+
+        var physicalDisks = diskNames.Select(n => new PhysicalDiskSummary(
+            n,
+            Diagnostics.Round(diskRead.TryGetValue(n, out var diskReadValue) ? diskReadValue / Mb : null, 2),
+            Diagnostics.Round(diskWrite.TryGetValue(n, out var diskWriteValue) ? diskWriteValue / Mb : null, 2),
+            Diagnostics.Round(diskQueue.TryGetValue(n, out var diskQueueValue) ? diskQueueValue : (double?)null, 1),
+            Diagnostics.Round(diskActive.TryGetValue(n, out var diskActiveValue) ? diskActiveValue : (double?)null, 0))).ToList();
+
+        return new LiveSample(captured, elapsed, cpu, memory, physicalDisks.AsReadOnly(), liveProcs.AsReadOnly(), pdh.ReadScalar("search_wait"), pdh.ReadScalar("search_inprog"));
+    }
+
+    private sealed record RawProc(
+        string Name,
+        ProcessCounters Counters,
+        long WorkingSetBytes,
+        long PrivateBytes,
+        int Handles,
+        int Threads);
+
+    private static Dictionary<int, RawProc> CaptureProcessSnapshot()
+    {
+        var dict = new Dictionary<int, RawProc>();
+        foreach (var p in Process.GetProcesses())
+        {
+            try
+            {
+                var pid = p.Id;
+                var hasIo = Win32.TryGetProcessCounters(pid, out var io, out var creation, out var cpuTicks);
+                var counters = new ProcessCounters(creation, Stopwatch.GetTimestamp(), cpuTicks,
+                    hasIo ? io.ReadTransferCount : null, hasIo ? io.WriteTransferCount : null);
+                var threads = 0;
+                try { threads = p.Threads.Count; } catch { }
+                var handles = 0;
+                try { handles = p.HandleCount; } catch { }
+
+                dict[pid] = new RawProc(
+                    p.ProcessName,
+                    counters,
+                    p.WorkingSet64,
+                    p.PrivateMemorySize64,
+                    handles,
+                    threads);
+            }
+            catch
+            {
+                // Process exited between enumeration and inspection.
+            }
+            finally
+            {
+                p.Dispose();
+            }
+        }
+
+        return dict;
+    }
+}
