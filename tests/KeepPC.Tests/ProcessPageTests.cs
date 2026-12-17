@@ -10,6 +10,18 @@ public sealed class ProcessPageTests
         { HasCpuRate = known, HasReadRate = known, HasWriteRate = known };
 
     [Test]
+    public async Task BarsCompareWithVisibleMaximumAndIgnoreUnknownRates()
+    {
+        var page = new ProcessesViewModel { Grouped = false };
+        page.Display([Entry(1, "a"), Entry(2, "b"), Entry(3, "c", false)], DateTimeOffset.UtcNow, new HashSet<int>());
+        await Assert.That(page.Rows[0].CpuBar).IsEqualTo(0.5);
+        await Assert.That(page.Rows[2].IoBar).IsEqualTo(0d);
+        await Assert.That(page.Rows[2].MemoryBar).IsEqualTo(1d);
+        page.Search = "a";
+        await Assert.That(page.Rows.Single().CpuBar).IsEqualTo(1d);
+    }
+
+    [Test]
     public async Task GroupIncludesWorkersAndExpandsWithoutLosingPid()
     {
         var page = new ProcessesViewModel();

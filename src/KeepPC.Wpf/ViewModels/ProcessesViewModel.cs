@@ -8,6 +8,9 @@ namespace KeepPC.Wpf.ViewModels;
 public sealed record ProcessRow(string Name, string? Pid, double? Cpu, double? Memory, double? Io,
     string? Group = null, string? Arrow = null, bool Child = false)
 {
+    public double CpuBar { get; init; }
+    public double MemoryBar { get; init; }
+    public double IoBar { get; init; }
     public bool Heading => Memory == null;
     public string? CpuText => Heading ? null : Cpu is null ? "—" : $"{Cpu:0.#} %";
     public string? MemoryText => Heading ? null : $"{Memory:N1}";
@@ -19,6 +22,7 @@ public sealed partial class ProcessesViewModel : ObservableObject
     private IReadOnlyList<ProcessLiveEntry> _entries = [];
     private IReadOnlySet<int> _windows = new HashSet<int>();
     private readonly HashSet<string> _expanded = new(StringComparer.OrdinalIgnoreCase);
+    public string SortKey => _sort;
     private string _sort = "Name";
     private bool _descending;
     private string _search = "";
@@ -75,6 +79,7 @@ public sealed partial class ProcessesViewModel : ObservableObject
     {
         _descending = key == _sort ? !_descending : key != "Name" && key != "Pid";
         _sort = key;
+        OnPropertyChanged(nameof(SortKey));
         OnPropertyChanged(nameof(NameLabel));
         OnPropertyChanged(nameof(PidLabel));
         OnPropertyChanged(nameof(MemoryLabel));
@@ -106,10 +111,20 @@ public sealed partial class ProcessesViewModel : ObservableObject
             }
         }
         else rows.AddRange(Ordered(filtered.Select(p => new[] { p })).Select(Row));
+        double cpu = rows.Max(r => r.Cpu) ?? 0;
+        double memory = rows.Max(r => r.Memory) ?? 0;
+        double io = rows.Max(r => r.Io) ?? 0;
         // Keep the list and unchanged containers alive across sampling ticks.
         while (Rows.Count > rows.Count) Rows.RemoveAt(Rows.Count - 1);
         for (int i = 0; i < rows.Count; i++)
         {
+            var row = rows[i];
+            rows[i] = row with
+            {
+                CpuBar = cpu > 0 ? (row.Cpu ?? 0) / cpu : 0,
+                MemoryBar = memory > 0 ? (row.Memory ?? 0) / memory : 0,
+                IoBar = io > 0 ? (row.Io ?? 0) / io : 0
+            };
             if (i == Rows.Count) Rows.Add(rows[i]);
             else if (Rows[i] != rows[i]) Rows[i] = rows[i];
         }
