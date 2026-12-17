@@ -24,3 +24,30 @@
 `./verify.ps1` проверяет сборку Release, тесты TUnit через Microsoft.Testing.Platform и форматирование. `./publish.ps1` обновляет локальный CLI и окно `publish/desktop/KeepPC.Desktop.exe`. Пакеты KeepShell берутся из `packages/` по правилам `nuget.config`. Проверка и публикация используют зафиксированные зависимости. Для создания ярлыка `KeepPC.lnk` и команды `Обновить KeepPC.cmd` на рабочем столе запусти `./publish.ps1 -Shortcut` в PowerShell 7. Перед обновлением закрой окно KeepPC, предварительно сохрани нужную историю. Расчёты и правила диагностики находятся в `KeepPC.Core`, сбор данных в `KeepPC.Windows`, история и протокол чтения в `KeepPC.Monitor`. Аргументы и текстовый вывод принадлежат `KeepPC.Cli`.
 
 Для визуальной проверки сохрани `keeppc history --json` с несколькими замерами в новый файл в `.kc/scratch/`. Команда `KeepPC.Desktop.exe --gallery <файл> <каталог>` через `KeepShell.Automation` создаёт `gallery.html`, `smoke-checks.json`, `binding-errors.json` и снимки ожидания, обзора, паузы, потери связи, процессов, меню столбцов, четырёх разделов настроек, логов, диагностики и страницы «О программе» в семи темах. Для проверки узкого окна добавь `--size 530x620 --font-scale 1.25`. Для сравнения с уже открытым Диспетчером задач запусти `KeepPC.Desktop.exe --measure <секунды> <новый-файл.json>` на изолированном рабочем столе через KeepShell.SmokeRunner. Нагрузка включает запуск и сбор данных. Проверь, что счётчик `LastSequence` рос и никто другой не вёл сбор.
+
+### Автоматические проверки
+
+Из корня проекта в PowerShell 7 можно выполнить каждую команду отдельно.
+
+```powershell
+dotnet msbuild tools/quality.proj -t:Fix
+dotnet msbuild tools/quality.proj -t:Check
+dotnet msbuild tools/quality.proj -t:NativeAot
+dotnet msbuild tools/quality.proj -t:Benchmark
+```
+
+- `Fix` изменяет исходники через `dotnet format`. После него проверьте разницу в Git и запустите `Check`.
+- `Check` вызывает `verify.ps1`. При сборке Roslyn отмечает 501-ю физическую строку рукописного C#-файла (`KPC001`) и разнесение одного типа по нескольким рукописным файлам (`KPC002`). Сгенерированные части XAML, MVVM, регулярных выражений и JSON исключены. TUnit проверяет флаг Async 2 у методов CLI, монитора и окна.
+- `NativeAot` требует компоновщик MSVC x64 и Windows SDK. Команда собирает CLI в `bin/native/publish`, сохраняет локальный снимок, читает его через `diff` и удаляет тестовый снимок после успеха. Действующая установка остаётся в `publish`. WPF работает на .NET.
+- `Benchmark` измеряет время и выделенную память на синтетических данных для 32 логических процессоров, 300 процессов и 60 интервалов. Отчёты находятся в `bin/benchmarks/results`. Сравнивайте несколько прогонов на одной машине с одинаковой схемой питания. Подготовка данных графика не измеряет отрисовку WPF.
+
+### Зависимости
+
+```powershell
+dotnet package list --project KeepPC.slnx --outdated
+dotnet package list --project KeepPC.slnx --vulnerable --include-transitive
+```
+
+Для добавления используйте `dotnet package add <пакет> --project <проект>`, для обновления — `dotnet package update <пакет> --project KeepPC.slnx`. NuGet хранит версии в `Directory.Packages.props`. Пакеты KeepShell поступают из локального каталога `packages/`. Версия Roslyn для анализатора должна поддерживаться компилятором SDK. С SDK 11.0.101 проверена 5.12.0, версия 5.13.0 вызывает CS9057.
+
+После изменения зависимостей CLI обновите отдельный файл фиксации NativeAOT через `dotnet restore src/KeepPC.Cli -r win-x64 -p:KeepPCNative=true --artifacts-path bin/native`. Проверьте обычную и нативную сборки.
