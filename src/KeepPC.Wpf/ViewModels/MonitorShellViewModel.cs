@@ -20,10 +20,11 @@ public sealed partial class MonitorShellViewModel : ShellViewModelBase
     public string PageStatus => IsMonitor ? Dashboard.Status : Selected?.Title ?? "";
     public string Footer => IsMonitor ? Dashboard.Footer : $"KeepPC   ·   {Selected?.Title}";
     private bool _minimized;
+    private readonly ISettingsStore? _store;
 
     public MonitorShellViewModel(ModalHostViewModel modal, DashboardViewModel dashboard, ProcessesViewModel processes,
         PreferencesViewModel preferences, ToastHostViewModel toasts, DeferredPage<LogsViewModel> logs,
-        DeferredPage<DiagnosticsViewModel> diagnostics, AboutViewModel about, UpdateBannerModel? banner = null) : base(modal)
+        DeferredPage<DiagnosticsViewModel> diagnostics, AboutViewModel about, UpdateBannerModel? banner = null, ISettingsStore? store = null) : base(modal)
     {
         Banner = banner;
         Dashboard = dashboard;
@@ -60,7 +61,9 @@ public sealed partial class MonitorShellViewModel : ShellViewModelBase
         Sections.Add(new("Диагностика", PackIconLucideKind.Gauge, diagnostics, key: "diagnostics"));
         Sections.Add(new("О программе", PackIconLucideKind.Info, about, key: "about"));
         IsNavCollapsed = preferences.Collapsed;
-        Selected = Sections[0];
+        _store = store;
+        var key = store?.GetStringValue("wpf.lastPage");
+        Selected = Sections.Append(_settings).FirstOrDefault(item => item.Key == key) ?? Sections[0];
     }
 
     public bool Minimized
@@ -76,6 +79,7 @@ public sealed partial class MonitorShellViewModel : ShellViewModelBase
     protected override void OnSelectionChanged(NavigationItem? value)
     {
         base.OnSelectionChanged(value);
+        if (value != null) _store?.SetValue("wpf.lastPage", value.Key);
         if (value?.Content is DeferredPage deferred)
         {
             CurrentPageHeader = deferred.Content as IPageHeader;

@@ -183,7 +183,7 @@ public sealed class ShellTests
         dashboard.SetCard("transfer", true);
         var reopened = new DashboardViewModel(new ClipboardDouble(), new(), store);
         reopened.Display(report);
-        reopened.Selected = reopened.Rows[^1];
+        await Assert.That(reopened.Selected).IsEqualTo(reopened.Rows[^1]);
         reopened.Seek(0);
         await Assert.That(reopened.Cards.Single(c => c.Title == "Суммарно").Value).IsEqualTo("3 МБ/с");
         await Assert.That(reopened.Cards.Any(c => c.Title == "Запись")).IsFalse();
@@ -194,6 +194,13 @@ public sealed class ShellTests
         reopened.CycleMode(-1);
         reopened.CycleMode(-1);
         await Assert.That(reopened.ModeLabel).IsEqualTo("Суммарно");
+        reopened.ToggleRangeCommand.Execute(null);
+        reopened.ChangeSortCommand.Execute(null);
+        var restored = new DashboardViewModel(new ClipboardDouble(), new(), store);
+        restored.Display(report);
+        await Assert.That(restored.ModeLabel).IsEqualTo("Суммарно");
+        await Assert.That(restored.SortLabel).IsEqualTo(reopened.SortLabel);
+        await Assert.That(restored.RangeLabel).IsEqualTo("5 мин");
     }
 
     [Test]
@@ -228,6 +235,21 @@ public sealed class ShellTests
         await Assert.That(dashboard.Paused).IsFalse();
         await Assert.That(dashboard.CanCopy).IsTrue();
         await Assert.That(dashboard.Current).IsEqualTo("1 %");
+    }
+
+    [Test]
+    public async Task LastPageRestoresProcessSampling()
+    {
+        PackScheme.Ensure();
+        var store = new MemorySettings();
+        using (var services = App.ConfigureServices(store))
+        {
+            var shell = (MonitorShellViewModel)services.GetService(typeof(MonitorShellViewModel))!;
+            shell.NavigateByKey("processes");
+        }
+        using var reopened = App.ConfigureServices(store);
+        var restored = (MonitorShellViewModel)reopened.GetService(typeof(MonitorShellViewModel))!;
+        await Assert.That(restored.Processes.NeedsSample).IsTrue();
     }
 
     [Test]

@@ -1,0 +1,90 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+using KeepPC.Monitor;
+using KeepShell.Bootstrap;
+
+namespace KeepPC.Wpf.ViewModels;
+
+public sealed partial class ResourceRow : ObservableObject
+{
+    internal ResourceRow(Metric metric, string identity, ISettingsStore? store)
+    {
+        Identity = identity;
+        Metric = metric;
+        Fields = new(metric);
+        _store = store;
+        _prefix = "wpf.resource." + Convert.ToHexString(System.Text.Encoding.UTF8.GetBytes(identity));
+        _miniOverride = store?.GetInt(_prefix + ".mini", -1) switch { 0 => false, 1 => true, _ => null };
+        _showValue = store?.GetBool(_prefix + ".value", true) ?? true;
+        _showSubtitle = store?.GetBool(_prefix + ".subtitle", metric.Subtitle != null) ?? metric.Subtitle != null;
+        var mode = store?.GetStringValue(_prefix + ".plot");
+        ModeIndex = Math.Max(0, Fields.Modes.FindIndex(m => m.Key == mode));
+        _miniMode = FindMode(store?.GetStringValue(_prefix + ".mode"));
+    }
+    private readonly ISettingsStore? _store;
+    private readonly string _prefix;
+    private PlotMode _miniMode;
+    [ObservableProperty] private bool? _miniOverride;
+    [ObservableProperty] private bool _showValue;
+    [ObservableProperty] private bool _showSubtitle;
+    [ObservableProperty] private ChartSeries? _miniChart;
+    public string? DeviceLabel => Metric.Subtitle ?? (Metric.Send != null ? Metric.Key[3..] : null);
+    public string MiniKey => _miniMode.Key;
+    internal string Identity { get; }
+    partial void OnMiniOverrideChanged(bool? value) => _store?.SetInt(_prefix + ".mini", value == null ? -1 : value.Value ? 1 : 0);
+    partial void OnShowValueChanged(bool value) => _store?.SetBool(_prefix + ".value", value);
+    partial void OnShowSubtitleChanged(bool value) => _store?.SetBool(_prefix + ".subtitle", value);
+
+    private PlotMode FindMode(string? key) => Fields.Modes.FirstOrDefault(m => !m.Split && m.Key == key)
+        ?? Fields.Modes.First(m => m.Overview);
+
+    internal void SetMiniMode(string key)
+    {
+        _miniMode = FindMode(key);
+        _store?.SetValue(_prefix + ".mode", MiniKey);
+    }
+
+    internal string Reading(HistoryPoint point) => _miniMode.Overview ? Metric.Value(point) :
+        $"{_miniMode.Title} · {_miniMode.Format(_miniMode.Read(point))}";
+
+    internal ChartSeries Plot(HistoryPoint[] points, PlotMode mode, int cursor)
+    {
+        var values = points.Select(mode.Read).ToArray();
+        return new(Metric.Send != null && mode.Read == Metric.Send ? "Chart.Send" : Metric.BrushKey,
+            values, [], values.Max() is > 0 and double peak ? peak : 1, cursor)
+        {
+            Timestamp = i => points[i].CapturedAtUtc.LocalDateTime.ToString("HH:mm:ss"),
+            Label = i => $"{mode.Title}   {mode.Format(values[i])}"
+        };
+    }
+    internal string MenuTitle => Metric.Send != null ? Metric.Key[3..] :
+        Subtitle == null ? Title : $"{Title}   ·   {Subtitle}";
+    internal ResourceFields Fields { get; }
+    internal void SavePlot() => _store?.SetValue(_prefix + ".plot", Mode.Key);
+    internal int LeaderSort
+    {
+        get => _store?.GetInt(_prefix + ".leaders", Metric.Sort) is >= 0 and <= 2 and var sort ? sort : Metric.Sort;
+        set => _store?.SetInt(_prefix + ".leaders", value);
+    }
+    internal int ModeIndex { get; set; }
+    internal PlotMode Mode => Fields.Modes[ModeIndex];
+    internal Metric Metric { get; }
+    public string Title => Metric.Title;
+    public string? Subtitle => Metric.Subtitle;
+    [ObservableProperty] private string _value = "—";
+    [ObservableProperty] private ChartSeries? _chart;
+
+    internal void Update(HistoryPoint[] points)
+    {
+        var values = points.Select(Metric.Read).ToArray();
+        var sent = Metric.Send == null ? [] : points.Select(Metric.Send).ToArray();
+        double maximum = sent.Length == 0 ? 100 : Math.Max(1, Math.Max(values.Max() ?? 0, sent.Max() ?? 0));
+        Chart = new(Metric.BrushKey, values, sent, maximum, -1)
+        {
+            Timestamp = i => points[i].CapturedAtUtc.LocalDateTime.ToString("HH:mm:ss"),
+            Label = i => sent.Length == 0
+                ? $"{Title}   {Metric.Value(points[i])}"
+                : $"Приём {Metric.Speed(values[i])}   Отправка {Metric.Speed(sent[i])}"
+        };
+        MiniChart = _miniMode.Overview ? Chart : Plot(points, _miniMode, -1);
+    }
+}
