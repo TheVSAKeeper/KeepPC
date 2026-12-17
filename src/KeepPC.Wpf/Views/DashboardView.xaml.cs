@@ -23,6 +23,41 @@ public partial class DashboardView : UserControl, IView<DashboardViewModel>
         e.Handled = true;
     }
 
+    private void OpenResource(object sender, RoutedEventArgs args)
+    {
+        if (sender is not ContextMenu { PlacementTarget: FrameworkElement { DataContext: ResourceRow row } } menu ||
+            DataContext is not DashboardViewModel vm || Window.GetWindow(this)?.DataContext is not MonitorShellViewModel shell) return;
+        menu.Items.Clear();
+        menu.Items.Add(new MenuItem { Header = row.MenuTitle, IsEnabled = false });
+        menu.Items.Add(new Separator());
+        void Add(string title, bool selected, Action<bool> change)
+        {
+            var item = MenuChoices.Choice(title, selected, change);
+            item.StaysOpenOnClick = true;
+            menu.Items.Add(item);
+        }
+        Add("Мини-график", row.MiniOverride ?? shell.Preferences.MiniCharts, value => row.MiniOverride = value);
+        Add("Значение", row.ShowValue, value => row.ShowValue = value);
+        if (row.DeviceLabel != null) Add("Описание устройства", row.ShowSubtitle, value => row.ShowSubtitle = value);
+        var modes = new MenuItem { Header = "Показатель в списке" };
+        foreach (var mode in vm.MiniModes(row))
+            modes.Items.Add(MenuChoices.Choice(mode.Title, row.MiniKey == mode.Key, _ => vm.SetMiniMode(row, mode.Key)));
+        menu.Items.Add(modes);
+        menu.Items.Add(new Separator());
+        var hide = new MenuItem { Header = "Скрыть ресурс", IsEnabled = vm.Rows.Count > 1 };
+        hide.Click += (_, _) => vm.SetResource(row, false);
+        menu.Items.Add(hide);
+        var reset = new MenuItem { Header = "Сбросить настройки строки" };
+        reset.Click += (_, _) =>
+        {
+            row.MiniOverride = null;
+            row.ShowValue = true;
+            row.ShowSubtitle = row.Subtitle != null;
+            vm.SetMiniMode(row, "overview");
+        };
+        menu.Items.Add(reset);
+    }
+
     private void OpenResources(object sender, RoutedEventArgs args)
     {
         if (sender is not ContextMenu menu || DataContext is not DashboardViewModel vm) return;

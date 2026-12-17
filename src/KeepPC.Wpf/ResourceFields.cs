@@ -5,7 +5,7 @@ using KeepPC.Wpf.ViewModels;
 namespace KeepPC.Wpf;
 
 internal sealed record PlotMode(string Title, Func<HistoryPoint, double?> Read, Func<double?, string> Format,
-    bool Split = false, bool Overview = false);
+    bool Split = false, bool Overview = false, string Key = "overview");
 
 internal sealed record ResourceField(string Key, string Title, Func<HistoryPoint, string?> Value, bool DefaultVisible = true);
 
@@ -23,10 +23,10 @@ internal sealed class ResourceFields
         {
             format ??= v => v.HasValue ? $"{v:0.##} {unit}".TrimEnd() : "—";
             Cards.Add(new(key, title, p => format(read(p)), visible));
-            if (plot) Modes.Add(new(title, read, format));
+            if (plot) Modes.Add(new(title, read, format, Key: key));
         }
 
-        if (metric.Key == "cpu") Modes.Add(new("По ЦП", metric.Read, Percent, Split: true));
+        if (metric.Key == "cpu") Modes.Add(new("По ЦП", metric.Read, Percent, Split: true, Key: "processors"));
         Modes.Add(new("Общий", metric.Read, metric.Send == null ? Percent : Metric.Speed, Overview: true));
         switch (metric.BrushKey)
         {

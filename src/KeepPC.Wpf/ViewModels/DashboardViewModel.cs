@@ -32,13 +32,54 @@ public sealed record ProcessorSeries(int Group, int Number, double?[] Values)
 
 public sealed partial class ResourceRow : ObservableObject
 {
-    internal ResourceRow(Metric metric, string identity)
+    internal ResourceRow(Metric metric, string identity, ISettingsStore? store)
     {
         Identity = identity;
         Metric = metric;
         Fields = new(metric);
+        _store = store;
+        _prefix = "wpf.resource." + Convert.ToHexString(System.Text.Encoding.UTF8.GetBytes(identity));
+        _miniOverride = store?.GetInt(_prefix + ".mini", -1) switch { 0 => false, 1 => true, _ => null };
+        _showValue = store?.GetBool(_prefix + ".value", true) ?? true;
+        _showSubtitle = store?.GetBool(_prefix + ".subtitle", metric.Subtitle != null) ?? metric.Subtitle != null;
+        _miniMode = FindMode(store?.GetStringValue(_prefix + ".mode"));
     }
+    private readonly ISettingsStore? _store;
+    private readonly string _prefix;
+    private PlotMode _miniMode;
+    [ObservableProperty] private bool? _miniOverride;
+    [ObservableProperty] private bool _showValue;
+    [ObservableProperty] private bool _showSubtitle;
+    [ObservableProperty] private ChartSeries? _miniChart;
+    public string? DeviceLabel => Metric.Subtitle ?? (Metric.Send != null ? Metric.Key[3..] : null);
+    public string MiniKey => _miniMode.Key;
     internal string Identity { get; }
+    partial void OnMiniOverrideChanged(bool? value) => _store?.SetInt(_prefix + ".mini", value == null ? -1 : value.Value ? 1 : 0);
+    partial void OnShowValueChanged(bool value) => _store?.SetBool(_prefix + ".value", value);
+    partial void OnShowSubtitleChanged(bool value) => _store?.SetBool(_prefix + ".subtitle", value);
+
+    private PlotMode FindMode(string? key) => Fields.Modes.FirstOrDefault(m => !m.Split && m.Key == key)
+        ?? Fields.Modes.First(m => m.Overview);
+
+    internal void SetMiniMode(string key)
+    {
+        _miniMode = FindMode(key);
+        _store?.SetValue(_prefix + ".mode", MiniKey);
+    }
+
+    internal string Reading(HistoryPoint point) => _miniMode.Overview ? Metric.Value(point) :
+        $"{_miniMode.Title} · {_miniMode.Format(_miniMode.Read(point))}";
+
+    internal ChartSeries Plot(HistoryPoint[] points, PlotMode mode, int cursor)
+    {
+        var values = points.Select(mode.Read).ToArray();
+        return new(Metric.Send != null && mode.Read == Metric.Send ? "Chart.Send" : Metric.BrushKey,
+            values, [], values.Max() is > 0 and double peak ? peak : 1, cursor)
+        {
+            Timestamp = i => points[i].CapturedAtUtc.LocalDateTime.ToString("HH:mm:ss"),
+            Label = i => $"{mode.Title}   {mode.Format(values[i])}"
+        };
+    }
     internal string MenuTitle => Metric.Send != null ? Metric.Key[3..] :
         Subtitle == null ? Title : $"{Title}   ·   {Subtitle}";
     internal ResourceFields Fields { get; }
@@ -62,6 +103,7 @@ public sealed partial class ResourceRow : ObservableObject
                 ? $"{Title}   {Metric.Value(points[i])}"
                 : $"Приём {Metric.Speed(values[i])}   Отправка {Metric.Speed(sent[i])}"
         };
+        MiniChart = _miniMode.Overview ? Chart : Plot(points, _miniMode, -1);
     }
 }
 
@@ -85,6 +127,17 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
         else _hiddenResources.Add(resource.Identity);
         ApplyResources();
     }
+
+    public void SetMiniMode(ResourceRow row, string key)
+    {
+        if (!Rows.Contains(row) || _shown.Length == 0) return;
+        row.SetMiniMode(key);
+        row.Update(_shown);
+        UpdateDetail();
+    }
+
+    internal IEnumerable<PlotMode> MiniModes(ResourceRow row) =>
+        row.Fields.Modes.Where(mode => !mode.Split && (Available(mode) || mode.Key == row.MiniKey));
 
     public void ShowAllResources()
     {
@@ -312,7 +365,7 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
                 occurrences[key] = ordinal + 1;
                 string identity = $"{Uri.EscapeDataString(key)}:{ordinal}";
                 var previous = Resources.FirstOrDefault(row => row.Identity == identity);
-                return new ResourceRow(metric, identity) { ModeIndex = previous?.ModeIndex ?? 0 };
+                return new ResourceRow(metric, identity, settings) { ModeIndex = previous?.ModeIndex ?? 0 };
             }).ToArray();
             SelectVisibleResources();
         }
@@ -341,8 +394,8 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
         var metric = Selected.Metric;
         foreach (var row in Rows)
         {
-            row.Value = row.Metric.Value(point);
-            if (row.Metric.BrushKey == "Chart.Graphics" &&
+            row.Value = row.Reading(point);
+            if (row.MiniKey == "overview" && row.Metric.BrushKey == "Chart.Graphics" &&
                 point.Devices.Graphics.FirstOrDefault(g => g.Id == row.Metric.Key)?.TemperatureC is double c)
                 row.Value += $" · {c:0} °C";
         }
@@ -358,14 +411,7 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
         }
         else
         {
-            var points = _shown;
-            var values = points.Select(mode.Read).ToArray();
-            Chart = new(metric.Send != null && mode.Read == metric.Send ? "Chart.Send" : metric.BrushKey,
-                values, [], values.Max() is > 0 and double peak ? peak : 1, Cursor)
-            {
-                Timestamp = i => points[i].CapturedAtUtc.LocalDateTime.ToString("HH:mm:ss"),
-                Label = i => $"{mode.Title}   {mode.Format(values[i])}"
-            };
+            Chart = Selected.Plot(_shown, mode, Cursor);
         }
         OnPropertyChanged(nameof(ModeLabel));
         Scale = mode.Format(Chart.Maximum);

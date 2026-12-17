@@ -23,7 +23,7 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
     [
         new("monitor", "waiting"), new("monitor", "overview"), new("monitor", "network"),
         new("monitor", "total"), new("monitor", "graphics"), new("monitor", "disk"),
-        new("monitor", "resource-list"), new("monitor", "memory"), new("monitor", "cards"), new("monitor", "hover"), new("monitor", "cpu-hover"),
+        new("monitor", "resource-list"), new("monitor", "resource-item"), new("monitor", "memory"), new("monitor", "cards"), new("monitor", "hover"), new("monitor", "cpu-hover"),
         new("monitor", "offline"), new("processes", "compact"), new("processes", "processes"), new("processes", "flat"), new("processes", "columns"), new("processes", "resources"), new("settings", "appearance"), new("settings", "window"),
         new("settings", "sampling"), new("settings", "monitor"), new("logs", "logs"), new("diagnostics", "diagnostics"), new("about", "about")
     ];
@@ -80,10 +80,17 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
             }
             finally { graph.CloseReading(); }
         }
-        if (item.Name is "columns" or "cards" or "resource-list")
+        if (item.Name is "columns" or "cards" or "resource-list" or "resource-item")
         {
-            string target = item.Name switch { "columns" => "Headers", "cards" => "Cards", _ => "ResourceList" };
+            string target = item.Name switch { "resource-item" => "ResourceRows", "columns" => "Headers", "cards" => "Cards", _ => "ResourceList" };
             var header = ViewCapture.Find(window, target) ?? throw new InvalidOperationException(target);
+            if (header is System.Windows.Controls.ListBox list)
+            {
+                var row = dashboard.Rows.FirstOrDefault(r => r.Subtitle != null) ?? dashboard.Rows.First();
+                list.ScrollIntoView(row);
+                list.UpdateLayout();
+                header = (FrameworkElement)list.ItemContainerGenerator.ContainerFromItem(row);
+            }
             var menu = header.ContextMenu!;
             menu.PlacementTarget = header;
             menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;

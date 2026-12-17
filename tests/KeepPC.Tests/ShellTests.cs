@@ -104,6 +104,39 @@ public sealed class ShellTests
     }
 
     [Test]
+    public async Task ResourceOptionsAreLocalAndIndependentOfMainPlot()
+    {
+        var store = new MemorySettings();
+        var report = Report(Guid.NewGuid(), 1);
+        report = report with
+        {
+            Samples = [report.Samples[0] with
+        {
+            PhysicalDisks = [new("0", 8, 2, null, 50), new("1", 7, 3, null, 25)]
+        }]
+        };
+        var dashboard = new DashboardViewModel(new ClipboardDouble(), new(), store);
+        dashboard.Display(report);
+        var disk = dashboard.Rows[2];
+        dashboard.Selected = disk;
+        dashboard.Seek(0);
+        disk.MiniOverride = false;
+        disk.ShowValue = false;
+        dashboard.SetMiniMode(disk, "read");
+        await Assert.That(disk.MiniChart!.Values.Single()).IsEqualTo(8d);
+        await Assert.That(dashboard.Chart!.Values.Single()).IsEqualTo(50d);
+        await Assert.That(dashboard.Paused).IsTrue();
+        var reopened = new DashboardViewModel(new ClipboardDouble(), new(), store);
+        reopened.Display(report);
+        await Assert.That(reopened.Rows[2].MiniOverride).IsFalse();
+        await Assert.That(reopened.Rows[2].ShowValue).IsFalse();
+        await Assert.That(reopened.Rows[2].Value).Contains("8 МБ/с");
+        await Assert.That(reopened.Rows[3].MiniOverride).IsNull();
+        await Assert.That(reopened.Rows[3].ShowValue).IsTrue();
+        await Assert.That(reopened.Rows[3].Value).IsEqualTo("25 %");
+    }
+
+    [Test]
     public async Task NetworkModesPreservePauseAndReportHoveredSample()
     {
         var dashboard = new DashboardViewModel(new ClipboardDouble(), new());
