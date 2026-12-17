@@ -84,7 +84,6 @@ public sealed partial class ProcessComparison : ObservableObject
         OnPropertyChanged(nameof(Ready));
         OnPropertyChanged(nameof(Reference));
     }
-    public IReadOnlyList<string> Metrics { get; } = Measures.Select(m => m.Title).ToArray();
     [ObservableProperty] private IReadOnlyList<ComparisonColumn> _columns = [];
     [ObservableProperty] private string _window = "";
     [ObservableProperty] private string _scale = "";

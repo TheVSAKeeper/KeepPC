@@ -379,6 +379,29 @@ public sealed class ShellTests
     }
 
     [Test]
+    public async Task RequiredSegmentsKeepTheCurrentValueAfterDeselection()
+    {
+        var result = new TaskCompletionSource<int[]>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                var segments = new Wpf.Views.RequiredSegments { ItemsSource = new[] { 15, 30, 60 }, SelectedIndex = 1 };
+                segments.UnselectAll();
+                int restored = segments.SelectedIndex;
+                segments.SelectedIndex = 2;
+                int changed = segments.SelectedIndex;
+                segments.ItemsSource = Array.Empty<int>();
+                result.SetResult([restored, changed, segments.SelectedIndex]);
+            }
+            catch (Exception ex) { result.SetException(ex); }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        await Assert.That(await result.Task).IsEquivalentTo(new[] { 1, 2, -1 });
+    }
+
+    [Test]
     public async Task MarkupAndPlatformAccessFollowShellRules()
     {
         var root = Path.GetFullPath("../../../../../src/KeepPC.Wpf", AppContext.BaseDirectory);

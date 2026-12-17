@@ -8,15 +8,34 @@
   <ResourceDictionary Source="pack://application:,,,/KeepShell;component/Resources/Styles/Controls.xaml"/>
  </ResourceDictionary.MergedDictionaries>
  <Style x:Key="Monitor.Switch" TargetType="CheckBox" BasedOn="{StaticResource CheckBox.ToggleSwitch}">
-  <Setter Property="ContentTemplate">
+  <Setter Property="Template">
    <Setter.Value>
-    <DataTemplate>
-     <DockPanel>
-      <ks:VectorIcon Kind="{Binding Tag, RelativeSource={RelativeSource AncestorType=CheckBox}}" Width="16" Height="16" VerticalAlignment="Center" Margin="0,0,5,0"/>
-      <TextBlock Text="{Binding}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+    <ControlTemplate TargetType="CheckBox">
+     <DockPanel Background="Transparent">
+      <CheckBox DockPanel.Dock="Right" Style="{StaticResource CheckBox.ToggleSwitch}" VerticalAlignment="Center"
+                IsChecked="{TemplateBinding IsChecked}" Focusable="False" IsHitTestVisible="False"
+                Margin="8,0,0,0"/>
+      <ks:VectorIcon Kind="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" Width="16" Height="16" VerticalAlignment="Center" Margin="0,0,8,0"/>
+      <TextBlock Text="{TemplateBinding Content}" TextWrapping="Wrap" VerticalAlignment="Center"/>
      </DockPanel>
-    </DataTemplate>
+     <ControlTemplate.Triggers>
+      <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.55"/></Trigger>
+     </ControlTemplate.Triggers>
+    </ControlTemplate>
    </Setter.Value>
+  </Setter>
+ </Style>
+ <Style x:Key="Monitor.Segments" TargetType="ListBox" BasedOn="{StaticResource ListBox.SegmentedCompact}">
+  <Setter Property="ItemContainerStyle">
+   <Setter.Value>
+    <Style TargetType="ListBoxItem" BasedOn="{StaticResource SegmentedItem.Base}">
+     <Setter Property="Padding" Value="5,4"/>
+     <Setter Property="AutomationProperties.Name" Value="{Binding}"/>
+    </Style>
+   </Setter.Value>
+  </Setter>
+  <Setter Property="ItemTemplate">
+   <Setter.Value><DataTemplate><TextBlock Text="{Binding}" VerticalAlignment="Center"/></DataTemplate></Setter.Value>
   </Setter>
  </Style>
  <Style x:Key="Monitor.Button" TargetType="Button" BasedOn="{StaticResource Button.Base}">
