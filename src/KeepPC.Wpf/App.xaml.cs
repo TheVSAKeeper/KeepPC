@@ -157,7 +157,7 @@ public partial class App : Application
                 };
             });
             using var stream = new FileStream(file, FileMode.CreateNew);
-            JsonSerializer.Serialize(stream, new { elapsed, window.LastSequence, results });
+            await JsonSerializer.SerializeAsync(stream, new { elapsed, window.LastSequence, results });
         }
         catch (Exception ex)
         {

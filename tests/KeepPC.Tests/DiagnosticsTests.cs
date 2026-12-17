@@ -179,8 +179,8 @@ public sealed class DiagnosticsTests
         {
             var subA = Directory.CreateDirectory(Path.Combine(tempRoot, "ZBigDir"));
             var subB = Directory.CreateDirectory(Path.Combine(tempRoot, "ASmallDir"));
-            File.WriteAllBytes(Path.Combine(subA.FullName, "a.bin"), new byte[64 * 1024]);
-            File.WriteAllBytes(Path.Combine(subB.FullName, "b.bin"), new byte[4 * 1024]);
+            await File.WriteAllBytesAsync(Path.Combine(subA.FullName, "a.bin"), new byte[64 * 1024]);
+            await File.WriteAllBytesAsync(Path.Combine(subB.FullName, "b.bin"), new byte[4 * 1024]);
             var space = StorageCollector.CollectSpace(tempRoot, 5);
             await Assert.That(space.Directories.Count == 2 && space.Directories[0].Name == "ZBigDir" && space.Directories[1].Name == "ASmallDir").IsTrue().Because("CollectSpace ranks subdirectories by exact byte size");
         }

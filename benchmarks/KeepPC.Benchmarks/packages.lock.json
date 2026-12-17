@@ -216,7 +216,7 @@
           "KeepShell": "[0.1.613, )",
           "KeepShell.Automation": "[0.1.613, )",
           "KeepShell.Themes": "[0.1.613, )",
-          "Microsoft.Extensions.DependencyInjection": "[11.0.0, )"
+          "Microsoft.Extensions.DependencyInjection": "[11.0.1, )"
         }
       },
       "keeppc.monitor": {
@@ -272,7 +272,7 @@
       },
       "Microsoft.CodeAnalysis.CSharp": {
         "type": "CentralTransitive",
-        "requested": "[4.14.0, )",
+        "requested": "[5.12.0, )",
         "resolved": "4.14.0",
         "contentHash": "568a6wcTivauIhbeWcCwfWwIn7UV7MeHEBvFB2uzGIpM2OhJ4eM/FZ8KS0yhPoNxnSpjGzz7x7CIjTxhslojQA==",
         "dependencies": {
@@ -282,9 +282,9 @@
       },
       "Microsoft.Extensions.DependencyInjection": {
         "type": "CentralTransitive",
-        "requested": "[11.0.0, )",
-        "resolved": "11.0.0",
-        "contentHash": "KygQMITBDDPXw7+AAgdwQvVAaTXuDsc1iCAuvhO73ERxKX+d92cdbgZmpoYF7DIUq2hfs/yO2KD87uIreRy3MA=="
+        "requested": "[11.0.1, )",
+        "resolved": "11.0.1",
+        "contentHash": "jP60yZEsYAVbGHSGHF8oi/QBdDo+X1D0iH21/19Wv5BcUxhCILwjNS3qMAn+IDLiAceN9wXCvBx1VWUaT6Z4YQ=="
       }
     },
     "net11.0-windows7.0/win-x64": {

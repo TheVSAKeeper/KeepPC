@@ -45,7 +45,7 @@ public static class Program
                                 Directory.CreateDirectory(dir);
                             }
 
-                            File.WriteAllText(savePath, ConsoleFormatter.ToJson(report), new UTF8Encoding(false));
+                            await File.WriteAllTextAsync(savePath, ConsoleFormatter.ToJson(report), new UTF8Encoding(false));
                         }
 
                         Console.WriteLine(asJson ? ConsoleFormatter.ToJson(report) : ConsoleFormatter.FormatSnapshot(report));
@@ -116,9 +116,9 @@ public static class Program
                             return 2;
                         }
 
-                        var before = JsonSerializer.Deserialize<SnapshotReport>(File.ReadAllText(positional[0]), ReportJsonContext.Default.SnapshotReport)
+                        var before = JsonSerializer.Deserialize<SnapshotReport>(await File.ReadAllTextAsync(positional[0]), ReportJsonContext.Default.SnapshotReport)
                             ?? throw new InvalidOperationException($"Invalid snapshot JSON: {positional[0]}");
-                        var after = JsonSerializer.Deserialize<SnapshotReport>(File.ReadAllText(positional[1]), ReportJsonContext.Default.SnapshotReport)
+                        var after = JsonSerializer.Deserialize<SnapshotReport>(await File.ReadAllTextAsync(positional[1]), ReportJsonContext.Default.SnapshotReport)
                             ?? throw new InvalidOperationException($"Invalid snapshot JSON: {positional[1]}");
                         var diff = SystemCollector.ComputeDiff(before, after);
                         Console.WriteLine(asJson ? ConsoleFormatter.ToJson(diff) : ConsoleFormatter.FormatDiff(diff));
