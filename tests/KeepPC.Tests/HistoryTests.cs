@@ -34,6 +34,35 @@ public sealed class HistoryTests
     }
 
     [Test]
+    [Arguments(1)]
+    [Arguments(7)]
+    [Arguments(60)]
+    public async Task IrregularSamplingMatchesRetentionWindow(int retention)
+    {
+        var clock = new Clock();
+        var history = new SampleHistory(TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(retention), clock);
+        var timestamps = new List<long>();
+        var random = new Random(7950);
+        for (var step = 0; step < 200; step++)
+        {
+            clock.Seconds += random.Next(5);
+            if (random.Next(3) != 0)
+            {
+                history.Append(Sample(10, 7));
+                timestamps.Add(clock.Seconds);
+            }
+
+            var window = random.Next(retention + 2);
+            var report = history.Read(new HistoryQuery(window, 1, 0));
+            var cutoff = clock.Seconds - (window == 0 ? retention : Math.Min(window, retention));
+            var expected = timestamps.Select((time, index) => (time, index))
+                .Where(entry => entry.time > cutoff).Select(entry => entry.index + 1L);
+            await Assert.That(report.Samples.Select(point => point.Sequence).SequenceEqual(expected)).IsTrue();
+            await Assert.That(report.LastSequence).IsEqualTo((long)timestamps.Count);
+        }
+    }
+
+    [Test]
     public async Task HistoryUsesMonotonicAgeAndKeepsReaderSnapshots()
     {
         var clock = new Clock();
