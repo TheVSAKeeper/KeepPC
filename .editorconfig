@@ -11,6 +11,14 @@ indent_style = space
 indent_size = 4
 csharp_prefer_system_threading_lock = true
 csharp_style_namespace_declarations = file_scoped
+dotnet_style_require_accessibility_modifiers = always
+dotnet_diagnostic.IDE0040.severity = warning
+dotnet_diagnostic.IDE0044.severity = warning
+dotnet_diagnostic.IDE0060.severity = warning
+dotnet_diagnostic.IDE0065.severity = warning
+dotnet_diagnostic.RCS1033.severity = warning
+dotnet_diagnostic.RCS1077.severity = warning
+dotnet_diagnostic.SYSLIB1045.severity = warning
 dotnet_diagnostic.IDE0330.severity = error
 dotnet_diagnostic.IDE0161.severity = warning
 dotnet_diagnostic.IDE0051.severity = warning
@@ -34,6 +42,9 @@ dotnet_diagnostic.MA0016.severity = suggestion
 # Managed value records have no native layout contract. Await context differs in WPF and CLI.
 dotnet_diagnostic.MA0008.severity = suggestion
 dotnet_diagnostic.MA0004.severity = suggestion
+
+[src/KeepPC.{Cli,Monitor,Windows,Core}/**.cs]
+dotnet_diagnostic.MA0004.severity = warning
 
 # Application owns its services from OnStartup to OnExit. WPF overrides have void signatures.
 [src/KeepPC.Wpf/App.xaml.cs]

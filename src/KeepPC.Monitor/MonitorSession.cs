@@ -46,11 +46,11 @@ public sealed class MonitorSession
                 if (++completed == count) break;
             }
         });
-        await Task.WhenAny(server, sampler);
-        await lifetime.CancelAsync();
+        await Task.WhenAny(server, sampler).ConfigureAwait(false);
+        await lifetime.CancelAsync().ConfigureAwait(false);
         try
         {
-            await Task.WhenAll(server, sampler);
+            await Task.WhenAll(server, sampler).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
         return completed;
@@ -69,11 +69,11 @@ public sealed class MonitorSession
                     PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
                 try
                 {
-                    await pipe.WaitForConnectionAsync(token);
+                    await pipe.WaitForConnectionAsync(token).ConfigureAwait(false);
                 }
                 catch
                 {
-                    await pipe.DisposeAsync();
+                    await pipe.DisposeAsync().ConfigureAwait(false);
                     throw;
                 }
                 clients.Add(ReplyAsync(pipe, history, stop.Token));
@@ -82,8 +82,8 @@ public sealed class MonitorSession
         }
         finally
         {
-            await stop.CancelAsync();
-            await Task.WhenAll(clients);
+            await stop.CancelAsync().ConfigureAwait(false);
+            await Task.WhenAll(clients).ConfigureAwait(false);
         }
     }
 
@@ -94,12 +94,12 @@ public sealed class MonitorSession
             try
             {
                 var bytes = new byte[12];
-                await pipe.ReadExactlyAsync(bytes, token);
+                await pipe.ReadExactlyAsync(bytes, token).ConfigureAwait(false);
                 var query = new HistoryQuery(BinaryPrimitives.ReadInt32LittleEndian(bytes),
                     BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(4)),
                     BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(8)));
                 var report = history.Read(query);
-                await JsonSerializer.SerializeAsync(pipe, report, HistoryJsonContext.Default.HistoryReport, token);
+                await JsonSerializer.SerializeAsync(pipe, report, HistoryJsonContext.Default.HistoryReport, token).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { }
             catch (IOException) { /* A reader disconnected. */ }
@@ -117,7 +117,7 @@ public sealed class MonitorSession
             token.ThrowIfCancellationRequested();
             try
             {
-                await pipe.ConnectAsync(0, token);
+                await pipe.ConnectAsync(0, token).ConfigureAwait(false);
                 break;
             }
             catch (TimeoutException ex)
@@ -125,15 +125,15 @@ public sealed class MonitorSession
                 if (!Mutex.TryOpenExisting(_name, out var owner))
                     throw new InvalidOperationException("Сборщик не запущен. Запустите keeppc monitor.", ex);
                 owner.Dispose();
-                await Task.Delay(TimeSpan.FromMilliseconds(1), token);
+                await Task.Delay(TimeSpan.FromMilliseconds(1), token).ConfigureAwait(false);
             }
         }
         var bytes = new byte[12];
         BinaryPrimitives.WriteInt32LittleEndian(bytes, query.Seconds);
         BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(4), query.Top);
         BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(8), query.Pid);
-        await pipe.WriteAsync(bytes, token);
-        return await JsonSerializer.DeserializeAsync(pipe, HistoryJsonContext.Default.HistoryReport, token)
+        await pipe.WriteAsync(bytes, token).ConfigureAwait(false);
+        return await JsonSerializer.DeserializeAsync(pipe, HistoryJsonContext.Default.HistoryReport, token).ConfigureAwait(false)
             ?? throw new InvalidDataException("Сборщик не вернул историю.");
     }
 }

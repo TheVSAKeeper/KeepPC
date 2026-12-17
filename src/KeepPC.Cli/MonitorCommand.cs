@@ -64,7 +64,7 @@ internal static class MonitorCommand
                 using var process = Process.GetCurrentProcess();
                 var start = Stopwatch.GetTimestamp();
                 var initialCpu = process.TotalProcessorTime;
-                var completed = await session.RunAsync(TimeSpan.FromSeconds(seconds), TimeSpan.FromMinutes(minutes), count, stop.Token);
+                var completed = await session.RunAsync(TimeSpan.FromSeconds(seconds), TimeSpan.FromMinutes(minutes), count, stop.Token).ConfigureAwait(false);
                 var elapsed = Stopwatch.GetElapsedTime(start);
                 process.Refresh();
                 var cpuTime = process.TotalProcessorTime - initialCpu;
@@ -78,7 +78,7 @@ internal static class MonitorCommand
                 return 0;
             }
 
-            var report = await session.ReadAsync(new HistoryQuery(last, top, pid), stop.Token);
+            var report = await session.ReadAsync(new HistoryQuery(last, top, pid), stop.Token).ConfigureAwait(false);
             if (sampleKey != null) report = report.SelectSample(sampleKey);
             var view = command == "explain" ? report.Peaks() : report;
             if (json)

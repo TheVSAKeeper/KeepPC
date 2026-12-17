@@ -17,7 +17,7 @@ internal static class ChartPalette
         ("Chart.Cursor", "Fg.Muted"),
     ];
 
-    public static void Apply(object? sender, ThemeDefinition theme)
+    public static void Apply(object? _, ThemeDefinition _1)
     {
         var palette = ThemeManager.FindPaletteDictionary();
         if (palette == null) return;

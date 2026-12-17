@@ -33,7 +33,7 @@ public static class Program
                 case "monitor":
                 case "history":
                 case "explain":
-                    return await MonitorCommand.RunAsync(args);
+                    return await MonitorCommand.RunAsync(args).ConfigureAwait(false);
                 case "snapshot":
                     {
                         var report = SystemCollector.CollectSnapshot(seconds);
@@ -45,7 +45,7 @@ public static class Program
                                 Directory.CreateDirectory(dir);
                             }
 
-                            await File.WriteAllTextAsync(savePath, ConsoleFormatter.ToJson(report), new UTF8Encoding(false));
+                            await File.WriteAllTextAsync(savePath, ConsoleFormatter.ToJson(report), new UTF8Encoding(false)).ConfigureAwait(false);
                         }
 
                         Console.WriteLine(asJson ? ConsoleFormatter.ToJson(report) : ConsoleFormatter.FormatSnapshot(report));
@@ -112,27 +112,27 @@ public static class Program
                     {
                         if (positional.Count < 2)
                         {
-                            await Console.Error.WriteLineAsync("Usage: keeppc diff <before.json> <after.json> [--json]");
+                            await Console.Error.WriteLineAsync("Usage: keeppc diff <before.json> <after.json> [--json]").ConfigureAwait(false);
                             return 2;
                         }
 
-                        var before = JsonSerializer.Deserialize<SnapshotReport>(await File.ReadAllTextAsync(positional[0]), ReportJsonContext.Default.SnapshotReport)
+                        var before = JsonSerializer.Deserialize<SnapshotReport>(await File.ReadAllTextAsync(positional[0]).ConfigureAwait(false), ReportJsonContext.Default.SnapshotReport)
                             ?? throw new InvalidOperationException($"Invalid snapshot JSON: {positional[0]}");
-                        var after = JsonSerializer.Deserialize<SnapshotReport>(await File.ReadAllTextAsync(positional[1]), ReportJsonContext.Default.SnapshotReport)
+                        var after = JsonSerializer.Deserialize<SnapshotReport>(await File.ReadAllTextAsync(positional[1]).ConfigureAwait(false), ReportJsonContext.Default.SnapshotReport)
                             ?? throw new InvalidOperationException($"Invalid snapshot JSON: {positional[1]}");
                         var diff = SystemCollector.ComputeDiff(before, after);
                         Console.WriteLine(asJson ? ConsoleFormatter.ToJson(diff) : ConsoleFormatter.FormatDiff(diff));
                         return 0;
                     }
                 default:
-                    await Console.Error.WriteLineAsync($"Unknown command: {command}");
+                    await Console.Error.WriteLineAsync($"Unknown command: {command}").ConfigureAwait(false);
                     PrintHelp();
                     return 2;
             }
         }
         catch (Exception ex)
         {
-            await Console.Error.WriteLineAsync($"ERROR: {ex.Message}");
+            await Console.Error.WriteLineAsync($"ERROR: {ex.Message}").ConfigureAwait(false);
             return 1;
         }
     }
