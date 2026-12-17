@@ -70,15 +70,10 @@ internal static class MonitorCommand
                 var cpuTime = process.TotalProcessorTime - initialCpu;
                 if (json)
                 {
-                    Console.WriteLine(ConsoleFormatter.ToJson(new
-                    {
-                        Samples = completed,
-                        Elapsed = elapsed,
-                        CpuTime = cpuTime,
-                        AverageCpuPct = Math.Round(100 * cpuTime.TotalSeconds / elapsed.TotalSeconds / Environment.ProcessorCount, 4),
-                        PrivateMemoryMb = Math.Round(process.PrivateMemorySize64 / 1048576d, 1),
-                        PeakWorkingSetMb = Math.Round(process.PeakWorkingSet64 / 1048576d, 1)
-                    }));
+                    Console.WriteLine(ConsoleFormatter.ToJson(new MonitorSummary(completed, elapsed, cpuTime,
+                        Math.Round(100 * cpuTime.TotalSeconds / elapsed.TotalSeconds / Environment.ProcessorCount, 4),
+                        Math.Round(process.PrivateMemorySize64 / 1048576d, 1),
+                        Math.Round(process.PeakWorkingSet64 / 1048576d, 1))));
                 }
                 return 0;
             }

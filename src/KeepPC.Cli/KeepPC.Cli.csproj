@@ -2,7 +2,10 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net11.0-windows</TargetFramework>
-    <PublishSingleFile>true</PublishSingleFile>
+    <PublishAot Condition="'$(KeepPCNative)' == 'true'">true</PublishAot>
+    <NuGetLockFilePath Condition="'$(PublishAot)' == 'true'">packages.native.lock.json</NuGetLockFilePath>
+    <PublishSingleFile Condition="'$(PublishAot)' != 'true'">true</PublishSingleFile>
+    <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
     <AssemblyName>keeppc</AssemblyName>
     <RootNamespace>KeepPC.Cli</RootNamespace>
   </PropertyGroup>

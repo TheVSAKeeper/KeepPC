@@ -116,9 +116,9 @@ public static class Program
                             return 2;
                         }
 
-                        var before = JsonSerializer.Deserialize<SnapshotReport>(File.ReadAllText(positional[0]), ConsoleFormatter.JsonOptions)
+                        var before = JsonSerializer.Deserialize<SnapshotReport>(File.ReadAllText(positional[0]), ReportJsonContext.Default.SnapshotReport)
                             ?? throw new InvalidOperationException($"Invalid snapshot JSON: {positional[0]}");
-                        var after = JsonSerializer.Deserialize<SnapshotReport>(File.ReadAllText(positional[1]), ConsoleFormatter.JsonOptions)
+                        var after = JsonSerializer.Deserialize<SnapshotReport>(File.ReadAllText(positional[1]), ReportJsonContext.Default.SnapshotReport)
                             ?? throw new InvalidOperationException($"Invalid snapshot JSON: {positional[1]}");
                         var diff = SystemCollector.ComputeDiff(before, after);
                         Console.WriteLine(asJson ? ConsoleFormatter.ToJson(diff) : ConsoleFormatter.FormatDiff(diff));

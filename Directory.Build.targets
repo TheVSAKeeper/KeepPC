@@ -1,6 +1,10 @@
 <Project>
-  <PropertyGroup Condition="'$(UseWPF)' == 'true' and '$(TargetFramework)' == 'net11.0-windows'">
+  <PropertyGroup Condition="'$(TargetFramework)' == 'net11.0-windows' Or '$(TargetFramework)' == 'net11.0'">
     <Features>$(Features);runtime-async=on</Features>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'KeepPC.Core' Or '$(MSBuildProjectName)' == 'KeepPC.Windows' Or '$(MSBuildProjectName)' == 'KeepPC.Monitor' Or '$(MSBuildProjectName)' == 'KeepPC.Cli'">
+    <IsAotCompatible>true</IsAotCompatible>
+    <EnableSingleFileAnalyzer>true</EnableSingleFileAnalyzer>
   </PropertyGroup>
   <Target Name="CheckKeepPCDependencies" BeforeTargets="PrepareForBuild;IncludeTransitiveProjectReferences"
           Condition="'$(MSBuildProjectName)' == 'KeepPC.Core' Or '$(MSBuildProjectName)' == 'KeepPC.Windows' Or '$(MSBuildProjectName)' == 'KeepPC.Monitor' Or '$(MSBuildProjectName)' == 'KeepPC.Cli' Or '$(MSBuildProjectName)' == 'KeepPC.Wpf'">

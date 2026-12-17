@@ -1,19 +1,12 @@
 using System.Text;
 using System.Text.Json;
-using System.Text.Json.Serialization;
 using KeepPC.Cli.Models;
 
 namespace KeepPC.Cli.Formatting;
 
 public static class ConsoleFormatter
 {
-    public static readonly JsonSerializerOptions JsonOptions = new()
-    {
-        WriteIndented = true,
-        Converters = { new JsonStringEnumConverter() }
-    };
-
-    public static string ToJson<T>(T value) => JsonSerializer.Serialize(value, JsonOptions);
+    public static string ToJson<T>(T value) => JsonSerializer.Serialize(value, typeof(T), ReportJsonContext.Default);
 
     public static string FormatSnapshot(SnapshotReport r)
     {

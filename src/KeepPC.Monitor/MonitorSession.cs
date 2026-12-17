@@ -99,7 +99,7 @@ public sealed class MonitorSession
                     BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(4)),
                     BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(8)));
                 var report = history.Read(query);
-                await JsonSerializer.SerializeAsync(pipe, report, cancellationToken: token);
+                await JsonSerializer.SerializeAsync(pipe, report, HistoryJsonContext.Default.HistoryReport, token);
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { }
             catch (IOException) { /* A reader disconnected. */ }
@@ -133,7 +133,7 @@ public sealed class MonitorSession
         BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(4), query.Top);
         BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(8), query.Pid);
         await pipe.WriteAsync(bytes, token);
-        return await JsonSerializer.DeserializeAsync<HistoryReport>(pipe, cancellationToken: token)
+        return await JsonSerializer.DeserializeAsync(pipe, HistoryJsonContext.Default.HistoryReport, token)
             ?? throw new InvalidDataException("Сборщик не вернул историю.");
     }
 }
