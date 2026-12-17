@@ -45,13 +45,13 @@ public partial class MainWindow : Window
 
     private async Task CheckUpdatesAsync(CancellationToken token)
     {
-        _updates.RestorePending();
         using var timer = new PeriodicTimer(UpdateSchedule.MinimumInterval);
         try
         {
             do
             {
-                await _updates.CheckAsync(false, token);
+                if (_updates.Pending == null && !_updates.RestorePending())
+                    await _updates.CheckAsync(false, token);
             } while (await timer.WaitForNextTickAsync(token));
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }

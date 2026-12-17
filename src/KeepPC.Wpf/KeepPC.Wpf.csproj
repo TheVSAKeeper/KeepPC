@@ -28,4 +28,7 @@
     <PackageReference Include="KeepShell" />
     <ProjectReference Include="../KeepPC.Monitor/KeepPC.Monitor.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\KeepPC.Updates\KeepPC.Updates.csproj" />
+  </ItemGroup>
 </Project>

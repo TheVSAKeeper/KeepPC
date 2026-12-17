@@ -48,11 +48,11 @@
       },
       "KeepShell.Updates": {
         "type": "Direct",
-        "requested": "[0.1.613, )",
-        "resolved": "0.1.613",
-        "contentHash": "js2jzs2Zew0fQ8sqrRoqMjDwbLv9TxGG2NeM8+nxHQy2LipCxCJmTUBRqWq4fuX9FEl8sBDGa8ZCpOK391QskA==",
+        "requested": "[0.1.616, )",
+        "resolved": "0.1.616",
+        "contentHash": "PsQUl85oPvnOng+YjfeHTjzWrViY0Qk2Zl0qyfdoy+zV3XgmeOIABPCS36ACv8b6y72C7qC9Ysilzt8K7GlNDw==",
         "dependencies": {
-          "KeepShell.Localization": "0.1.613",
+          "KeepShell.Localization": "0.1.616",
           "Microsoft.Extensions.Http": "11.0.0"
         }
       },
@@ -104,8 +104,8 @@
       },
       "KeepShell.Localization": {
         "type": "Transitive",
-        "resolved": "0.1.613",
-        "contentHash": "08Ggc2TmewDBKjsfu5OJJwRorzXfj18mv2xNxqCbhJzUCy1DpFCSxXRUkjiOS82wR78AIGzq0VNb4P04lof2+g=="
+        "resolved": "0.1.616",
+        "contentHash": "8ASrzS0sgWi6jOczWzrYR/tPIanGldMxeDHyI33jZz7mXnI33lLdumlgc+DzBpjkKVbzuHA+0ZL0TJEjKlCOzw=="
       },
       "KeepShell.Themes.Minecraft": {
         "type": "Transitive",
@@ -242,6 +242,12 @@
         "dependencies": {
           "KeepPC.Core": "[1.0.0, )",
           "KeepPC.Windows": "[1.0.0, )"
+        }
+      },
+      "keeppc.updates": {
+        "type": "Project",
+        "dependencies": {
+          "KeepShell.Updates": "[0.1.616, )"
         }
       },
       "keeppc.windows": {

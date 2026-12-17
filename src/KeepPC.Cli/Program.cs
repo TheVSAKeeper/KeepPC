@@ -30,6 +30,8 @@ public static class Program
         {
             switch (command)
             {
+                case "update":
+                    return await UpdateCommand.RunAsync(args, asJson).ConfigureAwait(false);
                 case "monitor":
                 case "history":
                 case "explain":
@@ -182,6 +184,7 @@ public static class Program
             keeppc – lightweight Windows PC diagnostics CLI (.NET 11)
 
             Commands:
+              update status|check|install [--json]             Inspect, check or install KeepPC updates
               boot-check [--after <timestamp> --save <path>]    Post-logon diagnostics, JSON; saves first qualifying full boot
               monitor [--seconds 5] [--minutes 15] [--samples N] [--json]    Collect in memory until Ctrl+C or N samples
               history [--last 5m] [--sample session/number] [--pid N] [--top 3] [--json]      Read intervals from the current session

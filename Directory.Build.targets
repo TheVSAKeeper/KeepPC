@@ -2,18 +2,19 @@
   <PropertyGroup Condition="'$(TargetFramework)' == 'net11.0-windows' Or '$(TargetFramework)' == 'net11.0'">
     <Features>$(Features);runtime-async=on</Features>
   </PropertyGroup>
-  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'KeepPC.Core' Or '$(MSBuildProjectName)' == 'KeepPC.Windows' Or '$(MSBuildProjectName)' == 'KeepPC.Monitor' Or '$(MSBuildProjectName)' == 'KeepPC.Cli'">
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'KeepPC.Core' Or '$(MSBuildProjectName)' == 'KeepPC.Windows' Or '$(MSBuildProjectName)' == 'KeepPC.Monitor' Or '$(MSBuildProjectName)' == 'KeepPC.Updates' Or '$(MSBuildProjectName)' == 'KeepPC.Cli'">
     <IsAotCompatible>true</IsAotCompatible>
     <EnableSingleFileAnalyzer>true</EnableSingleFileAnalyzer>
   </PropertyGroup>
   <Target Name="CheckKeepPCDependencies" BeforeTargets="PrepareForBuild;IncludeTransitiveProjectReferences"
-          Condition="'$(MSBuildProjectName)' == 'KeepPC.Core' Or '$(MSBuildProjectName)' == 'KeepPC.Windows' Or '$(MSBuildProjectName)' == 'KeepPC.Monitor' Or '$(MSBuildProjectName)' == 'KeepPC.Cli' Or '$(MSBuildProjectName)' == 'KeepPC.Wpf'">
+          Condition="'$(MSBuildProjectName)' == 'KeepPC.Core' Or '$(MSBuildProjectName)' == 'KeepPC.Windows' Or '$(MSBuildProjectName)' == 'KeepPC.Monitor' Or '$(MSBuildProjectName)' == 'KeepPC.Updates' Or '$(MSBuildProjectName)' == 'KeepPC.Cli' Or '$(MSBuildProjectName)' == 'KeepPC.Wpf'">
     <ItemGroup>
       <_Unexpected Include="@(ProjectReference)" />
       <_Allowed Include="$(MSBuildThisFileDirectory)tools/KeepPC.Analyzers/KeepPC.Analyzers.csproj" />
-      <_Allowed Include="$(MSBuildThisFileDirectory)src/KeepPC.Core/KeepPC.Core.csproj" Condition="'$(MSBuildProjectName)' != 'KeepPC.Core'" />
+      <_Allowed Include="$(MSBuildThisFileDirectory)src/KeepPC.Core/KeepPC.Core.csproj" Condition="'$(MSBuildProjectName)' != 'KeepPC.Core' And '$(MSBuildProjectName)' != 'KeepPC.Updates'" />
       <_Allowed Include="$(MSBuildThisFileDirectory)src/KeepPC.Windows/KeepPC.Windows.csproj" Condition="'$(MSBuildProjectName)' == 'KeepPC.Monitor' Or '$(MSBuildProjectName)' == 'KeepPC.Cli'" />
       <_Allowed Include="$(MSBuildThisFileDirectory)src/KeepPC.Monitor/KeepPC.Monitor.csproj" Condition="'$(MSBuildProjectName)' == 'KeepPC.Cli' Or '$(MSBuildProjectName)' == 'KeepPC.Wpf'" />
+      <_Allowed Include="$(MSBuildThisFileDirectory)src/KeepPC.Updates/KeepPC.Updates.csproj" Condition="'$(MSBuildProjectName)' == 'KeepPC.Cli' Or '$(MSBuildProjectName)' == 'KeepPC.Wpf'" />
       <_Unexpected Remove="@(_Allowed)" MatchOnMetadata="FullPath" MatchOnMetadataOptions="PathLike" />
     </ItemGroup>
     <Error Condition="'@(_Unexpected)' != ''" Text="$(MSBuildProjectName) cannot reference @(_Unexpected)." />

@@ -71,7 +71,7 @@
        <TextBlock Text="{Binding LastCheckText}" TextWrapping="Wrap"/>
        <Button Command="{Binding ResetSkippedCommand}" Content="Вернуть пропущенную версию" Visibility="{Binding HasSkippedVersion, Converter={StaticResource BoolToVisibility}}"/>
       </StackPanel>
-      <TextBlock TextWrapping="Wrap" Margin="0,12" Text="Автообновление доступно в автономной версии. После загрузки закройте окно для установки. Перед закрытием сохраните нужную историю. CLI обновляется отдельно."/>
+      <TextBlock TextWrapping="Wrap" Margin="0,12" Text="Автообновление доступно в автономной версии. После загрузки закройте окно для установки. Перед закрытием сохраните нужную историю. CLI рядом с окном обновляется вместе с ним."/>
       <Button Content="Выпуски и CLI на GitHub" Command="{Binding OpenReleasesCommand}"/>
      </StackPanel>
     </HeaderedContentControl>

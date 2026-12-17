@@ -5,6 +5,7 @@ using System.IO;
 using System.Text.Json;
 using System.Windows;
 using KeepPC.Monitor;
+using KeepPC.Updates;
 using KeepPC.Wpf.ViewModels;
 using KeepShell.Automation;
 using KeepShell.Bootstrap;
@@ -20,7 +21,8 @@ public partial class App : Application
 {
     private KeepShellLogging? _logging;
     private ServiceProvider? _services;
-    private IUpdateEnvironment? _updates;
+    private ComponentInstaller? _installer;
+    private IDisposable? _session;
     private ISettingsStore? _settings;
 
     public static ServiceProvider ConfigureServices(ISettingsStore settings, KeepShellLogging? logging = null)
@@ -37,7 +39,8 @@ public partial class App : Application
         }
         services.AddKeepShellToasts();
         services.AddKeepShellUpdateSettings();
-        services.AddKeepShellUpdates(UpdateEnvironment.FromAssembly(typeof(App).Assembly), UpdatePreferences.Defaults(), UpdateDeliveryMode.SingleFileSwap);
+        var environment = UpdateEnvironment.FromAssembly(typeof(App).Assembly);
+        ProductInstallation.FromDesktop(environment.ExecutablePath).Register(services, environment);
         services.AddSingleton<UpdateBannerModel>();
         services.AddSingleton<UpdatePreferences>();
         services.AddSingleton(new ErrorReportOptions { IssueRepo = () => string.Empty, LogFileGlobs = ["keeppc-*.log"] });
@@ -121,8 +124,18 @@ public partial class App : Application
             ShutdownMode = ShutdownMode.OnMainWindowClose;
             if (seconds == 0)
             {
-                _updates = _services.GetRequiredService<IUpdateEnvironment>();
-                UpdateWindowFinalizer.OnFirstRender(window, _updates, _logging.CreateLogger<App>());
+                var environment = _services.GetRequiredService<IUpdateEnvironment>();
+                UpdateWindowFinalizer.OnFirstRender(window, environment, _logging.CreateLogger<App>());
+                if (environment.Kind == UpdateKind.SingleFile)
+                {
+                    _installer = _services.GetRequiredService<ComponentInstaller>();
+                    try { _session = _installer.OpenSession(); }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                        _logging.CreateLogger<App>().LogWarning(ex, "Не удалось открыть сеанс обновления");
+                    }
+                    window.ContentRendered += FinalizeInstallation;
+                }
             }
             window.Start(remember: seconds == 0);
             if (seconds > 0) await MeasureAsync(window, seconds, e.Args[2]);
@@ -134,6 +147,13 @@ public partial class App : Application
             if (e.Args.Length == 0) MessageBox.Show("Не удалось открыть монитор. Подробности в журнале KeepPC.", "KeepPC");
             Shutdown(1);
         }
+    }
+
+    private void FinalizeInstallation(object? sender, EventArgs e)
+    {
+        if (sender is Window window) window.ContentRendered -= FinalizeInstallation;
+        try { _installer?.FinalizeInstallation(); }
+        catch (Exception ex) { _logging?.CreateLogger<App>().LogWarning(ex, "Не удалось завершить очистку обновления"); }
     }
 
     private void OnWriteFailed(object? sender, SettingsWriteFailedEventArgs e)
@@ -148,8 +168,13 @@ public partial class App : Application
         ThemeManager.Changed -= Themes.ChartPalette.Apply;
         _settings?.Close();
         if (_settings != null) _settings.WriteFailed -= OnWriteFailed;
-        if (e.ApplicationExitCode == 0 && _updates is { Kind: not UpdateKind.None } && _logging != null)
-            UpdateApplier.TryApplyPending(_updates, new ProcessRelauncher(_logging.LoggerFactory.CreateLogger<ProcessRelauncher>()), _logging.CreateLogger<App>());
+        _session?.Dispose();
+        if (e.ApplicationExitCode == 0 && _installer != null && _logging != null)
+        {
+            var logger = _logging.CreateLogger<App>();
+            try { _installer.Apply(new ProcessRelauncher(_logging.LoggerFactory.CreateLogger<ProcessRelauncher>())); }
+            catch (Exception ex) { logger.LogError(ex, "Не удалось установить обновление KeepPC"); }
+        }
         _services?.Dispose();
         _logging?.Dispose();
         base.OnExit(e);

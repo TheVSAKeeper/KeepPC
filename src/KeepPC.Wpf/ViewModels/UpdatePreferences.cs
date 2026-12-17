@@ -1,4 +1,5 @@
 using CommunityToolkit.Mvvm.Input;
+using KeepPC.Updates;
 using KeepShell.Services.Platform;
 using KeepShell.Updates;
 using KeepShell.Updates.Wpf;
@@ -9,21 +10,11 @@ public sealed partial class UpdatePreferences(IUpdateSettings settings, IUpdateC
     UpdateOptions options, IUpdateEnvironment environment, IUiDispatcher dispatcher, IShellLauncher launcher)
     : UpdateSettingsSectionViewModelBase(settings, coordinator, options, environment, dispatcher)
 {
-    public const string Repository = "TheVSAKeeper/KeepPC";
+    public const string Repository = ProductInstallation.Repository;
     public const string Releases = "https://github.com/" + Repository + "/releases";
     public string VersionText => $"KeepPC {Environment.CurrentVersion.ToString(3)}";
 
-    public static UpdateOptions Defaults() => new()
-    {
-        RepositorySlug = Repository,
-        UserAgent = "KeepPC",
-        Check = new()
-        {
-            AssetNaming = new() { ProductPrefix = "KeepPC-v", IncludeArchitecture = true, Extensions = [".exe"] },
-            ChecksumsAssetName = "SHA256SUMS.txt",
-            RuntimeAssetName = null
-        }
-    };
+    public static UpdateOptions Defaults() => ProductInstallation.Options();
 
     [RelayCommand]
     private void OpenReleases() => launcher.Open(Releases);

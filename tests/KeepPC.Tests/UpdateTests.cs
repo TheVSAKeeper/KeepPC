@@ -1,10 +1,23 @@
 using KeepPC.Wpf.ViewModels;
 using KeepShell.Updates;
+using KeepPC.Updates;
 
 namespace KeepPC.Tests;
 
 public sealed class UpdateTests
 {
+    [Test]
+    [Arguments(true, true)]
+    [Arguments(true, false)]
+    [Arguments(false, true)]
+    public async Task ReleasePlanIncludesOnlyInstalledComponents(bool desktop, bool cli)
+    {
+        var check = ProductInstallation.Options(desktop, cli).Check;
+        await Assert.That(check.ExactAssetName).IsEqualTo(desktop ? null : "keeppc.exe");
+        await Assert.That(check.CompanionAssets.Count).IsEqualTo(desktop && cli ? 1 : 0);
+        if (desktop && cli) await Assert.That(check.CompanionAssets.Single()).IsEqualTo("keeppc.exe");
+    }
+
     [Test]
     public async Task DesktopSelectsOnlyItsPortableArchitecture()
     {

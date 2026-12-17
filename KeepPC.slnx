@@ -4,6 +4,7 @@
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/KeepPC.Core/KeepPC.Core.csproj" />
+    <Project Path="src/KeepPC.Updates/KeepPC.Updates.csproj" />
     <Project Path="src/KeepPC.Windows/KeepPC.Windows.csproj" />
     <Project Path="src/KeepPC.Monitor/KeepPC.Monitor.csproj" />
     <Project Path="src/KeepPC.Wpf/KeepPC.Wpf.csproj" />
