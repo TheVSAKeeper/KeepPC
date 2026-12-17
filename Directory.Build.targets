@@ -2,7 +2,7 @@
   <PropertyGroup Condition="'$(UseWPF)' == 'true' and '$(TargetFramework)' == 'net11.0-windows'">
     <Features>$(Features);runtime-async=on</Features>
   </PropertyGroup>
-  <Target Name="CheckKeepPCDependencies" BeforeTargets="PrepareForBuild"
+  <Target Name="CheckKeepPCDependencies" BeforeTargets="PrepareForBuild;IncludeTransitiveProjectReferences"
           Condition="'$(MSBuildProjectName)' == 'KeepPC.Core' Or '$(MSBuildProjectName)' == 'KeepPC.Windows' Or '$(MSBuildProjectName)' == 'KeepPC.Monitor' Or '$(MSBuildProjectName)' == 'KeepPC.Cli' Or '$(MSBuildProjectName)' == 'KeepPC.Wpf'">
     <ItemGroup>
       <_Unexpected Include="@(ProjectReference)" />
