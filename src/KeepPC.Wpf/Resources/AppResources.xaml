@@ -1,4 +1,5 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:ks="https://schemas.keepshell.dev/wpf"
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
  <ResourceDictionary.MergedDictionaries>
   <ResourceDictionary Source="pack://application:,,,/KeepShell;component/Resources/Themes/Light.xaml"/>
@@ -6,6 +7,18 @@
   <ResourceDictionary Source="pack://application:,,,/KeepShell;component/Resources/Converters.xaml"/>
   <ResourceDictionary Source="pack://application:,,,/KeepShell;component/Resources/Styles/Controls.xaml"/>
  </ResourceDictionary.MergedDictionaries>
+ <Style x:Key="Monitor.Switch" TargetType="CheckBox" BasedOn="{StaticResource CheckBox.ToggleSwitch}">
+  <Setter Property="ContentTemplate">
+   <Setter.Value>
+    <DataTemplate>
+     <DockPanel>
+      <ks:VectorIcon Kind="{Binding Tag, RelativeSource={RelativeSource AncestorType=CheckBox}}" Width="16" Height="16" VerticalAlignment="Center" Margin="0,0,5,0"/>
+      <TextBlock Text="{Binding}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+     </DockPanel>
+    </DataTemplate>
+   </Setter.Value>
+  </Setter>
+ </Style>
  <Style x:Key="Monitor.Button" TargetType="Button" BasedOn="{StaticResource Button.Base}">
   <Setter Property="Padding" Value="10,5"/>
   <Setter Property="FontSize" Value="{DynamicResource Font.Size.Button}"/>

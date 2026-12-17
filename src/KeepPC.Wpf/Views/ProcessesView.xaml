@@ -34,8 +34,8 @@
    <Button DockPanel.Dock="Right" Content="{Binding CompareLabel}" Command="{Binding DataContext.OpenComparisonCommand, RelativeSource={RelativeSource AncestorType=Window}}" IsEnabled="{Binding CanCompare}"
            ToolTipService.ShowOnDisabled="True" ToolTip="Выберите два или больше процессов через Ctrl + щелчок или меню строки"/>
    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-    <CheckBox Content="Группы" IsChecked="{Binding Grouped}" VerticalAlignment="Center" Margin="8,0" ToolTip="Группировать процессы по имени"/>
-    <CheckBox IsChecked="{Binding PinnedOnly}" VerticalAlignment="Center" Margin="0,0,8,0" ToolTip="{Binding PinLabel}" AutomationProperties.Name="{Binding PinLabel}">
+    <CheckBox Style="{StaticResource CheckBox.ToggleSwitch}" AutomationProperties.Name="Группировать процессы по имени" IsChecked="{Binding Grouped}" VerticalAlignment="Center" Margin="8,0" ToolTip="Группировать процессы по имени"><ks:VectorIcon Kind="ListTree" Width="16" Height="16" VerticalAlignment="Center"/></CheckBox>
+    <CheckBox Style="{StaticResource CheckBox.ToggleSwitch}" IsChecked="{Binding PinnedOnly}" VerticalAlignment="Center" Margin="0,0,8,0" ToolTip="{Binding PinLabel}" AutomationProperties.Name="{Binding PinLabel}">
      <StackPanel Orientation="Horizontal">
       <ks:VectorIcon Kind="Pin" Width="15" Height="15" VerticalAlignment="Center"/>
       <TextBlock Text="{Binding PinCount}" Margin="3,0,0,0"/>

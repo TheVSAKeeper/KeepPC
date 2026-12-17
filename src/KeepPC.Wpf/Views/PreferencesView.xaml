@@ -18,7 +18,7 @@
       <TextBlock Text="Тема" FontWeight="SemiBold" Margin="0,0,0,8"/>
       <ks:ThemeSwitcher DataContext="{Binding Themes}" ShowPreviews="True"/>
       <ks:FontScaleField Margin="0,20,0,8" Scale="{Binding FontScale, Mode=TwoWay}" Label="Масштаб текста"/>
-      <CheckBox Margin="0,8" IsChecked="{Binding ShowPageHeader, Mode=TwoWay}"><TextBlock TextWrapping="Wrap" Text="Заголовки процессов, логов и диагностики"/></CheckBox>
+      <CheckBox Style="{StaticResource Monitor.Switch}" Tag="Heading" Content="Заголовки процессов, логов и диагностики" Margin="0,8" IsChecked="{Binding ShowPageHeader, Mode=TwoWay}"/>
      </StackPanel>
     </HeaderedContentControl>
     <HeaderedContentControl Style="{StaticResource Form.Panel}" Header="{Binding Sections[window].Title}"
@@ -26,9 +26,9 @@
        ks:Form.ResetHint="Вернуть исходные настройки раздела"
        Visibility="{Binding Sections[window].IsSelected, Converter={StaticResource BoolToVisibility}}">
      <StackPanel>
-      <CheckBox Margin="0,8" IsChecked="{Binding Pinned, Mode=TwoWay}"><TextBlock TextWrapping="Wrap" Text="Поверх других окон"/></CheckBox>
-      <CheckBox Margin="0,8" IsChecked="{Binding RememberPosition, Mode=TwoWay}"><TextBlock TextWrapping="Wrap" Text="Запоминать размер и положение окна"/></CheckBox>
-      <CheckBox Margin="0,8" IsChecked="{Binding Collapsed, Mode=TwoWay}"><TextBlock TextWrapping="Wrap" Text="Свернуть меню до значков"/></CheckBox>
+      <CheckBox Style="{StaticResource Monitor.Switch}" Tag="Pin" Content="Поверх других окон" Margin="0,8" IsChecked="{Binding Pinned, Mode=TwoWay}"/>
+      <CheckBox Style="{StaticResource Monitor.Switch}" Tag="Scaling" Content="Запоминать размер и положение окна" Margin="0,8" IsChecked="{Binding RememberPosition, Mode=TwoWay}"/>
+      <CheckBox Style="{StaticResource Monitor.Switch}" Tag="PanelLeft" Content="Свернуть меню до значков" Margin="0,8" IsChecked="{Binding Collapsed, Mode=TwoWay}"/>
      </StackPanel>
     </HeaderedContentControl>
     <HeaderedContentControl Style="{StaticResource Form.Panel}" Header="{Binding Sections[monitor].Title}"
@@ -36,11 +36,11 @@
        ks:Form.ResetHint="Сбросить общие настройки. Выбор ресурсов, карточек и столбцов сохранится."
        Visibility="{Binding Sections[monitor].IsSelected, Converter={StaticResource BoolToVisibility}}">
      <StackPanel>
-      <CheckBox Margin="0,8" IsChecked="{Binding CompactProcesses, Mode=TwoWay}"><TextBlock TextWrapping="Wrap" Text="Компактный список процессов"/></CheckBox>
-      <CheckBox Margin="0,8" IsChecked="{Binding ShowTimeline, Mode=TwoWay}"><TextBlock TextWrapping="Wrap" Text="Ползунок времени под графиком"/></CheckBox>
-      <CheckBox Margin="0,8" IsChecked="{Binding MiniCharts, Mode=TwoWay}"><TextBlock TextWrapping="Wrap" Text="Графики в списке ресурсов"/></CheckBox>
-      <CheckBox Margin="0,8" IsChecked="{Binding ShowLeaders, Mode=TwoWay}"><TextBlock TextWrapping="Wrap" Text="Список самых активных процессов"/></CheckBox>
-      <CheckBox Margin="0,8" IsChecked="{Binding ShowHints, Mode=TwoWay}"><TextBlock TextWrapping="Wrap" Text="Подсказки и предупреждения под графиком"/></CheckBox>
+      <CheckBox Style="{StaticResource Monitor.Switch}" Tag="Rows3" Content="Компактный список процессов" Margin="0,8" IsChecked="{Binding CompactProcesses, Mode=TwoWay}"/>
+      <CheckBox Style="{StaticResource Monitor.Switch}" Tag="SlidersHorizontal" Content="Ползунок времени под графиком" Margin="0,8" IsChecked="{Binding ShowTimeline, Mode=TwoWay}"/>
+      <CheckBox Style="{StaticResource Monitor.Switch}" Tag="ChartLine" Content="Графики в списке ресурсов" Margin="0,8" IsChecked="{Binding MiniCharts, Mode=TwoWay}"/>
+      <CheckBox Style="{StaticResource Monitor.Switch}" Tag="ListOrdered" Content="Список самых активных процессов" Margin="0,8" IsChecked="{Binding ShowLeaders, Mode=TwoWay}"/>
+      <CheckBox Style="{StaticResource Monitor.Switch}" Tag="Info" Content="Подсказки и предупреждения под графиком" Margin="0,8" IsChecked="{Binding ShowHints, Mode=TwoWay}"/>
      </StackPanel>
     </HeaderedContentControl>
     <HeaderedContentControl Style="{StaticResource Form.Panel}" Header="{Binding Sections[sampling].Title}"
@@ -54,7 +54,7 @@
       <ComboBox ItemsSource="{Binding Retentions}" SelectedItem="{Binding RetentionMinutes, Mode=TwoWay}" AutomationProperties.Name="История в минутах"/>
       <TextBlock Text="Редкие замеры снижают нагрузку, но могут пропустить короткий всплеск. Чем длиннее история, тем больше памяти она занимает." TextWrapping="Wrap" Margin="0,16,0,8"/>
       <TextBlock Text="Интервал и глубина истории изменятся при следующем запуске собственного сборщика." TextWrapping="Wrap" Style="{DynamicResource Monitor.Sub}"/>
-      <CheckBox Margin="0,18,0,6" IsChecked="{Binding BackgroundDiagnostics, Mode=TwoWay}"><TextBlock TextWrapping="Wrap" Text="Собирать диагностику KeepPC в фоне"/></CheckBox>
+      <CheckBox Style="{StaticResource Monitor.Switch}" Tag="Activity" Content="Собирать диагностику KeepPC в фоне" Margin="0,18,0,6" IsChecked="{Binding BackgroundDiagnostics, Mode=TwoWay}"/>
       <TextBlock TextWrapping="Wrap" Style="{DynamicResource Monitor.Sub}" Text="После открытия диагностики сохранять график нагрузки самого приложения при смене страницы и сворачивании. Без этой опции график начнётся заново. История ресурсов ПК сохранится."/>
      </StackPanel>
     </HeaderedContentControl>
@@ -64,7 +64,7 @@
      <StackPanel DataContext="{Binding Updates}">
       <TextBlock Text="{Binding VersionText}" Margin="0,0,0,8"/>
       <StackPanel IsEnabled="{Binding IsUpdatable}">
-       <CheckBox IsChecked="{Binding AutomaticCheckEnabled}"><TextBlock TextWrapping="Wrap" Text="Проверять обновления автоматически"/></CheckBox>
+       <CheckBox Style="{StaticResource Monitor.Switch}" Tag="RefreshCw" Content="Проверять обновления автоматически" IsChecked="{Binding AutomaticCheckEnabled}"/>
        <TextBlock TextWrapping="Wrap" Margin="0,12,0,4" Text="При выходе новой версии"/>
        <ComboBox ItemsSource="{Binding ApplyModes}" SelectedValuePath="Mode" SelectedValue="{Binding ApplyMode}" DisplayMemberPath="Title" AutomationProperties.Name="Действие при обновлении"/>
        <Button Margin="0,12,0,6" Content="Проверить сейчас" Command="{Binding CheckNowCommand}"/>

@@ -1,11 +1,25 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using KeepShell.Bootstrap;
+using MahApps.Metro.IconPacks;
 
 namespace KeepPC.Wpf.ViewModels;
 
-public sealed partial class ComparisonMetric(string title, bool visible) : ObservableObject
+public sealed partial class ComparisonMetric(string key, string title, bool visible) : ObservableObject
 {
+    public PackIconLucideKind Icon { get; } = key switch
+    {
+        "cpu" => PackIconLucideKind.Cpu,
+        "memory" => PackIconLucideKind.MemoryStick,
+        "read" => PackIconLucideKind.ArrowDownToLine,
+        "write" => PackIconLucideKind.ArrowUpFromLine,
+        "gpu" => PackIconLucideKind.Gpu,
+        "handles" => PackIconLucideKind.Cable,
+        "threads" => PackIconLucideKind.Network,
+        "private" => PackIconLucideKind.Lock,
+        _ => PackIconLucideKind.Activity
+    };
+
     public string Title { get; } = title;
     [ObservableProperty] private bool _visible = visible;
     [ObservableProperty] private bool _canToggle = true;
@@ -66,7 +80,7 @@ public sealed partial class ComparisonOptions : ObservableObject
         _differences = Read(nameof(Differences), false);
         int seconds = store?.GetInt(Prefix + nameof(Seconds), 60) ?? 60;
         if (Durations.Contains(seconds)) _seconds = seconds;
-        Rows = metrics.Select(m => new ComparisonMetric(m.Title, Read(m.Key))).ToArray();
+        Rows = metrics.Select(m => new ComparisonMetric(m.Key, m.Title, Read(m.Key))).ToArray();
         if (!Rows.Any(r => r.Visible)) Rows[0].Visible = true;
         UpdateChoices();
         for (int i = 0; i < Rows.Count; i++)

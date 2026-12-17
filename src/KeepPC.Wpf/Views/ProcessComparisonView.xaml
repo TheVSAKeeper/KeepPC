@@ -10,8 +10,8 @@
   <Style TargetType="Button" BasedOn="{StaticResource Monitor.Button}">
    <Setter Property="Padding" Value="9,4"/>
   </Style>
-  <Style TargetType="CheckBox" BasedOn="{StaticResource {x:Type CheckBox}}">
-   <Setter Property="Margin" Value="0,5,16,5"/>
+  <Style TargetType="CheckBox" BasedOn="{StaticResource Monitor.Switch}">
+   <Setter Property="Margin" Value="0,4,12,4"/>
   </Style>
   <Style x:Key="Stat" TargetType="TextBlock">
    <Setter Property="Height" Value="26"/>
@@ -37,7 +37,7 @@
    <Button DockPanel.Dock="Right" Command="{Binding ToggleSettingsCommand}" ToolTip="Вид и выбор процесса для сравнения" AutomationProperties.Name="Вид">
     <ks:VectorIcon Kind="Settings" Width="16" Height="16"/>
    </Button>
-   <CheckBox DockPanel.Dock="Right" Content="Разница" Margin="10,0" VerticalAlignment="Center" IsChecked="{Binding Options.Differences}" Visibility="{Binding Ready, Converter={StaticResource BoolToVisibility}}" ToolTip="{Binding Explanation}"/>
+   <CheckBox DockPanel.Dock="Right" Tag="GitCompare" Content="Разница" Margin="10,0" VerticalAlignment="Center" IsChecked="{Binding Options.Differences}" Visibility="{Binding Ready, Converter={StaticResource BoolToVisibility}}" ToolTip="{Binding Explanation}"/>
    <Grid Visibility="{Binding Ready, Converter={StaticResource BoolToVisibility}}">
     <DockPanel Visibility="{Binding Options.ShowTrend, Converter={StaticResource BoolToVisibility}}">
        <TextBlock DockPanel.Dock="Right" Text="с" VerticalAlignment="Center" Margin="5,0,2,0"/>
@@ -166,17 +166,17 @@
        <TextBlock Text="Отображение" FontWeight="SemiBold" VerticalAlignment="Center"/>
       </DockPanel>
       <WrapPanel Margin="0,5">
-       <CheckBox Content="Графики" IsChecked="{Binding Graphs}"/>
-       <CheckBox Content="Статистика" IsChecked="{Binding Statistics}"/>
-       <CheckBox Content="Полосы" IsChecked="{Binding Bars}" ToolTip="В режиме значений длина показывает долю от максимума строки"/>
-       <CheckBox Content="Подсветка максимумов" IsChecked="{Binding Highlight}"/>
-       <CheckBox Content="Компактные строки" IsChecked="{Binding Compact}"/>
+       <CheckBox Tag="ChartLine" Content="Графики" IsChecked="{Binding Graphs}"/>
+       <CheckBox Tag="ChartColumn" Content="Статистика" IsChecked="{Binding Statistics}"/>
+       <CheckBox Tag="ChartBar" Content="Полосы" IsChecked="{Binding Bars}" ToolTip="В режиме значений длина показывает долю от максимума строки"/>
+       <CheckBox Tag="Highlighter" Content="Подсветка максимумов" IsChecked="{Binding Highlight}"/>
+       <CheckBox Tag="Rows3" Content="Компактные строки" IsChecked="{Binding Compact}"/>
       </WrapPanel>
       <TextBlock Text="Показатели в таблице" FontWeight="SemiBold"/>
       <ItemsControl ItemsSource="{Binding Rows}">
        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
        <ItemsControl.ItemTemplate><DataTemplate>
-        <CheckBox Content="{Binding Title}" IsChecked="{Binding Visible}" IsEnabled="{Binding CanToggle}"/>
+        <CheckBox Tag="{Binding Icon}" Content="{Binding Title}" IsChecked="{Binding Visible}" IsEnabled="{Binding CanToggle}"/>
        </DataTemplate></ItemsControl.ItemTemplate>
       </ItemsControl>
      </StackPanel>
