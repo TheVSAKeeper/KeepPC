@@ -250,6 +250,15 @@ public sealed class ShellTests
         using var reopened = App.ConfigureServices(store);
         var restored = (MonitorShellViewModel)reopened.GetService(typeof(MonitorShellViewModel))!;
         await Assert.That(restored.Processes.NeedsSample).IsTrue();
+        await Assert.That(restored.IsProcesses).IsTrue();
+        await Assert.That(restored.EffectivePageHeader).IsNull();
+        restored.Processes.PauseCommand.Execute(null);
+        await Assert.That(restored.Processes.Paused).IsTrue();
+        await Assert.That(restored.Dashboard.Paused).IsFalse();
+        await Assert.That(restored.Footer).IsEqualTo(restored.Processes.Status);
+        restored.NavigateByKey("monitor");
+        await Assert.That(restored.IsProcesses).IsFalse();
+        await Assert.That(restored.Footer).IsEqualTo(restored.Dashboard.Footer);
     }
 
     [Test]

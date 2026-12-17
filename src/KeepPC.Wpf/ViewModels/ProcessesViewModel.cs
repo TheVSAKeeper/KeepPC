@@ -4,7 +4,6 @@ using CommunityToolkit.Mvvm.Input;
 using KeepPC.Core;
 using KeepPC.Monitor;
 using KeepShell.Bootstrap;
-using KeepShell.ViewModels;
 using System.Windows.Media;
 
 namespace KeepPC.Wpf.ViewModels;
@@ -27,11 +26,8 @@ public sealed record ProcessRow(string Name, string? Pid, double? Cpu, double? M
     public IReadOnlyList<ProcessLiveEntry> Members { get; init; } = [];
 }
 
-public sealed partial class ProcessesViewModel : ObservableObject, IPageHeader
+public sealed partial class ProcessesViewModel : ObservableObject
 {
-    public string PageTitle => "Процессы";
-    public string? PageDescription => null;
-
     private IReadOnlyList<ProcessLiveEntry> _entries = [];
     private IReadOnlySet<int> _windows = new HashSet<int>();
     private readonly HashSet<string> _expanded = new(StringComparer.OrdinalIgnoreCase);
@@ -47,6 +43,7 @@ public sealed partial class ProcessesViewModel : ObservableObject, IPageHeader
     [ObservableProperty] private bool _pinnedOnly;
     [ObservableProperty] private bool _comparing;
     [ObservableProperty] private IReadOnlyList<ComparisonLine> _comparison = [];
+    public int PinCount => _selection.PinCount;
     public string PinLabel => $"Только закреплённые ({_selection.PinCount})";
     public string CompareLabel => Comparing ? "К списку" : $"Сравнить ({_selection.Count})";
     public bool CanCompare => _selection.Count >= 2;
@@ -93,6 +90,7 @@ public sealed partial class ProcessesViewModel : ObservableObject, IPageHeader
 
     private void SelectionChanged()
     {
+        OnPropertyChanged(nameof(PinCount));
         OnPropertyChanged(nameof(PinLabel));
         OnPropertyChanged(nameof(CompareLabel));
         OnPropertyChanged(nameof(CanCompare));
@@ -105,6 +103,7 @@ public sealed partial class ProcessesViewModel : ObservableObject, IPageHeader
     public bool NeedsSample => Active && !_paused;
     public ObservableCollection<ProcessRow> Rows { get; } = [];
     public string Status { get; private set; } = "Ожидание замера…";
+    public bool Paused => _paused;
     public string PauseLabel => _paused ? "Продолжить" : "Пауза";
     public string Search { get => _search; set { if (SetProperty(ref _search, value)) Refresh(); } }
     public bool Grouped { get => _grouped; set { if (SetProperty(ref _grouped, value)) { SaveSort(); Refresh(); } } }
@@ -140,6 +139,7 @@ public sealed partial class ProcessesViewModel : ObservableObject, IPageHeader
     private void Pause()
     {
         _paused = !_paused;
+        OnPropertyChanged(nameof(Paused));
         OnPropertyChanged(nameof(PauseLabel));
         Refresh();
     }
@@ -227,7 +227,7 @@ public sealed partial class ProcessesViewModel : ObservableObject, IPageHeader
             else if (Rows[i] with { Cells = next.Cells } != next || !Rows[i].Cells.SequenceEqual(next.Cells)) Rows[i] = next;
         }
         Status = PinnedOnly && _selection.PinCount == 0
-            ? "Снимите фильтр и нажмите ☆ рядом с процессом"
+            ? "Снимите фильтр и выберите «Закрепить» в меню строки"
             : $"{(_paused ? "Пауза   ·   " : "")}{_time}   ·   Найдено {found} из {_entries.Count}";
         OnPropertyChanged(nameof(Status));
     }

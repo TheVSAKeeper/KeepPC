@@ -1,5 +1,6 @@
 <UserControl x:Class="KeepPC.Wpf.Views.ProcessesView"
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:ks="https://schemas.keepshell.dev/wpf"
  xmlns:views="clr-namespace:KeepPC.Wpf.Views"
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  Foreground="{DynamicResource Fg.Primary}">
@@ -29,10 +30,23 @@
   </Style>
  </UserControl.Resources>
  <DockPanel>
-  <DockPanel x:Name="QueryBar" DockPanel.Dock="Top" Margin="0,0,0,6" Style="{StaticResource ListOnly}">
-   <Button DockPanel.Dock="Right" Content="{Binding PauseLabel}" Command="{Binding PauseCommand}" Padding="10,4"/>
-   <CheckBox DockPanel.Dock="Right" Content="По группам" IsChecked="{Binding Grouped}" VerticalAlignment="Center" Margin="12,0"/>
+  <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+   <Button DockPanel.Dock="Right" Content="×" Width="28" Command="{Binding ClearComparisonCommand}"
+           Visibility="{Binding HasComparison, Converter={StaticResource Show}}" ToolTip="Очистить сравнение" AutomationProperties.Name="Очистить сравнение"/>
+   <Button DockPanel.Dock="Right" Content="{Binding CompareLabel}" Command="{Binding ToggleCompareCommand}" IsEnabled="{Binding CanCompare}"
+           ToolTipService.ShowOnDisabled="True" ToolTip="Выберите два или больше процессов через Ctrl + щелчок или меню строки"/>
+   <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Style="{StaticResource ListOnly}" VerticalAlignment="Center">
+    <CheckBox Content="Группы" IsChecked="{Binding Grouped}" VerticalAlignment="Center" Margin="8,0" ToolTip="Группировать процессы по имени"/>
+    <CheckBox IsChecked="{Binding PinnedOnly}" VerticalAlignment="Center" Margin="0,0,8,0" ToolTip="{Binding PinLabel}" AutomationProperties.Name="{Binding PinLabel}">
+     <StackPanel Orientation="Horizontal">
+      <ks:VectorIcon Kind="Pin" Width="15" Height="15" VerticalAlignment="Center"/>
+      <TextBlock Text="{Binding PinCount}" Margin="3,0,0,0"/>
+     </StackPanel>
+    </CheckBox>
+   </StackPanel>
    <Grid>
+   <TextBlock Text="Сравнение" VerticalAlignment="Center" FontWeight="SemiBold" Visibility="{Binding Comparing, Converter={StaticResource Show}}"/>
+   <Grid Style="{StaticResource ListOnly}">
    <TextBox x:Name="Query" Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center"
             AutomationProperties.Name="Поиск по имени или PID" ToolTip="Поиск по имени или PID"/>
    <TextBlock Margin="10,0" IsHitTestVisible="False" Text="Имя или PID">
@@ -46,16 +60,8 @@
     </TextBlock.Style>
    </TextBlock>
    </Grid>
+   </Grid>
   </DockPanel>
-  <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,6">
-   <CheckBox Content="{Binding PinLabel}" IsChecked="{Binding PinnedOnly}" VerticalAlignment="Center" Margin="0,0,10,0"
-             Visibility="{Binding Visibility, ElementName=QueryBar}" ToolTip="Нажмите звезду рядом с процессом для закрепления"/>
-   <Button Content="{Binding PauseLabel}" Command="{Binding PauseCommand}" Padding="10,4" Visibility="{Binding Comparing, Converter={StaticResource Show}}"/>
-   <Button Content="{Binding CompareLabel}" Command="{Binding ToggleCompareCommand}" IsEnabled="{Binding CanCompare}"
-           ToolTipService.ShowOnDisabled="True" ToolTip="Выберите два или больше процессов через Ctrl + щелчок или меню строки"/>
-   <Button Content="Сбросить" Command="{Binding ClearComparisonCommand}" Visibility="{Binding HasComparison, Converter={StaticResource Show}}" ToolTip="Очистить сравнение"/>
-  </WrapPanel>
-  <TextBlock DockPanel.Dock="Bottom" Text="{Binding Status}" Style="{StaticResource Monitor.Sub}" Margin="0,10,0,0"/>
   <Grid>
   <ScrollViewer Visibility="{Binding Comparing, Converter={StaticResource Show}}" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
    <ItemsControl ItemsSource="{Binding Comparison}" AutomationProperties.Name="Сравнение процессов">
@@ -218,9 +224,6 @@
        </ItemsControl.ItemTemplate>
       </ItemsControl>
       <DockPanel x:Name="Identity">
-       <Button x:Name="Pin" Background="Transparent" BorderThickness="0" Width="24" MinHeight="18" Padding="0" Content="☆" Visibility="Collapsed" FontFamily="Segoe UI Symbol"
-               ToolTip="Закрепить процесс" AutomationProperties.Name="Закрепить процесс"
-               Command="{Binding DataContext.PinCommand, RelativeSource={RelativeSource AncestorType=ListBox}}" CommandParameter="{Binding}"/>
        <Button x:Name="Expand" Width="24" MinHeight="22" Padding="0" FontSize="{DynamicResource Font.Size.L}" Content="{Binding Arrow}" AutomationProperties.Name="{Binding Name}"
                Command="{Binding DataContext.ExpandCommand, RelativeSource={RelativeSource AncestorType=ListBox}}" CommandParameter="{Binding Group}"/>
        <Grid x:Name="IconBox" Height="18" Width="18" Margin="5,0,2,0">
@@ -238,14 +241,11 @@
       <DataTrigger Binding="{Binding Icon}" Value="{x:Null}"><Setter TargetName="Fallback" Property="Visibility" Value="Visible"/></DataTrigger>
       <DataTrigger Binding="{Binding Group}" Value="{x:Null}">
        <Setter TargetName="Expand" Property="Visibility" Value="Collapsed"/>
-       <Setter TargetName="Pin" Property="Visibility" Value="Visible"/>
       </DataTrigger>
-      <DataTrigger Binding="{Binding Instance}" Value="{x:Null}"><Setter TargetName="Pin" Property="Visibility" Value="Collapsed"/></DataTrigger>
       <DataTrigger Binding="{Binding Pinned}" Value="True">
-       <Setter TargetName="Pin" Property="Content" Value="★"/>
-       <Setter TargetName="Pin" Property="Foreground" Value="{DynamicResource Accent.Text}"/>
-       <Setter TargetName="Pin" Property="ToolTip" Value="Открепить процесс"/>
-       <Setter TargetName="Pin" Property="AutomationProperties.Name" Value="Открепить процесс"/>
+       <Setter TargetName="Stripe" Property="Opacity" Value="1"/>
+       <Setter TargetName="Stripe" Property="BorderBrush" Value="{DynamicResource Accent.Primary}"/>
+       <Setter TargetName="Stripe" Property="BorderThickness" Value="3,0,0,0"/>
       </DataTrigger>
       <DataTrigger Binding="{Binding Compared}" Value="True">
        <Setter TargetName="NameText" Property="Foreground" Value="{DynamicResource Accent.Text}"/>
@@ -267,7 +267,6 @@
        <Setter TargetName="Stripe" Property="BorderThickness" Value="3,0,0,0"/>
        <Setter TargetName="NameText" Property="FontSize" Value="15"/>
        <Setter TargetName="Expand" Property="Visibility" Value="Collapsed"/>
-       <Setter TargetName="Pin" Property="Visibility" Value="Collapsed"/>
        <Setter TargetName="IconBox" Property="Visibility" Value="Collapsed"/>
        <Setter TargetName="Identity" Property="Grid.ColumnSpan" Value="2"/>
        <Setter TargetName="Tint" Property="Visibility" Value="Collapsed"/>

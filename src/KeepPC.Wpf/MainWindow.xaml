@@ -39,6 +39,17 @@
         </ks:VectorIcon.Style>
        </ks:VectorIcon>
       </Button>
+      <Button Visibility="{Binding IsProcesses, Converter={StaticResource BoolToVisibility}}" Command="{Binding Processes.PauseCommand}"
+              ToolTip="{Binding Processes.PauseLabel}" AutomationProperties.Name="{Binding Processes.PauseLabel}" Style="{StaticResource Chrome.Button}">
+       <ks:VectorIcon Width="16" Height="16">
+        <ks:VectorIcon.Style>
+         <Style TargetType="ks:VectorIcon">
+          <Setter Property="Kind" Value="Pause"/>
+          <Style.Triggers><DataTrigger Binding="{Binding Processes.Paused}" Value="True"><Setter Property="Kind" Value="Play"/></DataTrigger></Style.Triggers>
+         </Style>
+        </ks:VectorIcon.Style>
+       </ks:VectorIcon>
+      </Button>
       <ks:ThemeSwitcher DataContext="{Binding Preferences.Themes}" VerticalAlignment="Center" Margin="0,0,6,0"/>
       <Button Style="{StaticResource Chrome.Button}" ks:ChromeAction.Action="Minimize" ToolTip="Свернуть" AutomationProperties.Name="Свернуть">
        <Path Data="M 0.5,5.5 L 9.5,5.5" Style="{StaticResource Chrome.Glyph}"/>

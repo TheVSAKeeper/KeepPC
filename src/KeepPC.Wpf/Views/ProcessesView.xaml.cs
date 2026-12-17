@@ -98,7 +98,7 @@ public partial class ProcessesView : UserControl, IView<ProcessesViewModel>
         });
         if (!row.CanClose) return;
         menu.Items.Add(new Separator());
-        var close = new MenuItem { Header = $"Попросить закрыть окно {row.Name} (PID {row.Pid})…" };
+        var close = new MenuItem { Header = "Закрыть окно…", ToolTip = "Как нажатие крестика в главном окне приложения" };
         close.Click += (_, _) => RequestClose(row);
         menu.Items.Add(close);
     }

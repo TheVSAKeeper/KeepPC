@@ -16,9 +16,10 @@ public sealed partial class MonitorShellViewModel : ShellViewModelBase
     public bool Pinned => Preferences.Pinned;
     public override IPageHeader? EffectivePageHeader => Preferences.ShowPageHeader ? CurrentPageHeader : null;
     public string PinLabel => Pinned ? "Открепить" : "Поверх окон";
+    public bool IsProcesses => Selected?.Content == Processes;
     public bool IsMonitor => Selected?.Content == Dashboard;
     public string PageStatus => IsMonitor ? Dashboard.Status : Selected?.Title ?? "";
-    public string Footer => IsMonitor ? Dashboard.Footer : $"KeepPC   ·   {Selected?.Title}";
+    public string Footer => IsMonitor ? Dashboard.Footer : IsProcesses ? Processes.Status : $"KeepPC   ·   {Selected?.Title}";
     private bool _minimized;
     private readonly ISettingsStore? _store;
 
@@ -45,6 +46,10 @@ public sealed partial class MonitorShellViewModel : ShellViewModelBase
                     OnPropertyChanged(nameof(ContentMargin));
                     break;
             }
+        };
+        Processes.PropertyChanged += (_, e) =>
+        {
+            if (IsProcesses && e.PropertyName == nameof(Processes.Status)) OnPropertyChanged(nameof(Footer));
         };
         Dashboard.PropertyChanged += (_, e) =>
         {
@@ -89,6 +94,7 @@ public sealed partial class MonitorShellViewModel : ShellViewModelBase
         Processes.Active = !_minimized && value?.Content == Processes;
         Dashboard.SetHidden(_minimized || !IsMonitor);
         OnPropertyChanged(nameof(IsMonitor));
+        OnPropertyChanged(nameof(IsProcesses));
         OnPropertyChanged(nameof(PageStatus));
         OnPropertyChanged(nameof(Footer));
     }
