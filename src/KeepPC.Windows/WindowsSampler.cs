@@ -66,6 +66,10 @@ public static class WindowsSampler
 
         var parentMap = Win32.GetProcessParentMap();
 
+        var engines = pdh.ReadArray("gpu_engine");
+        var devices = inventory.Describe(DeviceActivity.FromCounters(pdh.ReadArray("net_rx"), pdh.ReadArray("net_tx"),
+            engines, pdh.ReadArray("gpu_memory")));
+        var gpu = ProcessGpu.Read(engines, devices);
         var liveProcs = new List<ProcessLiveEntry>(t2.Count);
         foreach (var (pid, now) in t2)
         {
@@ -93,6 +97,7 @@ public static class WindowsSampler
                 Math.Round((now.Counters.ReadBytes ?? 0) / Gb, 2),
                 Math.Round((now.Counters.WriteBytes ?? 0) / Gb, 2))
             {
+                Gpu = gpu.GetValueOrDefault(pid),
                 StartedAtUtc = now.Counters.Creation > 0 ? DateTime.FromFileTimeUtc(now.Counters.Creation) : null,
                 HasCpuRate = rates.CpuPct.HasValue,
                 HasReadRate = rates.ReadKbs.HasValue,
@@ -139,8 +144,7 @@ public static class WindowsSampler
 
         return new LiveSample(captured, elapsed, cpu, memory, physicalDisks.AsReadOnly(), liveProcs.AsReadOnly(), pdh.ReadScalar("search_wait"), pdh.ReadScalar("search_inprog"))
         {
-            Devices = inventory.Describe(DeviceActivity.FromCounters(pdh.ReadArray("net_rx"), pdh.ReadArray("net_tx"),
-                pdh.ReadArray("gpu_engine"), pdh.ReadArray("gpu_memory")))
+            Devices = devices
         };
     }
 

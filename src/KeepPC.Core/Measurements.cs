@@ -54,7 +54,30 @@ public sealed record ProcessLiveEntry(
     double TotalWriteGb)
 {
     public DateTimeOffset? StartedAtUtc { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public ProcessGpu? Gpu { get; init; }
     public bool? HasCpuRate { get; init; }
     public bool? HasReadRate { get; init; }
     public bool? HasWriteRate { get; init; }
+}
+
+public sealed record ProcessGpu(double Busy, string Engine)
+{
+    public static Dictionary<int, ProcessGpu> Read(IReadOnlyDictionary<string, double> counters, DeviceActivity devices)
+    {
+        Dictionary<int, ProcessGpu> result = [];
+        var adapters = devices.Graphics.Where(a => a.Hardware != false).Select(a => a.Id).ToArray();
+        foreach (var (key, value) in counters)
+        {
+            int start = key.IndexOf("_luid_", StringComparison.Ordinal);
+            int end = key.IndexOf("_eng_", StringComparison.Ordinal);
+            int type = key.IndexOf("_engtype_", StringComparison.Ordinal);
+            if (start <= 4 || end <= start || type <= end || !key.StartsWith("pid_", StringComparison.Ordinal)
+                || !int.TryParse(key.AsSpan(4, start - 4), out int pid) || !double.IsFinite(value)) continue;
+            if (result.TryGetValue(pid, out var previous) && previous.Busy >= value) continue;
+            int adapter = Array.IndexOf(adapters, key[(start + 1)..end]);
+            if (adapter >= 0) result[pid] = new(Math.Clamp(value, 0, 100), $"GPU {adapter} · {key[(type + 9)..]}");
+        }
+        return result;
+    }
 }
