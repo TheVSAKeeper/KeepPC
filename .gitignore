@@ -9,3 +9,4 @@ publish/
 /.claude/settings.local.json
 TestResults/
 !/packages/*.nupkg
+BenchmarkDotNet.Artifacts/

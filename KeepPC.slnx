@@ -1,4 +1,7 @@
 <Solution>
+  <Folder Name="/benchmarks/">
+    <Project Path="benchmarks/KeepPC.Benchmarks/KeepPC.Benchmarks.csproj" />
+  </Folder>
   <Folder Name="/src/">
     <Project Path="src/KeepPC.Core/KeepPC.Core.csproj" />
     <Project Path="src/KeepPC.Windows/KeepPC.Windows.csproj" />

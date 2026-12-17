@@ -6,5 +6,6 @@
     <ProjectReference Include="../KeepPC.Windows/KeepPC.Windows.csproj" />
     <ProjectReference Include="../KeepPC.Core/KeepPC.Core.csproj" />
     <InternalsVisibleTo Include="KeepPC.Tests" />
+    <InternalsVisibleTo Include="KeepPC.Benchmarks" />
   </ItemGroup>
 </Project>
