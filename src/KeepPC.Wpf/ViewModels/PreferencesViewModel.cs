@@ -26,6 +26,8 @@ public sealed partial class PreferencesViewModel : ShellPreferencesBase
     [ObservableProperty] private bool _miniCharts;
     [ObservableProperty] private bool _showLeaders;
     [ObservableProperty] private bool _showHints;
+    [ObservableProperty] private bool _showTimeline;
+    [ObservableProperty] private bool _compactProcesses;
 
     public PreferencesViewModel(ISettingsStore settings, ThemeSelectionViewModel themes)
         : base(settings, new ShellPreferencesKeys("headers", "notifications", ScaleKey))
@@ -40,6 +42,8 @@ public sealed partial class PreferencesViewModel : ShellPreferencesBase
         _rememberPosition = LoadBool("wpf.window.remember", true);
         _miniCharts = LoadBool("wpf.monitor.miniCharts", true);
         _showLeaders = LoadBool("wpf.monitor.leaders", true);
+        _showTimeline = LoadBool("wpf.monitor.timeline", true);
+        _compactProcesses = LoadBool("wpf.monitor.compactProcesses");
         _showHints = LoadBool("wpf.monitor.hints", true);
         Sections.Restore(settings.GetStringValue("wpf.settings.section"));
         Sections.PropertyChanged += (_, e) =>
@@ -56,6 +60,8 @@ public sealed partial class PreferencesViewModel : ShellPreferencesBase
     partial void OnRememberPositionChanged(bool value) => PersistBool("wpf.window.remember", value);
     partial void OnMiniChartsChanged(bool value) => PersistBool("wpf.monitor.miniCharts", value);
     partial void OnShowLeadersChanged(bool value) => PersistBool("wpf.monitor.leaders", value);
+    partial void OnShowTimelineChanged(bool value) => PersistBool("wpf.monitor.timeline", value);
+    partial void OnCompactProcessesChanged(bool value) => PersistBool("wpf.monitor.compactProcesses", value);
     partial void OnShowHintsChanged(bool value) => PersistBool("wpf.monitor.hints", value);
 
     [RelayCommand]
@@ -77,7 +83,8 @@ public sealed partial class PreferencesViewModel : ShellPreferencesBase
                 RetentionMinutes = 15;
                 break;
             case "monitor":
-                MiniCharts = ShowLeaders = ShowHints = true;
+                MiniCharts = ShowLeaders = ShowHints = ShowTimeline = true;
+                CompactProcesses = false;
                 break;
             default: throw new ArgumentOutOfRangeException(nameof(section));
         }

@@ -118,7 +118,7 @@
            VirtualizingPanel.VirtualizationMode="Recycling" Background="Transparent" BorderThickness="0" Padding="0" AutomationProperties.Name="Процессы">
    <ListBox.ItemContainerStyle>
     <Style TargetType="ListBoxItem" BasedOn="{StaticResource Monitor.Row}">
-     <Setter Property="MinHeight" Value="33"/>
+     <Setter Property="MinHeight" Value="0"/>
      <Setter Property="Padding" Value="0"/>
      <Setter Property="AutomationProperties.Name" Value="{Binding Name}"/>
      <Setter Property="AutomationProperties.HelpText" Value="{Binding Pid, TargetNullValue=''}"/>
@@ -126,7 +126,7 @@
    </ListBox.ItemContainerStyle>
    <ListBox.ItemTemplate>
     <DataTemplate>
-     <Grid MinHeight="31">
+     <Grid x:Name="RowGrid" MinHeight="31">
       <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
       <Border x:Name="Stripe" Grid.ColumnSpan="2" Background="Transparent"/>
       <ItemsControl x:Name="Tint" Grid.Column="1" ItemsSource="{Binding Cells}" ItemsPanel="{StaticResource HorizontalColumns}">
@@ -152,7 +152,7 @@
        <Button x:Name="Expand" Width="24" MinHeight="22" Padding="0" FontSize="16" Content="{Binding Arrow}" AutomationProperties.Name="{Binding Name}"
                Command="{Binding DataContext.ExpandCommand, RelativeSource={RelativeSource AncestorType=ListBox}}" CommandParameter="{Binding Group}"/>
        <Grid x:Name="IconBox" Height="18" Width="18" Margin="5,0,2,0">
-        <Path x:Name="Fallback" Stroke="{DynamicResource Fg.Secondary}" Data="M1,3 H17 V15 H1 Z M1,6 H17" StrokeThickness="1.5" Visibility="Collapsed"/>
+        <Path x:Name="Fallback" Stroke="{DynamicResource Fg.Secondary}" Stretch="Uniform" Data="M1,3 H17 V15 H1 Z M1,6 H17" StrokeThickness="1.5" Visibility="Collapsed"/>
         <Image Source="{Binding Icon}" RenderOptions.BitmapScalingMode="HighQuality"/>
        </Grid>
        <TextBlock x:Name="NameText" FontWeight="Medium" Text="{Binding Name}" ToolTip="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Fg.Primary}" Margin="5,0"/>
@@ -166,6 +166,14 @@
       <DataTrigger Binding="{Binding Icon}" Value="{x:Null}"><Setter TargetName="Fallback" Property="Visibility" Value="Visible"/></DataTrigger>
       <DataTrigger Binding="{Binding Group}" Value="{x:Null}"><Setter TargetName="Expand" Property="Visibility" Value="Hidden"/></DataTrigger>
       <DataTrigger Binding="{Binding Child}" Value="True"><Setter TargetName="Identity" Property="Margin" Value="18,0,0,0"/></DataTrigger>
+      <DataTrigger Binding="{Binding DataContext.Preferences.CompactProcesses, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+       <Setter TargetName="RowGrid" Property="MinHeight" Value="21"/>
+       <Setter TargetName="Expand" Property="MinHeight" Value="18"/>
+       <Setter TargetName="Expand" Property="Height" Value="18"/>
+       <Setter TargetName="Expand" Property="FontSize" Value="12"/>
+       <Setter TargetName="IconBox" Property="Height" Value="16"/>
+       <Setter TargetName="IconBox" Property="Width" Value="16"/>
+      </DataTrigger>
       <DataTrigger Binding="{Binding Heading}" Value="True">
        <Setter TargetName="Stripe" Property="Opacity" Value="1"/>
        <Setter TargetName="Stripe" Property="Background" Value="{DynamicResource Bg.SurfaceAlt}"/>

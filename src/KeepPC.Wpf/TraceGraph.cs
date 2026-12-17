@@ -1,5 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using KeepPC.Wpf.ViewModels;
 using System.Windows.Media;
 
@@ -19,11 +21,58 @@ public sealed class TraceGraph : Control
 
     private static void OnSeriesChanged(DependencyObject target, DependencyPropertyChangedEventArgs e)
     {
+        var graph = (TraceGraph)target;
         if (e.NewValue is ChartSeries data)
-            ((TraceGraph)target).SetResourceReference(ForegroundProperty, data.BrushKey);
+            graph.SetResourceReference(ForegroundProperty, data.BrushKey);
+        if (graph._tip?.IsOpen == true) graph.ShowReading(Mouse.GetPosition(graph));
     }
 
+    private ToolTip? _tip;
     public bool Detail { get; set; }
+
+    public TraceGraph()
+    {
+        Unloaded += (_, _) => CloseReading();
+        ContextMenuOpening += (_, _) => CloseReading();
+    }
+
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        base.OnMouseMove(e);
+        if (ContextMenu?.IsOpen != true) ShowReading(e.GetPosition(this));
+    }
+
+    protected override void OnMouseLeave(MouseEventArgs e)
+    {
+        base.OnMouseLeave(e);
+        CloseReading();
+    }
+
+    internal ToolTip? ShowReading(Point location)
+    {
+        if (Series == null || Series.Values.Count == 0)
+        {
+            CloseReading();
+            return null;
+        }
+        var hit = Hit(location, Series.Values.Count - 1);
+        if (hit.Sample < 0)
+        {
+            CloseReading();
+            return null;
+        }
+        _tip ??= new ToolTip { PlacementTarget = this, Placement = PlacementMode.Relative, IsHitTestVisible = false };
+        _tip.Content = Series.Reading(hit.Sample, hit.Processor);
+        _tip.HorizontalOffset = location.X + 12;
+        _tip.VerticalOffset = location.Y + 16;
+        _tip.IsOpen = true;
+        return _tip;
+    }
+
+    internal void CloseReading()
+    {
+        if (_tip != null) _tip.IsOpen = false;
+    }
 
     private (int Columns, int Rows) Layout(int count)
     {

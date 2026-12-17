@@ -15,9 +15,9 @@
             Background="Transparent" BorderThickness="0" Padding="0">
     <ListBox.ItemTemplate>
      <DataTemplate>
-      <DockPanel ToolTip="{Binding Title}">
+      <DockPanel>
        <local:TraceGraph x:Name="Mini" Visibility="{Binding DataContext.Preferences.MiniCharts, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibility}}" Series="{Binding Chart}" Width="42" Height="29" Margin="0,0,8,0"/>
-       <StackPanel>
+       <StackPanel ToolTip="{Binding Title}">
         <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Foreground="{DynamicResource Fg.Primary}" FontSize="{DynamicResource Font.Size.Button}" TextWrapping="WrapWithOverflow" TextTrimming="CharacterEllipsis"/>
         <TextBlock Text="{Binding Subtitle}" TextWrapping="Wrap">
          <TextBlock.Style>
@@ -47,23 +47,38 @@
     </Grid.RowDefinitions>
     <DockPanel>
      <Button DockPanel.Dock="Right" Style="{DynamicResource Monitor.Button}" Content="{Binding RangeLabel}" Command="{Binding ToggleRangeCommand}" IsEnabled="{Binding Ready}" ToolTip="Период графика"/>
-     <Button DockPanel.Dock="Right" Margin="4,0,6,0" Style="{DynamicResource Monitor.Button}" Content="{Binding ModeLabel}" Command="{Binding ToggleProcessorsCommand}" Visibility="{Binding CanSplit, Converter={StaticResource BoolToVisibility}}" ToolTip="Переключить общий график и графики логических процессоров"/>
+     <Button DockPanel.Dock="Right" Margin="4,0,6,0" Style="{DynamicResource Monitor.Button}" Content="{Binding ModeLabel}" Command="{Binding NextModeCommand}" IsEnabled="{Binding Ready}" ToolTip="Следующий график. Колесо мыши над графиком переключает режимы в обе стороны"/>
      <TextBlock Text="{Binding Heading}" ToolTip="{Binding Heading}" Style="{DynamicResource TextBlock.Heading}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
     </DockPanel>
     <StackPanel Grid.Row="1" Margin="0,6,0,12">
      <TextBlock Text="{Binding Current}" FontSize="{DynamicResource Font.Size.Display}" FontWeight="SemiBold" Foreground="{Binding Foreground, ElementName=Graph}"/>
      <TextBlock Text="{Binding Description}" Style="{DynamicResource Monitor.Sub}" TextWrapping="Wrap"/>
     </StackPanel>
-    <local:TraceGraph Grid.Row="2" x:Name="Graph" AutomationProperties.Name="График выбранного ресурса" Series="{Binding Chart}" Detail="True" Cursor="Cross" MouseLeftButtonDown="Pick" MouseMove="Hover" MouseLeave="LeaveGraph"/>
+    <local:TraceGraph Grid.Row="2" x:Name="Graph" AutomationProperties.Name="График выбранного ресурса" Series="{Binding Chart}" Detail="True" Cursor="Cross" MouseLeftButtonDown="Pick" MouseMove="Hover" MouseLeave="LeaveGraph" PreviewMouseWheel="Cycle">
+     <local:TraceGraph.ContextMenu><ContextMenu Opened="OpenCards"/></local:TraceGraph.ContextMenu>
+    </local:TraceGraph>
     <DockPanel Grid.Row="3" Margin="0,5,0,0">
      <TextBlock DockPanel.Dock="Right" Text="{Binding Scale}" Style="{DynamicResource Monitor.Sub}"/>
      <TextBlock Text="{Binding Time}" TextWrapping="Wrap" Style="{DynamicResource Monitor.Sub}"/>
     </DockPanel>
-    <Slider Grid.Row="4" Minimum="0" Maximum="{Binding LastIndex, Mode=OneWay}" Value="{Binding Cursor, Mode=TwoWay}"
+    <Slider Grid.Row="4" Visibility="{Binding DataContext.Preferences.ShowTimeline, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibility}}" Minimum="0" Maximum="{Binding LastIndex, Mode=OneWay}" Value="{Binding Cursor, Mode=TwoWay}"
       IsEnabled="{Binding Ready}" SmallChange="1" LargeChange="5" IsSnapToTickEnabled="True" Margin="0,2,0,8"
       AutomationProperties.Name="Выбор замера" IsMoveToPointEnabled="True"/>
     <StackPanel Grid.Row="5">
-     <TextBlock Text="{Binding Details}" TextWrapping="Wrap" Foreground="{DynamicResource Fg.Secondary}" Margin="0,0,0,12"/>
+     <ItemsControl x:Name="Cards" ItemsSource="{Binding Cards}" Background="Transparent" Margin="0,6,0,6" MinHeight="4">
+      <ItemsControl.ContextMenu><ContextMenu Opened="OpenCards"/></ItemsControl.ContextMenu>
+      <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="3" SizeChanged="FitCards"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+      <ItemsControl.ItemTemplate>
+       <DataTemplate>
+        <Border Background="{DynamicResource Bg.Surface}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="1" CornerRadius="{DynamicResource Radius.S}" Padding="6,4" Margin="0,0,4,5">
+         <StackPanel>
+          <TextBlock Text="{Binding Title}" ToolTip="{Binding Title}" TextWrapping="Wrap" Style="{StaticResource Monitor.Sub}"/>
+          <TextBlock Text="{Binding Value}" ToolTip="{Binding Value}" Foreground="{DynamicResource Fg.Primary}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" FontWeight="SemiBold"/>
+         </StackPanel>
+        </Border>
+       </DataTemplate>
+      </ItemsControl.ItemTemplate>
+     </ItemsControl>
      <Border Visibility="{Binding DataContext.Preferences.ShowLeaders, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibility}}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="0,1,0,0" Padding="0,12,0,8">
       <DockPanel>
        <Button DockPanel.Dock="Right" Style="{DynamicResource Monitor.Button}" Command="{Binding ChangeSortCommand}" Content="{Binding SortLabel}" IsEnabled="{Binding Ready}" ToolTip="Выбрать сортировку процессов"/>

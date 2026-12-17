@@ -63,10 +63,70 @@ public sealed class ShellTests
         dashboard.Seek(0);
         await Assert.That(dashboard.Chart!.Processors[0].Values[0]).IsNull();
         await Assert.That(dashboard.Chart.Processors[1].Values[0]).IsEqualTo(22d);
-        dashboard.ToggleProcessorsCommand.Execute(null);
+        dashboard.NextModeCommand.Execute(null);
         await Assert.That(dashboard.Chart.Processors.Count).IsEqualTo(0);
         await Assert.That(dashboard.Chart.Cursor).IsEqualTo(0);
         await Assert.That(dashboard.Paused).IsTrue();
+    }
+
+    [Test]
+    public async Task NetworkModesPreservePauseAndReportHoveredSample()
+    {
+        var dashboard = new DashboardViewModel(new ClipboardDouble(), new());
+        var report = Report(Guid.NewGuid(), 1, 2);
+        dashboard.Display(report with
+        {
+            Samples = report.Samples.Select(p => p with
+            {
+                Devices = new([new("LAN", p.Sequence * 1000, p.Sequence * 3000)], [])
+            }).ToArray()
+        });
+        dashboard.Selected = dashboard.Rows.Single(r => r.Title == "LAN");
+        dashboard.Seek(0);
+        await Assert.That(dashboard.Chart!.Reading(1)).Contains("Приём 2 кбит/с   Отправка 6 кбит/с");
+        dashboard.CycleMode(-1);
+        await Assert.That(dashboard.Current).IsEqualTo("4 кбит/с");
+        dashboard.CycleMode(-1);
+        await Assert.That(dashboard.ModeLabel).IsEqualTo("Отправка");
+        await Assert.That(dashboard.Chart!.Maximum).IsEqualTo(6000d);
+        await Assert.That(dashboard.Chart.Reading(1)).Contains("Отправка   6 кбит/с");
+        await Assert.That(dashboard.Cursor).IsEqualTo(0);
+        await Assert.That(dashboard.Paused).IsTrue();
+        dashboard.CycleMode(1);
+        dashboard.CycleMode(1);
+        await Assert.That(dashboard.Chart!.Secondary.Count).IsEqualTo(2);
+    }
+
+    [Test]
+    public async Task CardsPersistPerResourceAndFollowHistory()
+    {
+        var store = new MemorySettings();
+        var report = Report(Guid.NewGuid(), 1, 2);
+        report = report with
+        {
+            Samples = report.Samples.Select(p => p with
+            {
+                PhysicalDisks = [new("0", p.Sequence, 2, null, 50)]
+            }).ToArray()
+        };
+        var dashboard = new DashboardViewModel(new ClipboardDouble(), new(), store);
+        dashboard.Display(report);
+        dashboard.Selected = dashboard.Rows.Last();
+        dashboard.SetCard("write", false);
+        dashboard.SetCard("transfer", true);
+        var reopened = new DashboardViewModel(new ClipboardDouble(), new(), store);
+        reopened.Display(report);
+        reopened.Selected = reopened.Rows.Last();
+        reopened.Seek(0);
+        await Assert.That(reopened.Cards.Single(c => c.Title == "Суммарно").Value).IsEqualTo("3 МБ/с");
+        await Assert.That(reopened.Cards.Any(c => c.Title == "Запись")).IsFalse();
+        reopened.CycleMode(1);
+        await Assert.That(reopened.Current).IsEqualTo("1 МБ/с");
+        reopened.Seek(1);
+        await Assert.That(reopened.Current).IsEqualTo("2 МБ/с");
+        reopened.CycleMode(-1);
+        reopened.CycleMode(-1);
+        await Assert.That(reopened.ModeLabel).IsEqualTo("Суммарно");
     }
 
     [Test]
@@ -125,6 +185,8 @@ public sealed class ShellTests
             PeriodSeconds = 5,
             RetentionMinutes = 30,
             Pinned = true,
+            CompactProcesses = true,
+            ShowTimeline = false,
             MiniCharts = false
         };
         settings.Sections.Restore("sampling");
@@ -138,10 +200,14 @@ public sealed class ShellTests
         await Assert.That(reset.RetentionMinutes).IsEqualTo(15);
         await Assert.That(reset.Pinned).IsTrue();
         await Assert.That(reset.MiniCharts).IsFalse();
+        await Assert.That(reset.ShowTimeline).IsFalse();
+        await Assert.That(reset.CompactProcesses).IsTrue();
         foreach (var section in reset.Sections.Items)
             reset.ResetSectionCommand.Execute(section.Key);
         await Assert.That(reset.Pinned).IsFalse();
         await Assert.That(reset.MiniCharts).IsTrue();
+        await Assert.That(reset.ShowTimeline).IsTrue();
+        await Assert.That(reset.CompactProcesses).IsFalse();
     }
 
     [Test]

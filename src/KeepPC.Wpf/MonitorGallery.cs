@@ -23,7 +23,8 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
     [
         new("monitor", "waiting"), new("monitor", "overview"), new("monitor", "network"),
         new("monitor", "total"), new("monitor", "graphics"), new("monitor", "disk"),
-        new("monitor", "offline"), new("processes", "processes"), new("processes", "flat"), new("processes", "columns"), new("processes", "resources"), new("settings", "appearance"), new("settings", "window"),
+        new("monitor", "memory"), new("monitor", "cards"), new("monitor", "hover"),
+        new("monitor", "offline"), new("processes", "compact"), new("processes", "processes"), new("processes", "flat"), new("processes", "columns"), new("processes", "resources"), new("settings", "appearance"), new("settings", "window"),
         new("settings", "sampling"), new("settings", "monitor"), new("logs", "logs"), new("diagnostics", "diagnostics"), new("about", "about")
     ];
 
@@ -35,15 +36,22 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
         if (item.Name != "waiting") dashboard.Display(_report);
         switch (item.Name)
         {
-            case "total": dashboard.ToggleProcessorsCommand.Execute(null); break;
+            case "total": dashboard.NextModeCommand.Execute(null); break;
             case "graphics": dashboard.Selected = dashboard.Rows.FirstOrDefault(r => r.Metric.BrushKey == "Chart.Graphics"); break;
             case "disk": dashboard.Selected = dashboard.Rows.FirstOrDefault(r => r.Metric.BrushKey == "Chart.Disk"); break;
+            case "memory":
+            case "cards":
+                dashboard.Selected = dashboard.Rows.FirstOrDefault(r => r.Metric.Key == "ram");
+                break;
+            case "hover":
             case "network":
                 dashboard.Selected = dashboard.Rows.FirstOrDefault(r => r.Metric.Send != null) ?? dashboard.Selected;
                 dashboard.Seek(dashboard.LastIndex / 2);
                 break;
             case "offline": dashboard.ShowError("Нет связи со сборщиком. Повторяем подключение…"); break;
         }
+        shell.Preferences.ShowTimeline = item.Name != "memory";
+        shell.Preferences.CompactProcesses = item.Name == "compact";
         if (item.Kind == "settings") shell.Preferences.Sections.Restore(item.Name);
         if (!shell.NavigateByKey(item.Kind)) throw new InvalidOperationException(item.Kind);
         if (item.Kind == "processes")
@@ -61,9 +69,20 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
             shell.Processes.Display(entries, point, entries.Take(2).Select(p => p.Pid).ToHashSet(), details);
         }
         await context.SettleAsync();
-        if (item.Name == "columns")
+        if (item.Name == "hover" && ViewCapture.Find(window, "Graph") is TraceGraph graph)
         {
-            var header = ViewCapture.Find(window, "Headers") ?? throw new InvalidOperationException("Headers");
+            var position = new Point(graph.ActualWidth / 3, graph.ActualHeight / 2);
+            var tip = graph.ShowReading(position);
+            try
+            {
+                await context.SettleAsync();
+                return context.Save(window, tip, graph.TranslatePoint(new Point(8, position.Y + 16), window), item.Name);
+            }
+            finally { graph.CloseReading(); }
+        }
+        if (item.Name is "columns" or "cards")
+        {
+            var header = ViewCapture.Find(window, item.Name == "columns" ? "Headers" : "Cards") ?? throw new InvalidOperationException("Headers");
             var menu = header.ContextMenu!;
             menu.PlacementTarget = header;
             menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;

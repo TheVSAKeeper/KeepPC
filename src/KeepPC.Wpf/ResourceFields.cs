@@ -1,0 +1,100 @@
+using KeepPC.Core;
+using KeepPC.Monitor;
+using KeepPC.Wpf.ViewModels;
+
+namespace KeepPC.Wpf;
+
+internal sealed record PlotMode(string Title, Func<HistoryPoint, double?> Read, Func<double?, string> Format,
+    bool Split = false, bool Overview = false);
+
+internal sealed record ResourceField(string Key, string Title, Func<HistoryPoint, string?> Value, bool DefaultVisible = true);
+
+internal sealed class ResourceFields
+{
+    public List<PlotMode> Modes { get; } = [];
+    public List<ResourceField> Cards { get; } = [];
+
+    public ResourceFields(Metric metric)
+    {
+        static string Percent(double? value) => value.HasValue ? $"{value:0.#} %" : "—";
+        static string Rate(double? value) => ProcessRate.Bytes(value * 1048576);
+        void Field(string key, string title, Func<HistoryPoint, double?> read, string unit, bool visible = true,
+            bool plot = true, Func<double?, string>? format = null)
+        {
+            format ??= v => v.HasValue ? $"{v:0.##} {unit}".TrimEnd() : "—";
+            Cards.Add(new(key, title, p => format(read(p)), visible));
+            if (plot) Modes.Add(new(title, read, format));
+        }
+
+        if (metric.Key == "cpu") Modes.Add(new("По ЦП", metric.Read, Percent, Split: true));
+        Modes.Add(new("Общий", metric.Read, metric.Send == null ? Percent : Metric.Speed, Overview: true));
+        switch (metric.BrushKey)
+        {
+            case "Chart.Cpu":
+                Field("load", "Загрузка", metric.Read, "%", false, false);
+                Field("frequency", "Частота", p => p.Cpu.FrequencyMhz / 1000, "ГГц");
+                Field("utility", "ProcUtil", p => p.Cpu.ProcessorUtilityPct, "%", false);
+                Field("processes", "Процессы", p => p.ProcessCount, "");
+                Field("threads", "Потоки", p => p.Cpu.Threads, "");
+                Field("handles", "Дескрипторы", p => p.Cpu.Handles, "");
+                Field("logical", "Логические ЦП", p => p.Cpu.LogicalProcessors, "", plot: false);
+                Field("cores", "Ядра", p => p.Cpu.Topology?.Cores, "", false, false);
+                Field("sockets", "Сокеты", p => p.Cpu.Topology?.Sockets, "", false, false);
+                Field("l1", "Кеш L1", p => p.Cpu.Topology?.L1Bytes / 1024d, "КБ", false, false);
+                Field("l2", "Кеш L2", p => p.Cpu.Topology?.L2Bytes / 1048576d, "МБ", false, false);
+                Field("l3", "Кеш L3", p => p.Cpu.Topology?.L3Bytes / 1048576d, "МБ", false, false);
+                Cards.Add(new("uptime", "Время работы", p => p.Cpu.Uptime is TimeSpan t ? $"{t.Days} д {t.Hours:00}:{t.Minutes:00}:{t.Seconds:00}" : null));
+                break;
+            case "Chart.Memory":
+                Field("used", "Занято", p => p.Memory.UsedGb, "ГБ");
+                Field("free", "Доступно", p => p.Memory.FreeGb, "ГБ");
+                Field("commit", "Выделено", p => p.Memory.CommitUsedGb, "ГБ");
+                Field("limit", "Лимит", p => p.Memory.CommitTotalGb, "ГБ", false, false);
+                Field("total", "Всего", p => p.Memory.TotalGb, "ГБ", false, false);
+                Field("cache", "Кеш системы", p => p.Memory.CacheMb, "МБ");
+                Field("paged", "Выгружаемый пул", p => p.Memory.PagedPoolMb, "МБ");
+                Field("nonpaged", "Невыгружаемый пул", p => p.Memory.NonpagedPoolMb, "МБ");
+                Field("modified", "Изменено", p => p.Memory.ModifiedPageListMb, "МБ", false);
+                Field("writes", "Запись страниц", p => p.Memory.PageWritesPerSec, "оп/с", false);
+                break;
+            case "Chart.Graphics":
+                GraphicsActivity? Gpu(HistoryPoint p) => p.Devices.Graphics.FirstOrDefault(g => g.Id == metric.Key);
+                Field("busy", "Загрузка", metric.Read, "%", false, false);
+                Field("temperature", "Температура", p => Gpu(p)?.TemperatureC, "°C");
+                Field("dedicated", "Видеопамять", p => Gpu(p)?.DedicatedMb, "МБ");
+                Field("shared", "Общая память", p => Gpu(p)?.SharedMb, "МБ");
+                Field("combined", "Всего занято", p => Gpu(p)?.DedicatedMb + Gpu(p)?.SharedMb, "МБ", false);
+                foreach (var engine in new[] { "3D", "Copy", "VideoDecode", "VideoEncode" })
+                {
+                    var title = engine switch { "Copy" => "Копирование", "VideoDecode" => "Декодирование", "VideoEncode" => "Кодирование", _ => engine };
+                    Field("engine" + engine, title, p => Gpu(p)?.Engines?.TryGetValue(engine, out double busy) == true ? busy : null, "%", false);
+                }
+                Cards.Add(new("model", "Модель", p => Gpu(p)?.Name, false));
+                break;
+            case "Chart.Disk":
+                var diskName = metric.Key[4..];
+                PhysicalDiskSummary? Disk(HistoryPoint p) => p.PhysicalDisks.FirstOrDefault(d => d.Name == diskName);
+                Field("active", "Активность", metric.Read, "%", false, false);
+                Field("read", "Чтение", p => Disk(p)?.ReadMbPerSec, "", format: Rate);
+                Field("write", "Запись", p => Disk(p)?.WriteMbPerSec, "", format: Rate);
+                Field("transfer", "Суммарно", p => Disk(p)?.ReadMbPerSec + Disk(p)?.WriteMbPerSec, "", false, format: Rate);
+                Field("response", "Время отклика", p => Disk(p)?.ResponseMs, "мс");
+                Field("queue", "Очередь", p => Disk(p)?.QueueLength, "");
+                Field("capacity", "Ёмкость", p => Disk(p)?.CapacityBytes / 1073741824d, "ГБ", false, false);
+                Cards.Add(new("medium", "Носитель", p => Disk(p)?.MediaType));
+                Cards.Add(new("bus", "Интерфейс", p => Disk(p)?.BusType));
+                break;
+            case "Chart.Receive":
+                var netName = metric.Key[3..];
+                NetworkActivity? Net(HistoryPoint p) => p.Devices.Network.FirstOrDefault(n => n.Name == netName);
+                Field("receive", "Приём", metric.Read, "", format: Metric.Speed);
+                Field("send", "Отправка", metric.Send!, "", format: Metric.Speed);
+                Field("sum", "Суммарно", p => metric.Read(p) + metric.Send!(p), "", format: Metric.Speed);
+                Field("link", "Скорость линии", p => Net(p)?.LinkBps, "", plot: false, format: Metric.Speed);
+                Cards.Add(new("type", "Подключение", p => Net(p)?.ConnectionType));
+                Cards.Add(new("ipv4", "IPv4", p => Net(p)?.LocalAddress));
+                Cards.Add(new("adapter", "Адаптер", p => Net(p)?.Name, false));
+                break;
+        }
+    }
+}

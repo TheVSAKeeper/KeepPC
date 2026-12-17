@@ -36,6 +36,8 @@
        ks:Form.ResetHint="Вернуть исходные настройки раздела"
        Visibility="{Binding Sections[monitor].IsSelected, Converter={StaticResource BoolToVisibility}}">
      <StackPanel>
+      <CheckBox Margin="0,8" IsChecked="{Binding CompactProcesses, Mode=TwoWay}"><TextBlock TextWrapping="Wrap" Text="Компактный список процессов"/></CheckBox>
+      <CheckBox Margin="0,8" IsChecked="{Binding ShowTimeline, Mode=TwoWay}"><TextBlock TextWrapping="Wrap" Text="Ползунок времени под графиком"/></CheckBox>
       <CheckBox Margin="0,8" IsChecked="{Binding MiniCharts, Mode=TwoWay}"><TextBlock TextWrapping="Wrap" Text="Графики в списке ресурсов"/></CheckBox>
       <CheckBox Margin="0,8" IsChecked="{Binding ShowLeaders, Mode=TwoWay}"><TextBlock TextWrapping="Wrap" Text="Список самых активных процессов"/></CheckBox>
       <CheckBox Margin="0,8" IsChecked="{Binding ShowHints, Mode=TwoWay}"><TextBlock TextWrapping="Wrap" Text="Подсказки и предупреждения под графиком"/></CheckBox>

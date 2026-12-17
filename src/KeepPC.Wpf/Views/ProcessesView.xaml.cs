@@ -1,6 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Automation;
+using static KeepPC.Wpf.Views.MenuChoices;
 using KeepPC.Wpf.ViewModels;
 using KeepShell.Bootstrap;
 
@@ -14,6 +14,11 @@ public partial class ProcessesView : UserControl, IView<ProcessesViewModel>
     {
         if (DataContext is not ProcessesViewModel page || sender is not ContextMenu menu) return;
         menu.Items.Clear();
+        if (Window.GetWindow(this)?.DataContext is MonitorShellViewModel shell)
+        {
+            menu.Items.Add(Choice("Компактный список", shell.Preferences.CompactProcesses, value => shell.Preferences.CompactProcesses = value));
+            menu.Items.Add(new Separator());
+        }
         foreach (var column in page.Columns)
         {
             var item = Choice(column.Title, column.Visible, value => column.Visible = value);
@@ -41,24 +46,5 @@ public partial class ProcessesView : UserControl, IView<ProcessesViewModel>
             }
         };
         menu.Items.Add(reset);
-    }
-
-    private static MenuItem Choice(string title, bool selected, Action<bool> change)
-    {
-        // KeepShell presents the header without a native checkmark gutter.
-        var item = new MenuItem { IsCheckable = true, IsChecked = selected };
-        AutomationProperties.SetName(item, title);
-        var header = new StackPanel { Orientation = Orientation.Horizontal };
-        var mark = new TextBlock { Text = selected ? "✓" : "", Width = 23 };
-        mark.SetResourceReference(ForegroundProperty, "Accent.Text");
-        header.Children.Add(mark);
-        header.Children.Add(new TextBlock { Text = title });
-        item.Header = header;
-        item.Click += (_, _) =>
-        {
-            mark.Text = item.IsChecked ? "✓" : "";
-            change(item.IsChecked);
-        };
-        return item;
     }
 }
