@@ -48,6 +48,7 @@ public partial class App : Application
         services.AddSingleton<ThemeSelectionViewModel>();
         services.AddSingleton<PreferencesViewModel>();
         services.AddSingleton<DashboardViewModel>();
+        services.AddSingleton<ProcessesViewModel>();
         services.AddSingleton<MonitorShellViewModel>();
         services.AddSingleton<AgentCommand>();
         services.AddSingleton<MonitorSession>();

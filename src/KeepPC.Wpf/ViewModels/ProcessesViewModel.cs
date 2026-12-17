@@ -1,0 +1,149 @@
+using System.Collections.ObjectModel;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using KeepPC.Core;
+
+namespace KeepPC.Wpf.ViewModels;
+
+public sealed record ProcessRow(string Name, string? Pid, double? Cpu, double? Memory, double? Io,
+    string? Group = null, string? Arrow = null, bool Child = false)
+{
+    public bool Heading => Memory == null;
+    public string? CpuText => Heading ? null : Cpu is null ? "—" : $"{Cpu:0.#} %";
+    public string? MemoryText => Heading ? null : $"{Memory:N1}";
+    public string? IoText => Heading ? null : Io is null ? "—" : $"{Io:N1}";
+}
+
+public sealed partial class ProcessesViewModel : ObservableObject
+{
+    private IReadOnlyList<ProcessLiveEntry> _entries = [];
+    private IReadOnlySet<int> _windows = new HashSet<int>();
+    private readonly HashSet<string> _expanded = new(StringComparer.OrdinalIgnoreCase);
+    private string _sort = "Name";
+    private bool _descending;
+    private string _search = "";
+    private bool _grouped = true;
+    private bool _paused;
+    private string _time = "Ожидание замера…";
+
+    public bool Active { get; set; }
+    public bool NeedsSample => Active && !_paused;
+    public ObservableCollection<ProcessRow> Rows { get; } = [];
+    public string Status { get; private set; } = "Ожидание замера…";
+    public string PauseLabel => _paused ? "Продолжить" : "Пауза";
+    public string Search { get => _search; set { if (SetProperty(ref _search, value)) Refresh(); } }
+    public bool Grouped { get => _grouped; set { if (SetProperty(ref _grouped, value)) Refresh(); } }
+    public string NameLabel => Label("Name", "Имя");
+    public string PidLabel => Label("Pid", "PID");
+    public string CpuLabel => Label("Cpu", "ЦП");
+    public string MemoryLabel => Label("Memory", "Память, МБ");
+    public string IoLabel => Label("Io", "Ввод/вывод, КБ/с");
+    private string Label(string key, string title) => title + (key != _sort ? "" : _descending ? " ↓" : " ↑");
+
+    public void Display(IReadOnlyList<ProcessLiveEntry> entries, DateTimeOffset time, IReadOnlySet<int> windows)
+    {
+        if (_paused) return;
+        _entries = entries;
+        _windows = windows;
+        _time = time.LocalDateTime.ToString("HH:mm:ss");
+        Refresh();
+    }
+
+    public void Disconnect()
+    {
+        _time = "Нет связи со сборщиком";
+        Refresh();
+    }
+
+    [RelayCommand]
+    private void Pause()
+    {
+        _paused = !_paused;
+        OnPropertyChanged(nameof(PauseLabel));
+        Refresh();
+    }
+
+    [RelayCommand]
+    private void Expand(string key)
+    {
+        if (!_expanded.Add(key)) _expanded.Remove(key);
+        Refresh();
+    }
+
+    [RelayCommand]
+    private void Sort(string key)
+    {
+        _descending = key == _sort ? !_descending : key != "Name" && key != "Pid";
+        _sort = key;
+        OnPropertyChanged(nameof(NameLabel));
+        OnPropertyChanged(nameof(PidLabel));
+        OnPropertyChanged(nameof(MemoryLabel));
+        OnPropertyChanged(nameof(CpuLabel));
+        OnPropertyChanged(nameof(IoLabel));
+        Refresh();
+    }
+
+    private void Refresh()
+    {
+        var query = Search.Trim();
+        var filtered = _entries.Where(p => p.Name.Contains(query, StringComparison.OrdinalIgnoreCase)
+            || p.Pid.ToString().Contains(query, StringComparison.Ordinal)).ToArray();
+        List<ProcessRow> rows = [];
+        if (Grouped)
+        {
+            foreach (var section in filtered.GroupBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
+                .GroupBy(g => g.Any(p => _windows.Contains(p.Pid))).OrderByDescending(g => g.Key))
+            {
+                string title = section.Key ? "Приложения" : "Фоновые процессы";
+                rows.Add(new($"{title} ({section.Count()})", null, null, null, null));
+                var groups = section.Select(g => g.OrderBy(p => p.Pid).ToArray()).ToArray();
+                foreach (var group in Ordered(groups))
+                {
+                    rows.Add(Row(group));
+                    if (group.Length > 1 && _expanded.Contains(group[0].Name))
+                        rows.AddRange(Ordered(group.Select(p => new[] { p })).Select(g => Row(g) with { Child = true }));
+                }
+            }
+        }
+        else rows.AddRange(Ordered(filtered.Select(p => new[] { p })).Select(Row));
+        // Keep the list and unchanged containers alive across sampling ticks.
+        while (Rows.Count > rows.Count) Rows.RemoveAt(Rows.Count - 1);
+        for (int i = 0; i < rows.Count; i++)
+        {
+            if (i == Rows.Count) Rows.Add(rows[i]);
+            else if (Rows[i] != rows[i]) Rows[i] = rows[i];
+        }
+        Status = $"{(_paused ? "Пауза   ·   " : "")}{_time}   ·   Найдено {filtered.Length} из {_entries.Count}";
+        OnPropertyChanged(nameof(Status));
+    }
+
+    private IEnumerable<ProcessLiveEntry[]> Ordered(IEnumerable<ProcessLiveEntry[]> groups)
+    {
+        object? Key(ProcessLiveEntry[] g) => _sort switch
+        {
+            "Cpu" => Cpu(g),
+            "Io" => Io(g),
+            "Memory" => g.Sum(p => p.WorkingSetMb),
+            "Pid" => g[0].Pid,
+            _ => g[0].Name
+        };
+        var known = groups.OrderBy(g => Key(g) == null);
+        return (_descending ? known.ThenByDescending(Key) : known.ThenBy(Key)).ThenBy(g => g[0].Pid);
+    }
+
+    private static double? Cpu(ProcessLiveEntry[] group) =>
+        group.All(p => p.HasCpuRate == true) ? group.Sum(p => p.CpuPct) : null;
+
+    private static double? Io(ProcessLiveEntry[] group) =>
+        group.All(p => p.HasReadRate == true && p.HasWriteRate == true)
+            ? group.Sum(p => p.ReadKbPerSec + p.WriteKbPerSec) : null;
+
+    private ProcessRow Row(ProcessLiveEntry[] group)
+    {
+        var first = group[0];
+        bool many = group.Length > 1;
+        return new(many ? $"{first.Name} ({group.Length})" : first.Name, many ? null : first.Pid.ToString(),
+            Cpu(group), group.Sum(p => p.WorkingSetMb), Io(group),
+            many ? first.Name : null, many ? _expanded.Contains(first.Name) ? "⌄" : "›" : null);
+    }
+}

@@ -9,6 +9,7 @@ public sealed partial class MonitorShellViewModel : ShellViewModelBase
 {
     private readonly NavigationItem _settings;
     public DashboardViewModel Dashboard { get; }
+    public ProcessesViewModel Processes { get; }
     public PreferencesViewModel Preferences { get; }
     public ToastHostViewModel Toasts { get; }
     public bool Pinned => Preferences.Pinned;
@@ -21,11 +22,12 @@ public sealed partial class MonitorShellViewModel : ShellViewModelBase
     private bool _writeFailed;
     private bool _minimized;
 
-    public MonitorShellViewModel(ModalHostViewModel modal, DashboardViewModel dashboard,
+    public MonitorShellViewModel(ModalHostViewModel modal, DashboardViewModel dashboard, ProcessesViewModel processes,
         PreferencesViewModel preferences, ToastHostViewModel toasts, DeferredPage<LogsViewModel> logs,
         DeferredPage<DiagnosticsViewModel> diagnostics, AboutViewModel about) : base(modal)
     {
         Dashboard = dashboard;
+        Processes = processes;
         Preferences = preferences;
         Toasts = toasts;
         Preferences.PropertyChanged += (_, e) =>
@@ -53,6 +55,7 @@ public sealed partial class MonitorShellViewModel : ShellViewModelBase
         };
         _settings = new("Настройки", PackIconLucideKind.Settings, preferences, key: "settings");
         Sections.Add(new("Монитор", PackIconLucideKind.Activity, dashboard, key: "monitor"));
+        Sections.Add(new("Процессы", PackIconLucideKind.List, processes, key: "processes"));
         Sections.Add(new("Логи", PackIconLucideKind.ScrollText, logs, key: "logs"));
         Sections.Add(new("Диагностика", PackIconLucideKind.Gauge, diagnostics, key: "diagnostics"));
         Sections.Add(new("О программе", PackIconLucideKind.Info, about, key: "about"));
@@ -65,6 +68,7 @@ public sealed partial class MonitorShellViewModel : ShellViewModelBase
         set
         {
             _minimized = value;
+            Processes.Active = !value && Selected?.Content == Processes;
             Dashboard.SetHidden(value || Selected != Sections[0]);
         }
     }
@@ -78,6 +82,7 @@ public sealed partial class MonitorShellViewModel : ShellViewModelBase
             CurrentPageStatus = deferred.Content as IPageStatus;
             CurrentPageRefresh = deferred.Content as IPageRefresh;
         }
+        Processes.Active = !_minimized && value?.Content == Processes;
         Dashboard.SetHidden(_minimized || !IsMonitor);
         OnPropertyChanged(nameof(IsMonitor));
         OnPropertyChanged(nameof(PageStatus));

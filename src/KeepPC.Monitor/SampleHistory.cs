@@ -13,7 +13,11 @@ public sealed record HistoryPoint(long Sequence, DateTimeOffset CapturedAtUtc, T
 
 public sealed record HistoryReport(int Version, Guid SessionId, long LastSequence,
     TimeSpan Period, TimeSpan Retention, DateTimeOffset? OldestAvailableUtc,
-    DateTimeOffset? LatestAvailableUtc, IReadOnlyList<HistoryPoint> Samples);
+    DateTimeOffset? LatestAvailableUtc, IReadOnlyList<HistoryPoint> Samples)
+{
+    [System.Text.Json.Serialization.JsonIgnore]
+    public IReadOnlyList<ProcessLiveEntry>? LatestProcesses { get; init; }
+}
 
 internal sealed class SampleHistory(TimeSpan period, TimeSpan retention, TimeProvider clock)
 {
@@ -74,7 +78,8 @@ internal sealed class SampleHistory(TimeSpan period, TimeSpan retention, TimePro
                 Diagnostics.EvaluateSnapshotAnomalies(sample.Cpu, sample.Memory, [], sample.PhysicalDisks, processes))
             { Devices = sample.Devices };
         }).ToArray();
-        return new HistoryReport(1, _session, last, period, retention, oldest, latest, points);
+        return new HistoryReport(1, _session, last, period, retention, oldest, latest, points)
+        { LatestProcesses = latestOnly && selected.Length != 0 && query.Pid == 0 ? selected[^1].Sample.Processes : null };
     }
 }
 

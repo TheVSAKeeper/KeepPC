@@ -20,6 +20,20 @@ public sealed class HistoryTests
                 { HasCpuRate = cpu.HasValue, HasReadRate = true, HasWriteRate = false }], null, null);
 
     [Test]
+    public async Task OnlyLiveViewReceivesFullProcessListBeyondTop()
+    {
+        var history = new SampleHistory(TimeSpan.FromSeconds(1), TimeSpan.FromMinutes(1), new Clock());
+        var first = Sample(2, 1);
+        history.Append(first with { Processes = [first.Processes.Single(), Sample(3, 2).Processes.Single()] });
+        var query = new HistoryQuery(0, 1, 0);
+        var live = history.Read(query, latestOnly: true);
+        await Assert.That(live.Samples.Single().TopMemory.Count).IsEqualTo(1);
+        await Assert.That(live.LatestProcesses!.Count).IsEqualTo(2);
+        await Assert.That(history.Read(query).LatestProcesses).IsNull();
+        await Assert.That(history.Read(query with { Pid = 1 }, latestOnly: true).LatestProcesses).IsNull();
+    }
+
+    [Test]
     public async Task HistoryUsesMonotonicAgeAndKeepsReaderSnapshots()
     {
         var clock = new Clock();

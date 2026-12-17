@@ -1,0 +1,45 @@
+using KeepPC.Core;
+using KeepPC.Wpf.ViewModels;
+
+namespace KeepPC.Tests;
+
+public sealed class ProcessPageTests
+{
+    private static ProcessLiveEntry Entry(int pid, string name, bool known = true) =>
+        new(pid, 0, name, "", false, pid, pid * 10, 0, 0, 0, pid, pid, 0, 0)
+        { HasCpuRate = known, HasReadRate = known, HasWriteRate = known };
+
+    [Test]
+    public async Task GroupIncludesWorkersAndExpandsWithoutLosingPid()
+    {
+        var page = new ProcessesViewModel();
+        page.Display([Entry(1, "app"), Entry(2, "APP"), Entry(3, "service")], DateTimeOffset.UtcNow, new HashSet<int> { 1 });
+        await Assert.That(page.Rows[0].Name).IsEqualTo("Приложения (1)");
+        await Assert.That(page.Rows[1].Memory).IsEqualTo(30d);
+        await Assert.That(page.Rows[1].Io).IsEqualTo(6d);
+        page.ExpandCommand.Execute("app");
+        await Assert.That(page.Rows[3].Pid).IsEqualTo("2");
+        await Assert.That(page.Rows[4].Name).IsEqualTo("Фоновые процессы (1)");
+        page.Search = "2";
+        await Assert.That(page.Rows.Single(r => !r.Heading).Pid).IsEqualTo("2");
+    }
+
+    [Test]
+    [Arguments("Cpu")]
+    [Arguments("Io")]
+    public async Task MissingRatesSortLastAndPauseFreezesSnapshot(string key)
+    {
+        var page = new ProcessesViewModel { Grouped = false };
+        page.Display([Entry(1, "a"), Entry(2, "a"), Entry(3, "b", false)], DateTimeOffset.UtcNow, new HashSet<int>());
+        page.SortCommand.Execute(key);
+        await Assert.That(page.Rows[0].Pid).IsEqualTo("2");
+        page.PauseCommand.Execute(null);
+        page.Display([], DateTimeOffset.UtcNow, new HashSet<int>());
+        page.SortCommand.Execute(key);
+        await Assert.That(page.Rows[0].Pid).IsEqualTo("1");
+        await Assert.That(page.Rows[2].CpuText).IsEqualTo("—");
+        page.PauseCommand.Execute(null);
+        page.Display([], DateTimeOffset.UtcNow, new HashSet<int>());
+        await Assert.That(page.Rows.Count).IsEqualTo(0);
+    }
+}

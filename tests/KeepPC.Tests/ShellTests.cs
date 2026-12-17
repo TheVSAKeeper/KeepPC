@@ -110,7 +110,7 @@ public sealed class ShellTests
         using var services = App.ConfigureServices(new MemorySettings());
         var missing = ViewPairRule.MissingViews(typeof(App).Assembly,
             type => type == typeof(DashboardViewModel) || type == typeof(PreferencesViewModel) ||
-                type == typeof(AboutViewModel) || type == typeof(DeferredPage));
+                type == typeof(ProcessesViewModel) || type == typeof(AboutViewModel) || type == typeof(DeferredPage));
         await Assert.That(missing.Count).IsEqualTo(0).Because(RuleViolation.Report(missing));
     }
 

@@ -21,7 +21,7 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
     [
         new("monitor", "waiting"), new("monitor", "overview"), new("monitor", "network"),
         new("monitor", "total"), new("monitor", "graphics"), new("monitor", "disk"),
-        new("monitor", "offline"), new("settings", "appearance"), new("settings", "window"),
+        new("monitor", "offline"), new("processes", "processes"), new("processes", "flat"), new("settings", "appearance"), new("settings", "window"),
         new("settings", "sampling"), new("settings", "monitor"), new("logs", "logs"), new("diagnostics", "diagnostics"), new("about", "about")
     ];
 
@@ -44,7 +44,17 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
         }
         if (item.Kind == "settings") shell.Preferences.Sections.Restore(item.Name);
         if (!shell.NavigateByKey(item.Kind)) throw new InvalidOperationException(item.Kind);
+        if (item.Kind == "processes")
+        {
+            var point = _report.Samples[^1];
+            var entries = point.TopMemory.Concat(point.TopCpu).Concat(point.TopIo).DistinctBy(p => p.Pid).ToArray();
+            shell.Processes.Grouped = item.Name == "processes";
+            if (!shell.Processes.Grouped) shell.Processes.SortCommand.Execute("Memory");
+            shell.Processes.Display(entries, point.CapturedAtUtc, entries.Take(2).Select(p => p.Pid).ToHashSet());
+        }
         await context.SettleAsync();
-        return context.Save(item.Name);
+        var shot = context.Save(item.Name);
+        if (item.Name == "flat") shell.Processes.SortCommand.Execute("Name");
+        return shot;
     }
 }
