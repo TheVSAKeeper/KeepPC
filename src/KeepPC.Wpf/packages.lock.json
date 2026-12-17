@@ -1,0 +1,121 @@
+{
+  "version": 1,
+  "dependencies": {
+    "net11.0-windows7.0": {
+      "KeepShell": {
+        "type": "Direct",
+        "requested": "[0.1.613, )",
+        "resolved": "0.1.613",
+        "contentHash": "zNiRKZz3J7sdLgyQ41hFiLCNWehXSn0kKGS/p+VLF8CBiiAIc5D5B4eRRt3Kx8++mF+x1+qjowKIjNPjAADlzQ==",
+        "dependencies": {
+          "CommunityToolkit.Mvvm": "8.4.2",
+          "KeepShell.Localization": "0.1.613",
+          "MahApps.Metro.IconPacks.Lucide": "6.2.1",
+          "Microsoft.Extensions.Logging": "11.0.0",
+          "Serilog": "4.4.0",
+          "Serilog.Extensions.Logging": "10.0.0",
+          "Serilog.Sinks.Debug": "3.0.0",
+          "Serilog.Sinks.File": "7.0.0",
+          "Tomlyn": "2.11.1"
+        }
+      },
+      "KeepShell.Automation": {
+        "type": "Direct",
+        "requested": "[0.1.613, )",
+        "resolved": "0.1.613",
+        "contentHash": "mDvLlzThCa6keKx4QZL3GZna1G4AVqbqemzsflIgwgL2gaIWJXKsQ57Ecm9eTACX81hnwDFhDnlISgD349F/3Q==",
+        "dependencies": {
+          "KeepShell": "0.1.613"
+        }
+      },
+      "Microsoft.Extensions.DependencyInjection": {
+        "type": "Direct",
+        "requested": "[11.0.0, )",
+        "resolved": "11.0.0",
+        "contentHash": "KygQMITBDDPXw7+AAgdwQvVAaTXuDsc1iCAuvhO73ERxKX+d92cdbgZmpoYF7DIUq2hfs/yO2KD87uIreRy3MA=="
+      },
+      "CommunityToolkit.Mvvm": {
+        "type": "Transitive",
+        "resolved": "8.4.2",
+        "contentHash": "WadCzGEc2U+3e20avRLng4qNtt4zoOGWrdUISqJWrHe3/FSnrYjuM5Sb4yQb09LhkBXrrI4Zt3dLKgRMbItsrg=="
+      },
+      "KeepShell.Localization": {
+        "type": "Transitive",
+        "resolved": "0.1.613",
+        "contentHash": "08Ggc2TmewDBKjsfu5OJJwRorzXfj18mv2xNxqCbhJzUCy1DpFCSxXRUkjiOS82wR78AIGzq0VNb4P04lof2+g=="
+      },
+      "MahApps.Metro.IconPacks.Core": {
+        "type": "Transitive",
+        "resolved": "6.2.1",
+        "contentHash": "ySAyax37C045Ef1ufN33yQjn3qPM1MuQLgKdxZKYUAl2uZaIrn9wCeBNvfG46QPNRvBFLR6gVKTs6O3o81LNhQ=="
+      },
+      "MahApps.Metro.IconPacks.Lucide": {
+        "type": "Transitive",
+        "resolved": "6.2.1",
+        "contentHash": "xehG2J/Ljfa6NxlKCqvDxnxUMrApR0xSLGaoaFSVN531jF+WNZNAaUvE9qkxOHKZ+jpH4gUnb2sC3qNcpAGVkA==",
+        "dependencies": {
+          "MahApps.Metro.IconPacks.Core": "6.2.1"
+        }
+      },
+      "Microsoft.Extensions.Logging": {
+        "type": "Transitive",
+        "resolved": "11.0.0",
+        "contentHash": "zsse8MOgo0bj2KAEsSkg9WtNAfZbHbTlGeqfhy5PGozomM3zQM0XzumSQzQ0451IWNSJWLqYaSIQEpCi2j1sCA==",
+        "dependencies": {
+          "Microsoft.Extensions.DependencyInjection": "11.0.0"
+        }
+      },
+      "Serilog": {
+        "type": "Transitive",
+        "resolved": "4.4.0",
+        "contentHash": "ZC6Le3rr4TVJJjS4KsQAesxeF1EhW9qcZmmG7eP5Y2G3+gTGkJEUXkq4+tZNPtyp05I0wWOxnIjwtxFweJsObw=="
+      },
+      "Serilog.Extensions.Logging": {
+        "type": "Transitive",
+        "resolved": "10.0.0",
+        "contentHash": "vx0kABKl2dWbBhhqAfTOk53/i8aV/5VaT3a6il9gn72Wqs2pM7EK2OB6No6xdqK2IaY6Zf9gdjLuK9BVa2rT+Q==",
+        "dependencies": {
+          "Microsoft.Extensions.Logging": "10.0.0",
+          "Serilog": "4.2.0"
+        }
+      },
+      "Serilog.Sinks.Debug": {
+        "type": "Transitive",
+        "resolved": "3.0.0",
+        "contentHash": "4BzXcdrgRX7wde9PmHuYd9U6YqycCC28hhpKonK7hx0wb19eiuRj16fPcPSVp0o/Y1ipJuNLYQ00R3q2Zs8FDA==",
+        "dependencies": {
+          "Serilog": "4.0.0"
+        }
+      },
+      "Serilog.Sinks.File": {
+        "type": "Transitive",
+        "resolved": "7.0.0",
+        "contentHash": "fKL7mXv7qaiNBUC71ssvn/dU0k9t0o45+qm2XgKAlSt19xF+ijjxyA3R6HmCgfKEKwfcfkwWjayuQtRueZFkYw==",
+        "dependencies": {
+          "Serilog": "4.2.0"
+        }
+      },
+      "Tomlyn": {
+        "type": "Transitive",
+        "resolved": "2.11.1",
+        "contentHash": "ePC5kPidQngNoOi7jCDeRo5hbXS5uV3o4CAzz5QaxkDo1IhgM0QtGinuI03tqj8/Dl/FigRG4gRiatUsV3pcrA=="
+      },
+      "keeppc.core": {
+        "type": "Project"
+      },
+      "keeppc.monitor": {
+        "type": "Project",
+        "dependencies": {
+          "KeepPC.Core": "[1.0.0, )",
+          "KeepPC.Windows": "[1.0.0, )"
+        }
+      },
+      "keeppc.windows": {
+        "type": "Project",
+        "dependencies": {
+          "KeepPC.Core": "[1.0.0, )"
+        }
+      }
+    }
+  }
+}

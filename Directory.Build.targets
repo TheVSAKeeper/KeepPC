@@ -1,0 +1,5 @@
+<Project>
+  <PropertyGroup Condition="'$(UseWPF)' == 'true' and '$(TargetFramework)' == 'net11.0-windows'">
+    <Features>$(Features);runtime-async=on</Features>
+  </PropertyGroup>
+</Project>

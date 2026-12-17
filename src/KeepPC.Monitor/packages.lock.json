@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "dependencies": {
+    "net11.0-windows7.0": {
+      "keeppc.core": {
+        "type": "Project"
+      },
+      "keeppc.windows": {
+        "type": "Project",
+        "dependencies": {
+          "KeepPC.Core": "[1.0.0, )"
+        }
+      }
+    }
+  }
+}

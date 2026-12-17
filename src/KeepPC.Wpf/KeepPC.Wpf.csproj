@@ -6,7 +6,9 @@
     <AssemblyName>KeepPC.Desktop</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="KeepShell" Version="0.1.603" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="11.0.0" />
+    <PackageReference Include="KeepShell.Automation" Version="0.1.613" />
+    <PackageReference Include="KeepShell" Version="0.1.613" />
     <ProjectReference Include="../KeepPC.Monitor/KeepPC.Monitor.csproj" />
   </ItemGroup>
 </Project>

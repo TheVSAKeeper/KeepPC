@@ -8,3 +8,4 @@ publish/
 /.mcp.json
 /.claude/settings.local.json
 TestResults/
+!/packages/*.nupkg
