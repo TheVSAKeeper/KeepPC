@@ -70,6 +70,40 @@ public sealed class ShellTests
     }
 
     [Test]
+    public async Task HiddenResourcesPersistAndNeverLeaveAnEmptyMonitor()
+    {
+        var store = new MemorySettings();
+        var report = Report(Guid.NewGuid(), 1, 2);
+        report = report with
+        {
+            Samples = report.Samples.Select(p => p with
+            {
+                Devices = new([new("LAN;1", 42, 0)], [])
+            }).ToArray()
+        };
+        var dashboard = new DashboardViewModel(new ClipboardDouble(), new(), store);
+        dashboard.Display(report);
+        dashboard.Seek(0);
+        dashboard.SetResource(dashboard.Selected!, false);
+        await Assert.That(dashboard.Heading).IsEqualTo("Память");
+        await Assert.That(dashboard.Cursor).IsEqualTo(0);
+        await Assert.That(dashboard.Paused).IsTrue();
+        dashboard.SetResource(dashboard.Selected!, false);
+        dashboard.SetResource(dashboard.Selected!, false);
+        await Assert.That(dashboard.Rows.Single().Title).IsEqualTo("LAN;1");
+        var reopened = new DashboardViewModel(new ClipboardDouble(), new(), store);
+        reopened.Display(report);
+        await Assert.That(reopened.Rows.Single().Title).IsEqualTo("LAN;1");
+        reopened.Display(Report(report.SessionId, 3));
+        await Assert.That(reopened.Rows.Single().Title).IsEqualTo("Процессор");
+        reopened.SetResource(reopened.Resources.Last(), true);
+        await Assert.That(reopened.Rows.Count).IsEqualTo(2);
+        reopened.SetResource(reopened.Rows.First(), false);
+        reopened.ShowAllResources();
+        await Assert.That(reopened.Rows.Count).IsEqualTo(2);
+    }
+
+    [Test]
     public async Task NetworkModesPreservePauseAndReportHoveredSample()
     {
         var dashboard = new DashboardViewModel(new ClipboardDouble(), new());

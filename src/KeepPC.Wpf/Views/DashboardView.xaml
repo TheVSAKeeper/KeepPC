@@ -8,8 +8,9 @@
    <ColumnDefinition Width="0.5*" MinWidth="148" MaxWidth="260"/>
    <ColumnDefinition Width="*"/>
   </Grid.ColumnDefinitions>
-  <DockPanel>
-   <TextBlock DockPanel.Dock="Top" Text="РЕСУРСЫ" Margin="6,0,0,6" Style="{DynamicResource Monitor.Sub}" FontWeight="SemiBold"/>
+  <DockPanel x:Name="ResourceList" Background="Transparent">
+   <DockPanel.ContextMenu><ContextMenu Opened="OpenResources"/></DockPanel.ContextMenu>
+   <TextBlock DockPanel.Dock="Top" Text="РЕСУРСЫ" ToolTip="Правый клик — выбрать ресурсы" Margin="6,0,0,6" Style="{DynamicResource Monitor.Sub}" FontWeight="SemiBold"/>
    <ListBox ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected, Mode=TwoWay}" AutomationProperties.Name="Ресурсы"
             ItemContainerStyle="{DynamicResource Monitor.Row}" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
             Background="Transparent" BorderThickness="0" Padding="0">

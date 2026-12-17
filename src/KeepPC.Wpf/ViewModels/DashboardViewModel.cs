@@ -32,11 +32,15 @@ public sealed record ProcessorSeries(int Group, int Number, double?[] Values)
 
 public sealed partial class ResourceRow : ObservableObject
 {
-    internal ResourceRow(Metric metric)
+    internal ResourceRow(Metric metric, string identity)
     {
+        Identity = identity;
         Metric = metric;
         Fields = new(metric);
     }
+    internal string Identity { get; }
+    internal string MenuTitle => Metric.Send != null ? Metric.Key[3..] :
+        Subtitle == null ? Title : $"{Title}   ·   {Subtitle}";
     internal ResourceFields Fields { get; }
     internal int ModeIndex { get; set; }
     internal PlotMode Mode => Fields.Modes[ModeIndex];
@@ -67,6 +71,48 @@ public sealed record Leader(string Name, int Pid, string Value);
 
 public sealed partial class DashboardViewModel(IClipboardService clipboard, AgentCommand agent, ISettingsStore? settings = null) : ObservableObject
 {
+    private const string HiddenKey = "wpf.monitor.hiddenResources";
+    private readonly HashSet<string> _hiddenResources = new(
+        (settings?.GetStringValue(HiddenKey) ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries));
+    public IReadOnlyList<ResourceRow> Resources { get; private set; } = [];
+
+    public void SetResource(ResourceRow resource, bool visible)
+    {
+        if (!Resources.Contains(resource) || Rows.Contains(resource) == visible || !visible && Rows.Count == 1) return;
+        // Once the user edits the fallback list, keep its checked resource visible.
+        if (Rows.Count == 1) _hiddenResources.Remove(Rows[0].Identity);
+        if (visible) _hiddenResources.Remove(resource.Identity);
+        else _hiddenResources.Add(resource.Identity);
+        ApplyResources();
+    }
+
+    public void ShowAllResources()
+    {
+        _hiddenResources.Clear();
+        ApplyResources();
+    }
+
+    private void ApplyResources()
+    {
+        settings?.SetValue(HiddenKey, string.Join(';', _hiddenResources.Order(StringComparer.Ordinal)));
+        if (Resources.Count == 0) return;
+        SelectVisibleResources();
+        if (_shown.Length == 0) return;
+        foreach (var row in Rows) row.Update(_shown);
+        UpdateDetail();
+    }
+
+    private void SelectVisibleResources()
+    {
+        var previous = Selected;
+        var visible = Resources.Where(row => !_hiddenResources.Contains(row.Identity)).ToArray();
+        // Keep the monitor usable if the only visible adapter is unplugged.
+        Rows = visible.Length == 0 ? [Resources[0]] : visible;
+        _selected = Rows.FirstOrDefault(row => row.Identity == previous?.Identity) ?? Rows[0];
+        if (_selected.Identity != previous?.Identity) _sort = _selected.Metric.Sort;
+        OnPropertyChanged(nameof(Selected));
+    }
+
     private readonly List<HistoryPoint> _points = [];
     private HistoryPoint[] _shown = [];
     private HistoryReport? _report;
@@ -218,6 +264,7 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
         Cards = [];
         _error = _feedback = null;
         _paused = false;
+        Resources = [];
         Rows = [];
         Leaders = [];
         Chart = null;
@@ -253,12 +300,21 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
         if (_points.Count == 0 || _error != null) return;
         var latest = _points[^1];
         var metrics = Metric.Available(latest).ToArray();
-        if (!Rows.Select(row => (row.Metric.Key, row.Subtitle)).SequenceEqual(metrics.Select(m => (m.Key, m.Subtitle))))
+        if (!Resources.Select(row => (row.Metric.Key, row.Subtitle)).SequenceEqual(metrics.Select(m => (m.Key, m.Subtitle))))
         {
-            string? previous = Selected?.Metric.Key;
-            Rows = metrics.Select(m => new ResourceRow(m)).ToArray();
-            _selected = Rows.FirstOrDefault(r => r.Metric.Key == previous) ?? Rows[0];
-            OnPropertyChanged(nameof(Selected));
+            var occurrences = new Dictionary<string, int>();
+            Resources = metrics.Select(metric =>
+            {
+                // A GPU LUID can change across boots. Distinguish duplicate models by occurrence.
+                string key = metric.BrushKey == "Chart.Graphics" && metric.Subtitle != null
+                    ? "gpu:" + metric.Subtitle : metric.Key;
+                int ordinal = occurrences.GetValueOrDefault(key);
+                occurrences[key] = ordinal + 1;
+                string identity = $"{Uri.EscapeDataString(key)}:{ordinal}";
+                var previous = Resources.FirstOrDefault(row => row.Identity == identity);
+                return new ResourceRow(metric, identity) { ModeIndex = previous?.ModeIndex ?? 0 };
+            }).ToArray();
+            SelectVisibleResources();
         }
         _shown = _points.Where(p => (latest.CapturedAtUtc - p.CapturedAtUtc).TotalSeconds <= _seconds).ToArray();
         _cursor = LastIndex;

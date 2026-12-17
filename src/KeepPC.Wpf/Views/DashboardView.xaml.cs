@@ -23,6 +23,45 @@ public partial class DashboardView : UserControl, IView<DashboardViewModel>
         e.Handled = true;
     }
 
+    private void OpenResources(object sender, RoutedEventArgs args)
+    {
+        if (sender is not ContextMenu menu || DataContext is not DashboardViewModel vm) return;
+        menu.Items.Clear();
+        if (Window.GetWindow(this)?.DataContext is MonitorShellViewModel shell)
+        {
+            menu.Items.Add(MenuChoices.Choice("Мини-графики", shell.Preferences.MiniCharts, value => shell.Preferences.MiniCharts = value));
+            menu.Items.Add(new Separator());
+        }
+        var choices = new List<MenuItem>();
+        void UpdateEnabled()
+        {
+            foreach (var choice in choices)
+                choice.IsEnabled = !choice.IsChecked || vm.Rows.Count > 1;
+        }
+        var resources = vm.Resources;
+        foreach (var row in resources)
+        {
+            var item = MenuChoices.Choice(row.MenuTitle, vm.Rows.Contains(row), value =>
+            {
+                if (resources != vm.Resources)
+                {
+                    menu.IsOpen = false;
+                    return;
+                }
+                vm.SetResource(row, value);
+                UpdateEnabled();
+            });
+            item.StaysOpenOnClick = true;
+            choices.Add(item);
+            menu.Items.Add(item);
+        }
+        UpdateEnabled();
+        menu.Items.Add(new Separator());
+        var reset = new MenuItem { Header = "Показать все ресурсы" };
+        reset.Click += (_, _) => vm.ShowAllResources();
+        menu.Items.Add(reset);
+    }
+
     private void OpenCards(object sender, RoutedEventArgs args)
     {
         if (sender is not ContextMenu menu || DataContext is not DashboardViewModel { Selected: { } row } vm) return;
