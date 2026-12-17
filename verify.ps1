@@ -18,6 +18,19 @@ try {
   if (!$commands.Count -or !$handlers.Count) { throw 'Не удалось прочитать список команд KeepPC.' }
   $difference = Compare-Object $commands $handlers -CaseSensitive
   if ($difference) { throw "Проверьте обработчики команд и --help. $($difference.InputObject -join ', ')" }
+  $features = @(Get-Content -LiteralPath (Join-Path $PSScriptRoot 'FEATURES.md') | ForEach-Object {
+    if ($_ -match '^\| `([a-z]+\.[A-Za-z0-9-]+)` \| [^|]+ \| [^|]+ \|$') { $Matches[1] }
+  })
+  $duplicates = $features | Group-Object -CaseSensitive | Where-Object Count -GT 1
+  if ($duplicates) { throw "Повторяются коды FEATURES.md: $($duplicates.Name -join ', ')" }
+  $columns = @(Get-Content -LiteralPath (Join-Path $PSScriptRoot 'src/KeepPC.Wpf/ViewModels/ProcessColumn.cs') | ForEach-Object {
+    if ($_ -match '^\s*new\("([^"]+)",') { "column.$($Matches[1])" }
+  })
+  if (!$columns.Count) { throw 'Не удалось прочитать список столбцов процессов.' }
+  $expected = $columns + @($commands | ForEach-Object { "cli.$_" })
+  $registered = @($features | Where-Object { $_ -cmatch '^(cli|column)\.' })
+  $drift = Compare-Object $expected $registered -CaseSensitive
+  if ($drift) { throw "Сверьте FEATURES.md с командами и столбцами: $($drift.InputObject -join ', ')" }
   & $dotnet format KeepPC.slnx --verify-no-changes --severity warn --no-restore
   if ($LASTEXITCODE) { exit $LASTEXITCODE }
 }

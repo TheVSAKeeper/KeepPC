@@ -17,7 +17,7 @@ KeepPC оставляешь на втором экране. Он хранит п
 ![CLI](https://img.shields.io/badge/CLI-NativeAOT-15776c)
 [![Лицензия MIT](https://img.shields.io/badge/License-MIT-2ea44f)](LICENSE)
 
-**[Выпуски для Windows](https://github.com/TheVSAKeeper/KeepPC/releases)** · [Начать работу](#начать-работу) · [Руководство](GUIDE.md) · [Все снимки](assets/screenshots/README.md)
+**[Выпуски для Windows](https://github.com/TheVSAKeeper/KeepPC/releases)** · [Начать работу](#начать-работу) · [Руководство](GUIDE.md) · [Реестр функций](FEATURES.md) · [Все снимки](assets/screenshots/README.md)
 
 ![Один и тот же замер в светлой теме и теме KeepPC](assets/readme/themes.png)
 
