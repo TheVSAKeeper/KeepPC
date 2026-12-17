@@ -7,7 +7,9 @@
     <AssemblyName>KeepPC.Desktop</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
+    <Resource Include="Resources/KeepPC.ico" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="11.0.0" />
+    <PackageReference Include="KeepShell.Themes" Version="0.1.613" />
     <PackageReference Include="KeepShell.Automation" Version="0.1.613" />
     <PackageReference Include="KeepShell" Version="0.1.613" />
     <ProjectReference Include="../KeepPC.Monitor/KeepPC.Monitor.csproj" />

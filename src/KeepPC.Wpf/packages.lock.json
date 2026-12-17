@@ -28,6 +28,18 @@
           "KeepShell": "0.1.613"
         }
       },
+      "KeepShell.Themes": {
+        "type": "Direct",
+        "requested": "[0.1.613, )",
+        "resolved": "0.1.613",
+        "contentHash": "QzLu4rJ8xTliJUdkkEjGQ4HQzArjIbbdAk4N2cHz1S/iCN69O7/IxL6QyuKzmylnW1nQuTzXEUiADijXwRa9Dg==",
+        "dependencies": {
+          "KeepShell.Themes.Minecraft": "0.1.613",
+          "KeepShell.Themes.Sublime": "0.1.613",
+          "KeepShell.Themes.Tarkov": "0.1.613",
+          "KeepShell.Themes.ViceCity": "0.1.613"
+        }
+      },
       "Microsoft.Extensions.DependencyInjection": {
         "type": "Direct",
         "requested": "[11.0.0, )",
@@ -43,6 +55,38 @@
         "type": "Transitive",
         "resolved": "0.1.613",
         "contentHash": "08Ggc2TmewDBKjsfu5OJJwRorzXfj18mv2xNxqCbhJzUCy1DpFCSxXRUkjiOS82wR78AIGzq0VNb4P04lof2+g=="
+      },
+      "KeepShell.Themes.Minecraft": {
+        "type": "Transitive",
+        "resolved": "0.1.613",
+        "contentHash": "D9fOgjAnGYAQbu5U2HQ7FEnKcoYUbG96x5jEZqpT7//ihqzSjiKwD7YhRnctSmUvZluIFiTo0AFn+zVk7VIxGQ==",
+        "dependencies": {
+          "KeepShell": "0.1.613"
+        }
+      },
+      "KeepShell.Themes.Sublime": {
+        "type": "Transitive",
+        "resolved": "0.1.613",
+        "contentHash": "VcX8t/v+S/5Tzb6ZVgWY8+nwYhpUJk+aA1zJwLVsussYu1HOHF8EmcRF6zb4duJz55c2hqOrDNu7j36mQ8obbg==",
+        "dependencies": {
+          "KeepShell": "0.1.613"
+        }
+      },
+      "KeepShell.Themes.Tarkov": {
+        "type": "Transitive",
+        "resolved": "0.1.613",
+        "contentHash": "0ZX9LPXVqc3qSOxQfBTXNo5VQnluQcodzBvP0DC13e4PrchHHy/AT95NYzb4FS+8cfGc+EwbK0+zLIXvS7HLag==",
+        "dependencies": {
+          "KeepShell": "0.1.613"
+        }
+      },
+      "KeepShell.Themes.ViceCity": {
+        "type": "Transitive",
+        "resolved": "0.1.613",
+        "contentHash": "cmRGMLihELz0qpg4xKlcS6P1Bdp3cFipY+mFIUsKOetWcbFHII1Qyr1o8rCikkCps5hmM7NxjNBYddyiroUZ2A==",
+        "dependencies": {
+          "KeepShell": "0.1.613"
+        }
       },
       "MahApps.Metro.IconPacks.Core": {
         "type": "Transitive",
