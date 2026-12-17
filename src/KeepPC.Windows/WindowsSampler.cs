@@ -85,7 +85,7 @@ public static class WindowsSampler
                 Math.Round(now.WorkingSetBytes / Mb, 1),
                 Math.Round(now.PrivateBytes / Mb, 1),
                 now.Handles,
-                now.Threads,
+                pm.Threads,
                 Math.Round(rates.ReadKbs ?? 0, 1),
                 Math.Round(rates.WriteKbs ?? 0, 1),
                 Math.Round((now.Counters.ReadBytes ?? 0) / Gb, 2),
@@ -145,8 +145,7 @@ public static class WindowsSampler
         ProcessCounters Counters,
         long WorkingSetBytes,
         long PrivateBytes,
-        int Handles,
-        int Threads);
+        int Handles);
 
     private static Dictionary<int, RawProc> CaptureProcessSnapshot()
     {
@@ -159,8 +158,6 @@ public static class WindowsSampler
                 var hasIo = Win32.TryGetProcessCounters(pid, out var io, out var creation, out var cpuTicks);
                 var counters = new ProcessCounters(creation, Stopwatch.GetTimestamp(), cpuTicks,
                     hasIo ? io.ReadTransferCount : null, hasIo ? io.WriteTransferCount : null);
-                var threads = 0;
-                try { threads = p.Threads.Count; } catch { }
                 var handles = 0;
                 try { handles = p.HandleCount; } catch { }
 
@@ -169,8 +166,7 @@ public static class WindowsSampler
                     counters,
                     p.WorkingSet64,
                     p.PrivateMemorySize64,
-                    handles,
-                    threads);
+                    handles);
             }
             catch
             {

@@ -12,7 +12,7 @@ public sealed class SamplerTests
         using var samples = WindowsSampler.Observe(TimeSpan.FromMilliseconds(20), stop.Token).GetEnumerator();
         await Assert.That(samples.MoveNext()).IsTrue();
         var first = samples.Current;
-        await Assert.That(first.Processes.Any(p => p.Pid == Environment.ProcessId && p.HasCpuRate == true)).IsTrue();
+        await Assert.That(first.Processes.Any(p => p.Pid == Environment.ProcessId && p.HasCpuRate == true && p.Threads > 0)).IsTrue();
         stop.Cancel();
         await Assert.That(samples.MoveNext()).IsFalse();
         var restarted = WindowsSampler.Observe(TimeSpan.FromMilliseconds(20), CancellationToken.None).First();

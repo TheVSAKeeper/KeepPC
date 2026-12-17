@@ -184,9 +184,9 @@ public static class Win32
         uint bufSize,
         out uint bytesNeeded);
 
-    internal static Dictionary<int, (int ParentPid, string ExeName)> GetProcessParentMap()
+    internal static Dictionary<int, (int ParentPid, int Threads)> GetProcessParentMap()
     {
-        var map = new Dictionary<int, (int, string)>();
+        var map = new Dictionary<int, (int, int)>();
         var snap = CreateToolhelp32Snapshot(Th32csSnapProcess, 0);
         if (snap == nint.Zero || snap == -1)
         {
@@ -203,7 +203,7 @@ public static class Win32
 
             do
             {
-                map[(int)entry.ProcessId] = ((int)entry.ParentProcessId, entry.ExeFile ?? string.Empty);
+                map[(int)entry.ProcessId] = ((int)entry.ParentProcessId, (int)entry.Threads);
             }
             while (Process32NextW(snap, ref entry));
         }
