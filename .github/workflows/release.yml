@@ -1,6 +1,13 @@
 name: Release
 on:
   workflow_dispatch:
+  push:
+    branches: [master]
+    paths:
+      - .github/workflows/release.yml
+      - .github/release-notes.ps1
+      - .github/release-body.md
+      - publish.ps1
 permissions:
   contents: read
 concurrency:
@@ -8,8 +15,26 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  preview:
+    if: github.event_name == 'push'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 11.0.x
+      - name: Validate release package without publishing
+        shell: pwsh
+        run: |
+          ./publish.ps1 -Package
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          ./.github/release-notes.ps1 -Repository $env:GITHUB_REPOSITORY
+          Get-Content bin/release-body.md >> $env:GITHUB_STEP_SUMMARY
   draft:
-    if: github.ref == 'refs/heads/master'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master'
     runs-on: windows-latest
     permissions:
       contents: write
