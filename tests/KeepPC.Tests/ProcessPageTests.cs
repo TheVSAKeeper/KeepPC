@@ -1,5 +1,6 @@
 using KeepPC.Core;
 using KeepPC.Monitor;
+using KeepPC.Wpf;
 using KeepPC.Wpf.ViewModels;
 
 namespace KeepPC.Tests;
@@ -16,6 +17,37 @@ public sealed class ProcessPageTests
     { Devices = new([new("Ethernet", 400, 600, true), new("Wi-Fi", 2000, 0, false)], []) };
 
     [Test]
+    [Arguments(0d, "0 Б/с")]
+    [Arguments(512d, "512 Б/с")]
+    [Arguments(1024d, "1 КБ/с")]
+    [Arguments(1048576d, "1 МБ/с")]
+    [Arguments(1073741824d, "1 ГБ/с")]
+    public async Task RatesChooseUnits(double value, string expected) =>
+        await Assert.That(ProcessRate.Bytes(value)).IsEqualTo(expected);
+
+    [Test]
+    public async Task ColumnSelectionSurvivesReopeningAndUsesNumericSort()
+    {
+        var settings = new KeepShell.Testing.MemorySettings();
+        var page = new ProcessesViewModel(settings);
+        var disk = page.Columns.Single(c => c.Key == "Disk");
+        disk.Visible = true;
+        disk.Percent = true;
+        page.Columns.Single(c => c.Key == "Io").Visible = false;
+        page = new ProcessesViewModel(settings);
+        await Assert.That(page.VisibleColumns.Any(c => c.Key == "Io")).IsFalse();
+        await Assert.That(page.VisibleColumns.Single(c => c.Key == "Disk").Percent).IsTrue();
+        var detail = new ProcessDetail(null, null, null, null, false, 1024, 0, 0, 0);
+        page.Display([Entry(1, "a"), Entry(2, "b")], Point, new HashSet<int>(),
+            new Dictionary<int, ProcessDetail> { [1] = detail, [2] = detail with { Disk = 3072 } });
+        page.SortCommand.Execute("Disk");
+        await Assert.That(page.Rows[0].Pid).IsEqualTo("2");
+        await Assert.That(page.Rows[0].Cells.Single(c => c.Key == "Disk").Text).IsEqualTo("75%");
+        page.Columns.Single(c => c.Key == "Disk").Visible = false;
+        await Assert.That(page.NameArrow).IsNotNull();
+    }
+
+    [Test]
     public async Task HeaderUsesWholeSampleAndPausesWithRows()
     {
         var page = new ProcessesViewModel();
@@ -25,7 +57,7 @@ public sealed class ProcessPageTests
         page.Display([], Point with { Cpu = new(80, null, null, 8) }, new HashSet<int>());
         await Assert.That(page.Totals.Cpu).IsEqualTo("14%");
         await Assert.That(page.Totals.Memory).IsEqualTo("50%");
-        await Assert.That(page.Totals.Io).IsEqualTo(6d.ToString("N1"));
+        await Assert.That(page.Totals.Io).IsEqualTo("6 КБ/с");
         await Assert.That(page.Totals.Devices).IsEqualTo("Диск 27%    Сеть 1 кбит/с");
     }
 

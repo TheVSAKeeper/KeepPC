@@ -9,6 +9,12 @@ namespace KeepPC.Wpf;
 
 public sealed class MonitorFeed(MonitorSession session, ProcessesViewModel processes, PreferencesViewModel preferences, IUiDispatcher dispatcher, ILogger<MonitorFeed> log)
 {
+    private async void ShowProcesses(HistoryPoint point, IReadOnlyList<KeepPC.Core.ProcessLiveEntry> entries)
+    {
+        try { await processes.DisplayLiveAsync(entries, point); }
+        catch (Exception ex) { log.LogWarning(ex, "Не удалось обновить сведения о процессах"); }
+    }
+
     public async Task WatchAsync(DashboardViewModel dashboard, CancellationToken token)
     {
         var period = TimeSpan.FromSeconds(preferences.PeriodSeconds);
@@ -25,7 +31,7 @@ public sealed class MonitorFeed(MonitorSession session, ProcessesViewModel proce
                             if (token.IsCancellationRequested) return;
                             dashboard.Display(report);
                             if (processes.NeedsSample && report.LatestProcesses is { } entries)
-                                processes.Display(entries, report.Samples[^1], WindowOwners.Read());
+                                ShowProcesses(report.Samples[^1], entries);
                         }));
                     return;
                 }
@@ -41,7 +47,7 @@ public sealed class MonitorFeed(MonitorSession session, ProcessesViewModel proce
                             token.ThrowIfCancellationRequested();
                             if (full && report.Samples.LastOrDefault() is { } point)
                             {
-                                if (processes.NeedsSample) processes.Display(point.TopMemory, point, WindowOwners.Read());
+                                if (processes.NeedsSample) ShowProcesses(point, point.TopMemory);
                                 report = report with
                                 {
                                     Samples = report.Samples.Select(p => p with

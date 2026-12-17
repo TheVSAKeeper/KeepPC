@@ -5,6 +5,7 @@ using System.Windows;
 using KeepPC.Monitor;
 using KeepPC.Wpf.ViewModels;
 using KeepShell.Automation;
+using KeepShell.Services.Platform;
 
 namespace KeepPC.Wpf;
 
@@ -14,6 +15,7 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
         new JsonSerializerOptions { Converters = { new JsonStringEnumConverter() } })
         ?? throw new InvalidDataException("Нет данных истории.");
 
+    private readonly ProcessDetails _details = new();
     public string AppName => "KeepPC";
     public string AppVersion => typeof(App).Assembly.GetName().Version!.ToString();
     public Window Window => window;
@@ -21,7 +23,7 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
     [
         new("monitor", "waiting"), new("monitor", "overview"), new("monitor", "network"),
         new("monitor", "total"), new("monitor", "graphics"), new("monitor", "disk"),
-        new("monitor", "offline"), new("processes", "processes"), new("processes", "flat"), new("settings", "appearance"), new("settings", "window"),
+        new("monitor", "offline"), new("processes", "processes"), new("processes", "flat"), new("processes", "columns"), new("processes", "resources"), new("settings", "appearance"), new("settings", "window"),
         new("settings", "sampling"), new("settings", "monitor"), new("logs", "logs"), new("diagnostics", "diagnostics"), new("about", "about")
     ];
 
@@ -49,10 +51,33 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
             var point = _report.Samples[^1];
             var entries = point.TopMemory.Concat(point.TopCpu).Concat(point.TopIo).DistinctBy(p => p.Pid).ToArray();
             if (item.Name == "flat") shell.Processes.SortCommand.Execute("Memory");
-            shell.Processes.Display(entries, point, entries.Take(2).Select(p => p.Pid).ToHashSet());
+            if (item.Name == "resources")
+            {
+                foreach (var column in shell.Processes.Columns)
+                    column.Visible = column.Key is "Disk" or "Network" or "Gpu" or "Engine";
+                shell.Processes.SortCommand.Execute("Network");
+            }
+            var details = await Task.Run(() => _details.Read(entries, false, true));
+            shell.Processes.Display(entries, point, entries.Take(2).Select(p => p.Pid).ToHashSet(), details);
         }
         await context.SettleAsync();
+        if (item.Name == "columns")
+        {
+            var header = ViewCapture.Find(window, "Headers") ?? throw new InvalidOperationException("Headers");
+            var menu = header.ContextMenu!;
+            menu.PlacementTarget = header;
+            menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
+            menu.IsOpen = true;
+            try
+            {
+                await context.SettleAsync();
+                return context.Save(window, menu, new Point(95, 116), item.Name);
+            }
+            finally { menu.IsOpen = false; }
+        }
         var shot = context.Save(item.Name);
+        if (item.Name == "resources")
+            foreach (var column in shell.Processes.Columns) column.Visible = column.DefaultVisible;
         if (item.Name == "flat") shell.Processes.SortCommand.Execute("Name");
         return shot;
     }

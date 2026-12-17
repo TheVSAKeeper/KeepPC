@@ -1,0 +1,102 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+using KeepShell.Bootstrap;
+
+namespace KeepPC.Wpf.ViewModels;
+
+public static class ProcessRate
+{
+    private static readonly string[] Units = ["Б/с", "КБ/с", "МБ/с", "ГБ/с", "ТБ/с"];
+
+    public static string Bytes(double? value)
+    {
+        if (value is not double rate) return "—";
+        int unit = 0;
+        while (rate >= 1024 && unit < Units.Length - 1) { rate /= 1024; unit++; }
+        return $"{rate:0.##} {Units[unit]}";
+    }
+}
+
+public sealed class ProcessColumn : ObservableObject
+{
+    public string Key { get; }
+    public string Title { get; }
+    public string Hint { get; }
+    public int Width { get; }
+    public bool DefaultVisible { get; }
+    public bool SupportsPercent => Key is "Memory" or "Disk" or "Network";
+    public string Caption => Key switch
+    {
+        "Pid" => "PID",
+        "Memory" when !Percent => "Память, МБ",
+        "Trend" => "Тенденция",
+        "Power" => "Активность ЦП",
+        _ => Title
+    };
+    private readonly Action _changed;
+    private readonly ISettingsStore? _store;
+    private bool _visible;
+    private bool _percent;
+    private string? _arrow;
+    private string? _total;
+    public string? Arrow { get => _arrow; set => SetProperty(ref _arrow, value); }
+    public string? Total { get => _total; set => SetProperty(ref _total, value); }
+
+    public bool Visible
+    {
+        get => _visible;
+        set
+        {
+            if (!SetProperty(ref _visible, value)) return;
+            _store?.SetInt($"wpf.processes.{Key}", value ? 1 : 0);
+            _changed();
+        }
+    }
+
+    public bool Percent
+    {
+        get => _percent;
+        set
+        {
+            if (!SupportsPercent || !SetProperty(ref _percent, value)) return;
+            _store?.SetInt($"wpf.processes.{Key}Percent", value ? 1 : 0);
+            OnPropertyChanged(nameof(Caption));
+            _changed();
+        }
+    }
+
+    internal ProcessColumn(string key, string title, int width, ISettingsStore? store, Action changed,
+        bool visible = false, string? hint = null)
+    {
+        Key = key;
+        Title = title;
+        Width = width;
+        Hint = hint ?? title;
+        DefaultVisible = visible;
+        _store = store;
+        _changed = changed;
+        _visible = (store?.GetInt($"wpf.processes.{key}", visible ? 1 : 0) ?? (visible ? 1 : 0)) == 1;
+        _percent = SupportsPercent && store?.GetInt($"wpf.processes.{key}Percent", 0) == 1;
+    }
+
+    internal static ProcessColumn[] Create(ISettingsStore? store, Action changed) =>
+    [
+        new("Type", "Тип", 166, store, changed),
+        new("Status", "Состояние", 146, store, changed),
+        new("Publisher", "Издатель", 200, store, changed, hint: "Компания из свойств файла"),
+        new("Pid", "ИД процесса", 68, store, changed, true),
+        new("Image", "Имя процесса", 180, store, changed),
+        new("Command", "Командная строка", 340, store, changed, hint: "Может содержать секреты. Только в окне KeepPC"),
+        new("Cpu", "ЦП", 76, store, changed, true),
+        new("Memory", "Память", 112, store, changed, true, "Рабочий набор или доля физической памяти"),
+        new("Disk", "Диск", 130, store, changed, hint: "Чтение и запись на диске или доля от скорости всех измеренных процессов"),
+        new("Network", "Сеть", 144, store, changed, hint: "Приём и передача или доля от трафика всех измеренных процессов"),
+        new("Gpu", "GPU", 82, store, changed, hint: "Наиболее занятый движок GPU"),
+        new("Engine", "Ядро GPU", 168, store, changed),
+        new("Power", "Энергопотребление (по ЦП)", 146, store, changed, hint: "Косвенная оценка по активности ЦП в миллионах тактов в секунду"),
+        new("Trend", "Тенденция энергопотребления (по ЦП)", 148, store, changed, hint: "Активность ЦП в миллионах тактов в секунду со сглаживанием за две минуты"),
+        new("Isolation", "Изоляция", 132, store, changed, hint: "Изоляция AppContainer"),
+        new("Io", "Ввод/вывод", 148, store, changed, true, "Все операции чтения и записи, включая сеть и устройства")
+    ];
+}
+
+public sealed record ProcessCell(int Width, string Text, double Bar, string Key);

@@ -3,8 +3,9 @@ using KeepPC.Monitor;
 
 namespace KeepPC.Wpf.ViewModels;
 
-public sealed record ProcessTotals(string Cpu, string Memory, string Io, string Devices)
+public sealed record ProcessTotals(string Cpu, string Memory, string Io, string Disk, string Network)
 {
+    public string Devices => $"Диск {Disk}    Сеть {Network}";
     internal static ProcessTotals From(HistoryPoint point, IReadOnlyList<ProcessLiveEntry> entries)
     {
         static string Percent(double? value) => value.HasValue ? $"{value:0}%" : "—";
@@ -16,7 +17,7 @@ public sealed record ProcessTotals(string Cpu, string Memory, string Io, string 
             .Select(p => p.ReadKbPerSec + p.WriteKbPerSec).ToArray();
         return new(Percent(point.Cpu.ProcessorTimePct),
             Percent(memory.TotalGb > 0 ? 100 * memory.UsedGb / memory.TotalGb : null),
-            io.Length == 0 ? "—" : $"{io.Sum():N1}",
-            $"Диск {Percent(disk)}    Сеть {Metric.Speed(rates.Length == 0 ? null : rates.Sum())}");
+            io.Length == 0 ? "—" : ProcessRate.Bytes(io.Sum() * 1024),
+            Percent(disk), Metric.Speed(rates.Length == 0 ? null : rates.Sum()));
     }
 }

@@ -3,6 +3,8 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using KeepPC.Core;
 using KeepPC.Monitor;
+using KeepShell.Bootstrap;
+using System.Windows.Media;
 
 namespace KeepPC.Wpf.ViewModels;
 
@@ -14,8 +16,9 @@ public sealed record ProcessRow(string Name, string? Pid, double? Cpu, double? M
     public double IoBar { get; init; }
     public bool Heading => Memory == null;
     public string? CpuText => Heading ? null : Cpu is null ? "—" : $"{Cpu:0.#} %";
-    public string? MemoryText => Heading ? null : $"{Memory:N1}";
-    public string? IoText => Heading ? null : Io is null ? "—" : $"{Io:N1}";
+    public ImageSource? Icon { get; init; }
+    public IReadOnlyList<ProcessCell> Cells { get; init; } = [];
+    public IReadOnlyList<ProcessLiveEntry> Members { get; init; } = [];
 }
 
 public sealed partial class ProcessesViewModel : ObservableObject
@@ -23,7 +26,7 @@ public sealed partial class ProcessesViewModel : ObservableObject
     private IReadOnlyList<ProcessLiveEntry> _entries = [];
     private IReadOnlySet<int> _windows = new HashSet<int>();
     private readonly HashSet<string> _expanded = new(StringComparer.OrdinalIgnoreCase);
-    public ProcessTotals Totals { get; private set; } = new("—", "—", "—", "—");
+    public ProcessTotals Totals { get; private set; } = new("—", "—", "—", "—", "—");
     private string _sort = "Name";
     private bool _descending;
     private string _search = "";
@@ -39,18 +42,19 @@ public sealed partial class ProcessesViewModel : ObservableObject
     public string Search { get => _search; set { if (SetProperty(ref _search, value)) Refresh(); } }
     public bool Grouped { get => _grouped; set { if (SetProperty(ref _grouped, value)) Refresh(); } }
     public string? NameArrow => Arrow("Name");
-    public string? PidArrow => Arrow("Pid");
-    public string? CpuArrow => Arrow("Cpu");
-    public string? MemoryArrow => Arrow("Memory");
-    public string? IoArrow => Arrow("Io");
+
     private string? Arrow(string key) => key != _sort ? null : _descending ? "⌄" : "⌃";
 
-    public void Display(IReadOnlyList<ProcessLiveEntry> entries, HistoryPoint point, IReadOnlySet<int> windows)
+    public void Display(IReadOnlyList<ProcessLiveEntry> entries, HistoryPoint point, IReadOnlySet<int> windows,
+        IReadOnlyDictionary<int, ProcessDetail>? details = null)
     {
         if (_paused) return;
+        _details = details ?? new Dictionary<int, ProcessDetail>();
+        _point = point;
         Totals = ProcessTotals.From(point, entries);
         OnPropertyChanged(nameof(Totals));
         _entries = entries;
+        UpdateHeaders();
         _windows = windows;
         _time = point.CapturedAtUtc.LocalDateTime.ToString("HH:mm:ss");
         Refresh();
@@ -80,14 +84,11 @@ public sealed partial class ProcessesViewModel : ObservableObject
     [RelayCommand]
     private void Sort(string key)
     {
-        _descending = key == _sort ? !_descending : key != "Name" && key != "Pid";
+        _descending = key == _sort ? !_descending : key is "Cpu" or "Memory" or "Disk" or "Network" or "Io" or "Gpu" or "Power" or "Trend";
         _sort = key;
         SetProperty(ref _grouped, key == "Name", nameof(Grouped));
         OnPropertyChanged(nameof(NameArrow));
-        OnPropertyChanged(nameof(PidArrow));
-        OnPropertyChanged(nameof(MemoryArrow));
-        OnPropertyChanged(nameof(CpuArrow));
-        OnPropertyChanged(nameof(IoArrow));
+        UpdateHeaders();
         Refresh();
     }
 
@@ -128,8 +129,14 @@ public sealed partial class ProcessesViewModel : ObservableObject
                 MemoryBar = memory > 0 ? (row.Memory ?? 0) / memory : 0,
                 IoBar = io > 0 ? (row.Io ?? 0) / io : 0
             };
-            if (i == Rows.Count) Rows.Add(rows[i]);
-            else if (Rows[i] != rows[i]) Rows[i] = rows[i];
+            var next = rows[i];
+            if (!next.Heading)
+            {
+                var cells = VisibleColumns.Select(c => Cell(c, next)).ToArray();
+                next = next with { Cells = cells, Members = [] };
+            }
+            if (i == Rows.Count) Rows.Add(next);
+            else if (Rows[i] with { Cells = next.Cells } != next || !Rows[i].Cells.SequenceEqual(next.Cells)) Rows[i] = next;
         }
         Status = $"{(_paused ? "Пауза   ·   " : "")}{_time}   ·   Найдено {filtered.Length} из {_entries.Count}";
         OnPropertyChanged(nameof(Status));
@@ -143,7 +150,8 @@ public sealed partial class ProcessesViewModel : ObservableObject
             "Io" => Io(g),
             "Memory" => g.Sum(p => p.WorkingSetMb),
             "Pid" => g[0].Pid,
-            _ => g[0].Name
+            "Name" => g[0].Name,
+            _ => Extra(_sort, g)
         };
         var known = groups.OrderBy(g => Key(g) == null);
         return (_descending ? known.ThenByDescending(Key) : known.ThenBy(Key)).ThenBy(g => g[0].Pid);
@@ -162,6 +170,7 @@ public sealed partial class ProcessesViewModel : ObservableObject
         bool many = group.Length > 1;
         return new(many ? $"{first.Name} ({group.Length})" : first.Name, many ? null : first.Pid.ToString(),
             Cpu(group), group.Sum(p => p.WorkingSetMb), Io(group),
-            many ? first.Name : null, many ? _expanded.Contains(first.Name) ? "⌄" : "›" : null);
+            many ? first.Name : null, many ? _expanded.Contains(first.Name) ? "⌄" : "›" : null)
+        { Members = group, Icon = group.Select(p => Detail(p)?.Icon).FirstOrDefault(i => i != null) };
     }
 }
