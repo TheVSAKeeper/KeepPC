@@ -15,6 +15,7 @@ KeepPC оставляешь на втором экране. Он хранит п
 ![Windows x64](https://img.shields.io/badge/Windows-x64-2576ba)
 ![Монитор](https://img.shields.io/badge/WPF-.NET%2011-7955b8)
 ![CLI](https://img.shields.io/badge/CLI-NativeAOT-15776c)
+[![Лицензия MIT](https://img.shields.io/badge/License-MIT-2ea44f)](LICENSE)
 
 **[Выпуски для Windows](https://github.com/TheVSAKeeper/KeepPC/releases)** · [Начать работу](#начать-работу) · [Руководство](GUIDE.md) · [Все снимки](assets/screenshots/README.md)
 
@@ -117,6 +118,11 @@ KeepPC оставляешь на втором экране. Он хранит п
 
 Готовые файлы появятся в `bin/releases/`. Для установки в `publish/` и создания
 ярлыка на рабочем столе запусти `./publish.ps1 -Shortcut`.
+
+## Лицензия
+
+Собственные исходники KeepPC распространяются по [лицензии MIT](LICENSE).
+Для пакетов KeepShell и других зависимостей действуют их собственные лицензии.
 
 ---
 
