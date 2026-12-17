@@ -1,4 +1,5 @@
 using KeepPC.Core;
+using KeepPC.Monitor;
 using KeepPC.Wpf.ViewModels;
 
 namespace KeepPC.Tests;
@@ -9,6 +10,25 @@ public sealed class ProcessPageTests
         new(pid, 0, name, "", false, pid, pid * 10, 0, 0, 0, pid, pid, 0, 0)
         { HasCpuRate = known, HasReadRate = known, HasWriteRate = known };
 
+    private static HistoryPoint Point => new(1, DateTimeOffset.UnixEpoch, TimeSpan.FromSeconds(1),
+        new(14, null, null, 8), new(32, 16, 16, 40, 15, null, null),
+        [new("C", null, null, null, 15), new("D", null, null, null, 27)], 2, [], [], [], [])
+    { Devices = new([new("Ethernet", 400, 600, true), new("Wi-Fi", 2000, 0, false)], []) };
+
+    [Test]
+    public async Task HeaderUsesWholeSampleAndPausesWithRows()
+    {
+        var page = new ProcessesViewModel();
+        page.Display([Entry(1, "a"), Entry(2, "b")], Point, new HashSet<int>());
+        page.Search = "a";
+        page.PauseCommand.Execute(null);
+        page.Display([], Point with { Cpu = new(80, null, null, 8) }, new HashSet<int>());
+        await Assert.That(page.Totals.Cpu).IsEqualTo("14%");
+        await Assert.That(page.Totals.Memory).IsEqualTo("50%");
+        await Assert.That(page.Totals.Io).IsEqualTo(6d.ToString("N1"));
+        await Assert.That(page.Totals.Devices).IsEqualTo("Диск 27%    Сеть 1 кбит/с");
+    }
+
     [Test]
     [Arguments("Pid")]
     [Arguments("Cpu")]
@@ -17,7 +37,7 @@ public sealed class ProcessPageTests
     public async Task SortingRestoresGroupingForNameOnly(string column)
     {
         var page = new ProcessesViewModel();
-        page.Display([Entry(1, "app"), Entry(2, "app")], DateTimeOffset.UtcNow, new HashSet<int>());
+        page.Display([Entry(1, "app"), Entry(2, "app")], Point, new HashSet<int>());
         foreach (var key in new[] { column, column, "Name", "Name" })
         {
             page.Grouped = key != "Name";
@@ -31,7 +51,7 @@ public sealed class ProcessPageTests
     public async Task BarsCompareWithVisibleMaximumAndIgnoreUnknownRates()
     {
         var page = new ProcessesViewModel { Grouped = false };
-        page.Display([Entry(1, "a"), Entry(2, "b"), Entry(3, "c", false)], DateTimeOffset.UtcNow, new HashSet<int>());
+        page.Display([Entry(1, "a"), Entry(2, "b"), Entry(3, "c", false)], Point, new HashSet<int>());
         await Assert.That(page.Rows[0].CpuBar).IsEqualTo(0.5);
         await Assert.That(page.Rows[2].IoBar).IsEqualTo(0d);
         await Assert.That(page.Rows[2].MemoryBar).IsEqualTo(1d);
@@ -43,7 +63,7 @@ public sealed class ProcessPageTests
     public async Task GroupIncludesWorkersAndExpandsWithoutLosingPid()
     {
         var page = new ProcessesViewModel();
-        page.Display([Entry(1, "app"), Entry(2, "APP"), Entry(3, "service")], DateTimeOffset.UtcNow, new HashSet<int> { 1 });
+        page.Display([Entry(1, "app"), Entry(2, "APP"), Entry(3, "service")], Point, new HashSet<int> { 1 });
         await Assert.That(page.Rows[0].Name).IsEqualTo("Приложения (1)");
         await Assert.That(page.Rows[1].Memory).IsEqualTo(30d);
         await Assert.That(page.Rows[1].Io).IsEqualTo(6d);
@@ -60,16 +80,16 @@ public sealed class ProcessPageTests
     public async Task MissingRatesSortLastAndPauseFreezesSnapshot(string key)
     {
         var page = new ProcessesViewModel { Grouped = false };
-        page.Display([Entry(1, "a"), Entry(2, "a"), Entry(3, "b", false)], DateTimeOffset.UtcNow, new HashSet<int>());
+        page.Display([Entry(1, "a"), Entry(2, "a"), Entry(3, "b", false)], Point, new HashSet<int>());
         page.SortCommand.Execute(key);
         await Assert.That(page.Rows[0].Pid).IsEqualTo("2");
         page.PauseCommand.Execute(null);
-        page.Display([], DateTimeOffset.UtcNow, new HashSet<int>());
+        page.Display([], Point, new HashSet<int>());
         page.SortCommand.Execute(key);
         await Assert.That(page.Rows[0].Pid).IsEqualTo("1");
         await Assert.That(page.Rows[2].CpuText).IsEqualTo("—");
         page.PauseCommand.Execute(null);
-        page.Display([], DateTimeOffset.UtcNow, new HashSet<int>());
+        page.Display([], Point, new HashSet<int>());
         await Assert.That(page.Rows.Count).IsEqualTo(0);
     }
 }

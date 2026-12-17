@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using KeepPC.Core;
+using KeepPC.Monitor;
 
 namespace KeepPC.Wpf.ViewModels;
 
@@ -22,7 +23,7 @@ public sealed partial class ProcessesViewModel : ObservableObject
     private IReadOnlyList<ProcessLiveEntry> _entries = [];
     private IReadOnlySet<int> _windows = new HashSet<int>();
     private readonly HashSet<string> _expanded = new(StringComparer.OrdinalIgnoreCase);
-    public string SortKey => _sort;
+    public ProcessTotals Totals { get; private set; } = new("—", "—", "—", "—");
     private string _sort = "Name";
     private bool _descending;
     private string _search = "";
@@ -37,19 +38,21 @@ public sealed partial class ProcessesViewModel : ObservableObject
     public string PauseLabel => _paused ? "Продолжить" : "Пауза";
     public string Search { get => _search; set { if (SetProperty(ref _search, value)) Refresh(); } }
     public bool Grouped { get => _grouped; set { if (SetProperty(ref _grouped, value)) Refresh(); } }
-    public string NameLabel => Label("Name", "Имя");
-    public string PidLabel => Label("Pid", "PID");
-    public string CpuLabel => Label("Cpu", "ЦП");
-    public string MemoryLabel => Label("Memory", "Память, МБ");
-    public string IoLabel => Label("Io", "Ввод/вывод, КБ/с");
-    private string Label(string key, string title) => title + (key != _sort ? "" : _descending ? " ↓" : " ↑");
+    public string? NameArrow => Arrow("Name");
+    public string? PidArrow => Arrow("Pid");
+    public string? CpuArrow => Arrow("Cpu");
+    public string? MemoryArrow => Arrow("Memory");
+    public string? IoArrow => Arrow("Io");
+    private string? Arrow(string key) => key != _sort ? null : _descending ? "⌄" : "⌃";
 
-    public void Display(IReadOnlyList<ProcessLiveEntry> entries, DateTimeOffset time, IReadOnlySet<int> windows)
+    public void Display(IReadOnlyList<ProcessLiveEntry> entries, HistoryPoint point, IReadOnlySet<int> windows)
     {
         if (_paused) return;
+        Totals = ProcessTotals.From(point, entries);
+        OnPropertyChanged(nameof(Totals));
         _entries = entries;
         _windows = windows;
-        _time = time.LocalDateTime.ToString("HH:mm:ss");
+        _time = point.CapturedAtUtc.LocalDateTime.ToString("HH:mm:ss");
         Refresh();
     }
 
@@ -80,12 +83,11 @@ public sealed partial class ProcessesViewModel : ObservableObject
         _descending = key == _sort ? !_descending : key != "Name" && key != "Pid";
         _sort = key;
         SetProperty(ref _grouped, key == "Name", nameof(Grouped));
-        OnPropertyChanged(nameof(SortKey));
-        OnPropertyChanged(nameof(NameLabel));
-        OnPropertyChanged(nameof(PidLabel));
-        OnPropertyChanged(nameof(MemoryLabel));
-        OnPropertyChanged(nameof(CpuLabel));
-        OnPropertyChanged(nameof(IoLabel));
+        OnPropertyChanged(nameof(NameArrow));
+        OnPropertyChanged(nameof(PidArrow));
+        OnPropertyChanged(nameof(MemoryArrow));
+        OnPropertyChanged(nameof(CpuArrow));
+        OnPropertyChanged(nameof(IoArrow));
         Refresh();
     }
 

@@ -49,7 +49,7 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
             var point = _report.Samples[^1];
             var entries = point.TopMemory.Concat(point.TopCpu).Concat(point.TopIo).DistinctBy(p => p.Pid).ToArray();
             if (item.Name == "flat") shell.Processes.SortCommand.Execute("Memory");
-            shell.Processes.Display(entries, point.CapturedAtUtc, entries.Take(2).Select(p => p.Pid).ToHashSet());
+            shell.Processes.Display(entries, point, entries.Take(2).Select(p => p.Pid).ToHashSet());
         }
         await context.SettleAsync();
         var shot = context.Save(item.Name);

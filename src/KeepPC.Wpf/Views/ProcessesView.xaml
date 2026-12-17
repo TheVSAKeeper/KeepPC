@@ -44,58 +44,49 @@
   <TextBlock DockPanel.Dock="Bottom" Text="{Binding Status}" Style="{StaticResource Monitor.Sub}" Margin="0,10,0,0"/>
   <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
   <DockPanel MinWidth="560">
-  <Grid DockPanel.Dock="Top" Margin="0,0,17,4">
+  <Grid DockPanel.Dock="Top" Margin="0,0,14,4">
    <Grid.Resources>
     <Style TargetType="Button" BasedOn="{StaticResource Monitor.Button}">
-     <Setter Property="Padding" Value="3,5"/>
-     <Setter Property="Margin" Value="1"/>
+     <Setter Property="HorizontalContentAlignment" Value="Right"/>
+     <Setter Property="Foreground" Value="{DynamicResource Fg.Primary}"/>
+     <Setter Property="Template">
+      <Setter.Value>
+       <ControlTemplate TargetType="Button">
+        <Border x:Name="Header" Background="{DynamicResource Bg.Surface}" BorderBrush="{DynamicResource Border.Default}" BorderThickness="1,1,0,1" Padding="8,4">
+         <Grid>
+          <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"/>
+          <TextBlock Text="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" Foreground="{DynamicResource Accent.Text}" FontSize="16" HorizontalAlignment="Left" VerticalAlignment="Top"/>
+         </Grid>
+        </Border>
+        <ControlTemplate.Triggers>
+         <Trigger Property="Tag" Value="⌄">
+          <Setter TargetName="Header" Property="Background" Value="{DynamicResource Accent.Soft}"/>
+         </Trigger>
+         <Trigger Property="Tag" Value="⌃">
+          <Setter TargetName="Header" Property="Background" Value="{DynamicResource Accent.Soft}"/>
+         </Trigger>
+         <Trigger Property="IsMouseOver" Value="True">
+          <Setter TargetName="Header" Property="Background" Value="{DynamicResource Bg.SurfaceAlt}"/>
+         </Trigger>
+         <Trigger Property="IsKeyboardFocused" Value="True">
+          <Setter TargetName="Header" Property="BorderBrush" Value="{DynamicResource Accent.Focus}"/>
+          <Setter TargetName="Header" Property="BorderThickness" Value="1"/>
+         </Trigger>
+        </ControlTemplate.Triggers>
+       </ControlTemplate>
+      </Setter.Value>
+     </Setter>
      <Style.Triggers>
-      <MultiDataTrigger>
-       <MultiDataTrigger.Conditions>
-        <Condition Binding="{Binding SortKey}" Value="Name"/>
-        <Condition Binding="{Binding CommandParameter, RelativeSource={RelativeSource Self}}" Value="Name"/>
-       </MultiDataTrigger.Conditions>
-       <Setter Property="Background" Value="{DynamicResource Accent.Soft}"/>
-       <Setter Property="Foreground" Value="{DynamicResource Accent.Text}"/>
-       <Setter Property="BorderBrush" Value="{DynamicResource Accent.Primary}"/>
-      </MultiDataTrigger>
-      <MultiDataTrigger>
-       <MultiDataTrigger.Conditions>
-        <Condition Binding="{Binding SortKey}" Value="Pid"/>
-        <Condition Binding="{Binding CommandParameter, RelativeSource={RelativeSource Self}}" Value="Pid"/>
-       </MultiDataTrigger.Conditions>
-       <Setter Property="Background" Value="{DynamicResource Accent.Soft}"/>
-       <Setter Property="Foreground" Value="{DynamicResource Accent.Text}"/>
-       <Setter Property="BorderBrush" Value="{DynamicResource Accent.Primary}"/>
-      </MultiDataTrigger>
-      <MultiDataTrigger>
-       <MultiDataTrigger.Conditions>
-        <Condition Binding="{Binding SortKey}" Value="Cpu"/>
-        <Condition Binding="{Binding CommandParameter, RelativeSource={RelativeSource Self}}" Value="Cpu"/>
-       </MultiDataTrigger.Conditions>
-       <Setter Property="Background" Value="{DynamicResource Accent.Soft}"/>
-       <Setter Property="Foreground" Value="{DynamicResource Accent.Text}"/>
-       <Setter Property="BorderBrush" Value="{DynamicResource Accent.Primary}"/>
-      </MultiDataTrigger>
-      <MultiDataTrigger>
-       <MultiDataTrigger.Conditions>
-        <Condition Binding="{Binding SortKey}" Value="Memory"/>
-        <Condition Binding="{Binding CommandParameter, RelativeSource={RelativeSource Self}}" Value="Memory"/>
-       </MultiDataTrigger.Conditions>
-       <Setter Property="Background" Value="{DynamicResource Accent.Soft}"/>
-       <Setter Property="Foreground" Value="{DynamicResource Accent.Text}"/>
-       <Setter Property="BorderBrush" Value="{DynamicResource Accent.Primary}"/>
-      </MultiDataTrigger>
-      <MultiDataTrigger>
-       <MultiDataTrigger.Conditions>
-        <Condition Binding="{Binding SortKey}" Value="Io"/>
-        <Condition Binding="{Binding CommandParameter, RelativeSource={RelativeSource Self}}" Value="Io"/>
-       </MultiDataTrigger.Conditions>
-       <Setter Property="Background" Value="{DynamicResource Accent.Soft}"/>
-       <Setter Property="Foreground" Value="{DynamicResource Accent.Text}"/>
-       <Setter Property="BorderBrush" Value="{DynamicResource Accent.Primary}"/>
-      </MultiDataTrigger>
+      <Trigger Property="Tag" Value="{x:Null}">
+       <Setter Property="Foreground" Value="{DynamicResource Fg.Secondary}"/>
+      </Trigger>
      </Style.Triggers>
+    </Style>
+    <Style x:Key="Total" TargetType="TextBlock">
+     <Setter Property="FontSize" Value="16"/>
+     <Setter Property="FontWeight" Value="SemiBold"/>
+     <Setter Property="TextAlignment" Value="Right"/>
+     <Setter Property="Height" Value="23"/>
     </Style>
    </Grid.Resources>
    <Grid.ColumnDefinitions>
@@ -105,11 +96,41 @@
     <ColumnDefinition Width="112"/>
     <ColumnDefinition Width="144"/>
    </Grid.ColumnDefinitions>
-   <Button Grid.Column="0" Content="{Binding NameLabel}" Command="{Binding SortCommand}" CommandParameter="Name"/>
-   <Button Grid.Column="1" Content="{Binding PidLabel}" Command="{Binding SortCommand}" CommandParameter="Pid"/>
-   <Button Grid.Column="2" Content="{Binding CpuLabel}" Command="{Binding SortCommand}" CommandParameter="Cpu" ToolTip="Полосы сравнивают загрузку с максимумом столбца"/>
-   <Button Grid.Column="3" Content="{Binding MemoryLabel}" Command="{Binding SortCommand}" CommandParameter="Memory" ToolTip="Рабочий набор, включая общие страницы памяти. Полосы сравнивают значения с максимумом столбца."/>
-   <Button Grid.Column="4" Content="{Binding IoLabel}" Command="{Binding SortCommand}" CommandParameter="Io" ToolTip="Чтение и запись процесса, включая файлы, сеть и устройства. Полосы показывают долю от максимума столбца"/>
+   <Button Grid.Column="0" Tag="{Binding NameArrow}" Command="{Binding SortCommand}" CommandParameter="Name"
+           AutomationProperties.Name="Имя" HorizontalContentAlignment="Stretch" ToolTip="{Binding Totals.Devices, StringFormat={}Самый занятый диск и общий трафик. {0}}">
+    <StackPanel>
+     <TextBlock Style="{StaticResource Total}" Text="{Binding Totals.Devices}" FontSize="12" Margin="15,0,0,0" TextTrimming="CharacterEllipsis"/>
+     <TextBlock Text="Имя" TextAlignment="Left"/>
+    </StackPanel>
+   </Button>
+   <Button Grid.Column="1" Tag="{Binding PidArrow}" Command="{Binding SortCommand}" CommandParameter="Pid"
+           AutomationProperties.Name="PID" ToolTip="Идентификатор процесса">
+    <StackPanel>
+     <TextBlock Style="{StaticResource Total}"/>
+     <TextBlock Text="PID" TextAlignment="Right"/>
+    </StackPanel>
+   </Button>
+   <Button Grid.Column="2" Tag="{Binding CpuArrow}" Command="{Binding SortCommand}" CommandParameter="Cpu"
+           AutomationProperties.Name="ЦП" ToolTip="Общая загрузка процессора">
+    <StackPanel>
+     <TextBlock Style="{StaticResource Total}" Text="{Binding Totals.Cpu}"/>
+     <TextBlock Text="ЦП" TextAlignment="Right"/>
+    </StackPanel>
+   </Button>
+   <Button Grid.Column="3" Tag="{Binding MemoryArrow}" Command="{Binding SortCommand}" CommandParameter="Memory"
+           AutomationProperties.Name="Память" ToolTip="Общая загрузка памяти. В строках показан рабочий набор процесса">
+    <StackPanel>
+     <TextBlock Style="{StaticResource Total}" Text="{Binding Totals.Memory}"/>
+     <TextBlock Text="Память, МБ" TextAlignment="Right"/>
+    </StackPanel>
+   </Button>
+   <Button Grid.Column="4" Tag="{Binding IoArrow}" Command="{Binding SortCommand}" CommandParameter="Io"
+           AutomationProperties.Name="Ввод/вывод" ToolTip="Сумма доступных скоростей чтения и записи всех процессов, включая сеть и устройства">
+    <StackPanel>
+     <TextBlock Style="{StaticResource Total}" Text="{Binding Totals.Io}"/>
+     <TextBlock Text="Ввод/вывод, КБ/с" TextAlignment="Right"/>
+    </StackPanel>
+   </Button>
   </Grid>
   <ListBox ItemsSource="{Binding Rows}" AlternationCount="2" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Visible"
            VirtualizingPanel.VirtualizationMode="Recycling" Background="Transparent" BorderThickness="0" Padding="0" AutomationProperties.Name="Процессы">

@@ -25,7 +25,7 @@ public sealed class MonitorFeed(MonitorSession session, ProcessesViewModel proce
                             if (token.IsCancellationRequested) return;
                             dashboard.Display(report);
                             if (processes.NeedsSample && report.LatestProcesses is { } entries)
-                                processes.Display(entries, report.Samples[^1].CapturedAtUtc, WindowOwners.Read());
+                                processes.Display(entries, report.Samples[^1], WindowOwners.Read());
                         }));
                     return;
                 }
@@ -41,7 +41,7 @@ public sealed class MonitorFeed(MonitorSession session, ProcessesViewModel proce
                             token.ThrowIfCancellationRequested();
                             if (full && report.Samples.LastOrDefault() is { } point)
                             {
-                                if (processes.NeedsSample) processes.Display(point.TopMemory, point.CapturedAtUtc, WindowOwners.Read());
+                                if (processes.NeedsSample) processes.Display(point.TopMemory, point, WindowOwners.Read());
                                 report = report with
                                 {
                                     Samples = report.Samples.Select(p => p with
