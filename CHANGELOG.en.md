@@ -1,5 +1,13 @@
 # What's new in KeepPC
 
+## 1.2.0
+
+- Ctrl-click processes and choose Compare to see peaks on a shared scale over 15, 30 or 60 seconds. KeepPC restores the selection by process name after a restart.
+- Pin processes and filter the list to show only pinned rows. Resize and reorder columns, track handle counts and request a normal window close for individual apps.
+- Hold Shift to freeze the monitor, process list or comparison while sampling continues.
+- KeepPC remembers the last page and chart settings. Choose KeepPC, Windows, light or dark mode, or install more themes from the catalog or a ZIP file.
+- Pick one Windows x64 download. The portable ZIP includes .NET 11. The standard ZIP and EXE use the installed .NET 11 Desktop Runtime. A standalone keeppc.exe is available for terminal use.
+
 ## 1.1.0
 
 - Desktop and CLI now update together. If the monitor is open, installation waits for it to close so you can save your history.
