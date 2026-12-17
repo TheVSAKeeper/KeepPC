@@ -16,7 +16,7 @@
     <ListBox.ItemTemplate>
      <DataTemplate>
       <DockPanel ToolTip="{Binding Title}">
-       <local:TraceGraph x:Name="Mini" Series="{Binding Chart}" Width="42" Height="29" Margin="0,0,8,0"/>
+       <local:TraceGraph x:Name="Mini" Visibility="{Binding DataContext.Preferences.MiniCharts, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibility}}" Series="{Binding Chart}" Width="42" Height="29" Margin="0,0,8,0"/>
        <StackPanel>
         <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Foreground="{DynamicResource Fg.Primary}" FontSize="{DynamicResource Font.Size.Button}" TextWrapping="WrapWithOverflow" TextTrimming="CharacterEllipsis"/>
         <TextBlock Text="{Binding Value}" Foreground="{Binding Foreground, ElementName=Mini}" FontSize="{DynamicResource Font.Size.Caption}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
@@ -56,14 +56,14 @@
       AutomationProperties.Name="Выбор замера" IsMoveToPointEnabled="True"/>
     <StackPanel Grid.Row="5">
      <TextBlock Text="{Binding Details}" TextWrapping="Wrap" Foreground="{DynamicResource Fg.Secondary}" Margin="0,0,0,12"/>
-     <Border BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="0,1,0,0" Padding="0,12,0,8">
+     <Border Visibility="{Binding DataContext.Preferences.ShowLeaders, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibility}}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="0,1,0,0" Padding="0,12,0,8">
       <DockPanel>
        <Button DockPanel.Dock="Right" Style="{DynamicResource Monitor.Button}" Command="{Binding ChangeSortCommand}" Content="{Binding SortLabel}" IsEnabled="{Binding Ready}" ToolTip="Выбрать сортировку процессов"/>
        <TextBlock Text="Процессы ПК" VerticalAlignment="Center" FontSize="{DynamicResource Font.Size.L}" FontWeight="SemiBold"/>
       </DockPanel>
      </Border>
     </StackPanel>
-    <ItemsControl Grid.Row="6" ItemsSource="{Binding Leaders}">
+    <ItemsControl Visibility="{Binding DataContext.Preferences.ShowLeaders, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibility}}" Grid.Row="6" ItemsSource="{Binding Leaders}">
      <ItemsControl.ItemTemplate>
       <DataTemplate>
        <DockPanel Margin="0,6">
@@ -74,7 +74,7 @@
       </DataTemplate>
      </ItemsControl.ItemTemplate>
     </ItemsControl>
-    <TextBlock Grid.Row="7" Text="{Binding Note}" ToolTip="{Binding Warnings}" Margin="0,10,0,0" Style="{DynamicResource Monitor.Sub}" TextWrapping="Wrap"/>
+    <TextBlock Visibility="{Binding DataContext.Preferences.ShowHints, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibility}}" Grid.Row="7" Text="{Binding Note}" ToolTip="{Binding Warnings}" Margin="0,10,0,0" Style="{DynamicResource Monitor.Sub}" TextWrapping="Wrap"/>
    </Grid>
   </ScrollViewer>
  </Grid>

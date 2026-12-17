@@ -52,6 +52,8 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
     [ObservableProperty] private string _scale = "";
     [ObservableProperty] private string _time = "";
 
+    internal HistoryReport? Report => _report;
+    internal bool Disconnected => _error != null;
     public long LastSequence => _report?.LastSequence ?? 0;
     public string Heading => Selected?.Title ?? "Процессор";
     public string Current => Selected?.Value ?? "—";
@@ -135,6 +137,7 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
         _points.AddRange(report.Samples.Where(p => p.Sequence > last));
         while (_points.Count > 0 && _points[0].CapturedAtUtc < report.OldestAvailableUtc) _points.RemoveAt(0);
         if (report.Samples.Count > 0) _error = null;
+        OnPropertyChanged(nameof(Report));
         if (_hidden || _paused)
         {
             NotifyStatus();
@@ -231,7 +234,8 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
     private void ToggleRange()
     {
         if (!Ready) return;
-        _seconds = _seconds switch { 60 => 300, 300 => 900, _ => 60 };
+        int[] ranges = [60, 300, 900, 1800, 3600];
+        _seconds = ranges.FirstOrDefault(range => range > _seconds && range <= _report!.Retention.TotalSeconds, 60);
         _paused = false;
         Refresh();
     }

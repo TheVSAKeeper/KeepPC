@@ -29,7 +29,7 @@ public partial class MainWindow : Window
     internal void Start(bool remember)
     {
         _saveBounds = remember;
-        if (remember)
+        if (remember && _shell.Preferences.RememberPosition)
         {
             WindowPlacement.Restore(this, _settings, Placement);
             if (double.IsNaN(Left))
@@ -51,7 +51,7 @@ public partial class MainWindow : Window
             await Dispatcher.InvokeAsync(Close);
             return;
         }
-        if (_saveBounds) WindowPlacement.Save(this, _settings, Placement);
+        if (_saveBounds && _shell.Preferences.RememberPosition) WindowPlacement.Save(this, _settings, Placement);
         _stop.Dispose();
         base.OnClosing(e);
     }

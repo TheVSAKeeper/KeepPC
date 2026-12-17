@@ -9,24 +9,54 @@ public sealed partial class MonitorShellViewModel : ShellViewModelBase
 {
     private readonly NavigationItem _settings;
     public DashboardViewModel Dashboard { get; }
-    public bool Pinned { get; private set; }
+    public PreferencesViewModel Preferences { get; }
+    public ToastHostViewModel Toasts { get; }
+    public bool Pinned => Preferences.Pinned;
+    public override IPageHeader? EffectivePageHeader => Preferences.ShowPageHeader ? CurrentPageHeader : null;
     public string PinLabel => Pinned ? "Открепить" : "Поверх окон";
-    public string Footer => _writeFailed ? "Не удалось сохранить настройки" : Dashboard.Footer;
+    public bool IsMonitor => Selected?.Content == Dashboard;
+    public string PageStatus => IsMonitor ? Dashboard.Status : Selected?.Title ?? "";
+    public string Footer => _writeFailed ? "Не удалось сохранить настройки" :
+        IsMonitor ? Dashboard.Footer : $"KeepPC   ·   {Selected?.Title}";
     private bool _writeFailed;
     private bool _minimized;
 
     public MonitorShellViewModel(ModalHostViewModel modal, DashboardViewModel dashboard,
-        PreferencesViewModel preferences) : base(modal)
+        PreferencesViewModel preferences, ToastHostViewModel toasts, DeferredPage<LogsViewModel> logs,
+        DeferredPage<DiagnosticsViewModel> diagnostics, AboutViewModel about) : base(modal)
     {
         Dashboard = dashboard;
+        Preferences = preferences;
+        Toasts = toasts;
+        Preferences.PropertyChanged += (_, e) =>
+        {
+            switch (e.PropertyName)
+            {
+                case nameof(Preferences.Pinned):
+                    OnPropertyChanged(nameof(Pinned));
+                    OnPropertyChanged(nameof(PinLabel));
+                    break;
+                case nameof(Preferences.Collapsed): IsNavCollapsed = Preferences.Collapsed; break;
+                case nameof(Preferences.ShowPageHeader):
+                    OnPropertyChanged(nameof(EffectivePageHeader));
+                    OnPropertyChanged(nameof(ContentMargin));
+                    break;
+            }
+        };
         Dashboard.PropertyChanged += (_, e) =>
         {
+            if (!IsMonitor) return;
+            if (string.IsNullOrEmpty(e.PropertyName) || e.PropertyName == nameof(Dashboard.Status))
+                OnPropertyChanged(nameof(PageStatus));
             if (string.IsNullOrEmpty(e.PropertyName) || e.PropertyName == nameof(Dashboard.Footer))
                 OnPropertyChanged(nameof(Footer));
         };
         _settings = new("Настройки", PackIconLucideKind.Settings, preferences, key: "settings");
         Sections.Add(new("Монитор", PackIconLucideKind.Activity, dashboard, key: "monitor"));
-        IsNavCollapsed = true;
+        Sections.Add(new("Логи", PackIconLucideKind.ScrollText, logs, key: "logs"));
+        Sections.Add(new("Диагностика", PackIconLucideKind.Gauge, diagnostics, key: "diagnostics"));
+        Sections.Add(new("О программе", PackIconLucideKind.Info, about, key: "about"));
+        IsNavCollapsed = preferences.Collapsed;
         Selected = Sections[0];
     }
 
@@ -35,15 +65,26 @@ public sealed partial class MonitorShellViewModel : ShellViewModelBase
         set
         {
             _minimized = value;
-            Dashboard.SetHidden(value || Selected == _settings);
+            Dashboard.SetHidden(value || Selected != Sections[0]);
         }
     }
 
     protected override void OnSelectionChanged(NavigationItem? value)
     {
         base.OnSelectionChanged(value);
-        Dashboard.SetHidden(_minimized || value == _settings);
+        if (value?.Content is DeferredPage deferred)
+        {
+            CurrentPageHeader = deferred.Content as IPageHeader;
+            CurrentPageStatus = deferred.Content as IPageStatus;
+            CurrentPageRefresh = deferred.Content as IPageRefresh;
+        }
+        Dashboard.SetHidden(_minimized || !IsMonitor);
+        OnPropertyChanged(nameof(IsMonitor));
+        OnPropertyChanged(nameof(PageStatus));
+        OnPropertyChanged(nameof(Footer));
     }
+
+    protected override void OnNavCollapsedChanged(bool value) => Preferences.Collapsed = value;
 
     protected override IEnumerable<NavigationItem> GetExtraNavigationItems() => [_settings];
     protected override void NavigateToSettings() => Selected = _settings;
@@ -55,10 +96,5 @@ public sealed partial class MonitorShellViewModel : ShellViewModelBase
     }
 
     [RelayCommand]
-    private void TogglePin()
-    {
-        Pinned = !Pinned;
-        OnPropertyChanged(nameof(Pinned));
-        OnPropertyChanged(nameof(PinLabel));
-    }
+    private void TogglePin() => Preferences.Pinned = !Pinned;
 }

@@ -7,18 +7,19 @@ using Microsoft.Extensions.Logging;
 
 namespace KeepPC.Wpf;
 
-public sealed class MonitorFeed(MonitorSession session, IUiDispatcher dispatcher, ILogger<MonitorFeed> log)
+public sealed class MonitorFeed(MonitorSession session, PreferencesViewModel preferences, IUiDispatcher dispatcher, ILogger<MonitorFeed> log)
 {
     public async Task WatchAsync(DashboardViewModel dashboard, CancellationToken token)
     {
-        var period = TimeSpan.FromSeconds(1);
+        var period = TimeSpan.FromSeconds(preferences.PeriodSeconds);
+        var retention = TimeSpan.FromMinutes(preferences.RetentionMinutes);
         try
         {
             while (!token.IsCancellationRequested)
             {
                 try
                 {
-                    await session.RunAsync(period, TimeSpan.FromMinutes(15), null, token,
+                    await session.RunAsync(period, retention, null, token,
                         report => dispatcher.Invoke(() =>
                         {
                             if (!token.IsCancellationRequested) dashboard.Display(report);
@@ -29,7 +30,7 @@ public sealed class MonitorFeed(MonitorSession session, IUiDispatcher dispatcher
                 {
                     try
                     {
-                        int seconds = 900;
+                        int seconds = 0;
                         while (!token.IsCancellationRequested)
                         {
                             var report = await session.ReadAsync(new HistoryQuery(seconds, 3, 0), token);

@@ -6,6 +6,8 @@ using KeepPC.Monitor;
 using KeepPC.Wpf.ViewModels;
 using KeepShell.Automation;
 using KeepShell.Bootstrap;
+using KeepShell.Diagnostics;
+using KeepShell.Services;
 using KeepShell.Services.Platform;
 using KeepShell.ViewModels;
 using Microsoft.Extensions.DependencyInjection;
@@ -25,7 +27,24 @@ public partial class App : Application
         services.AddKeepShell();
         services.AddSingleton(settings);
         if (logging != null) services.AddKeepShellLogging(logging);
-        else services.AddLogging();
+        else
+        {
+            services.AddLogging();
+            services.AddSingleton<WpfLogSink>();
+            services.AddSingleton<KeepShellLoggingOptions>();
+        }
+        services.AddKeepShellToasts();
+        services.AddSingleton(new ErrorReportOptions { IssueRepo = () => string.Empty, LogFileGlobs = ["keeppc-*.log"] });
+        services.AddSingleton<ErrorReportService>();
+        services.AddKeepShellDiagnostics(new DiagnosticsOptions
+        {
+            AppName = "KeepPC",
+            DataDirectory = Path.GetDirectoryName(settings.FilePath) ?? AppContext.BaseDirectory
+        });
+        services.AddSingleton<IDiagnosticsCard, CollectorCard>();
+        services.AddSingleton<LogsViewModel>();
+        services.AddSingleton(typeof(DeferredPage<>));
+        services.AddSingleton<AboutViewModel>();
         services.AddSingleton<ThemeSelectionViewModel>();
         services.AddSingleton<PreferencesViewModel>();
         services.AddSingleton<DashboardViewModel>();
@@ -39,19 +58,23 @@ public partial class App : Application
 
     protected override async void OnStartup(StartupEventArgs e)
     {
+        var started = Stopwatch.GetTimestamp();
         ShutdownMode = ShutdownMode.OnExplicitShutdown;
         try
         {
             base.OnStartup(e);
             var directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "KeepPC");
             _logging = KeepShellLogging.Bootstrap(new() { LogsDirectory = Path.Combine(directory, "logs"), FileNamePrefix = "keeppc-" });
+            ThemeManager.Register(ThemeManager.DefaultLight);
+            ThemeManager.Register(ThemeManager.DefaultDark);
+            ThemeManager.RegisterModules(typeof(App).Assembly);
             GalleryArguments? gallery = null;
             int seconds = 0;
-            if (e.Args is ["--gallery", var input, var output, ..])
+            if (e.Args is ["--gallery", _, var output, ..])
                 gallery = GalleryArguments.Parse(e.Args.Skip(3), new GalleryDefaults
                 {
                     Directory = output,
-                    Themes = ["dark", "light"],
+                    Themes = [PreferencesViewModel.DefaultTheme, "dark", "light", "vice-city", "sublime", "minecraft"],
                     Width = 670,
                     Height = 830
                 }, (pages, _) => pages);
@@ -61,16 +84,21 @@ public partial class App : Application
             _settings = new SettingsStore(gallery != null || seconds > 0
                 ? Path.Combine(Path.GetTempPath(), Path.GetRandomFileName())
                 : Path.Combine(directory, "monitor.toml"));
-            ThemeManager.Register(ThemeManager.DefaultLight);
-            ThemeManager.Register(ThemeManager.DefaultDark);
-            ThemeManager.RegisterModules(typeof(App).Assembly);
-            ThemeManager.Apply(_settings.GetStringValue(ThemeManager.SettingsKeyName) ?? ThemeManager.DefaultDark.Key);
+            ThemeManager.Apply(ThemeManager.Find(_settings.GetStringValue(ThemeManager.SettingsKeyName))?.Key ?? PreferencesViewModel.DefaultTheme);
             FontScaleManager.Initialize(gallery?.FontScale ?? _settings.GetDouble(PreferencesViewModel.ScaleKey, FontScaleManager.DefaultScale));
             ViewLocator.InstallIntoApplication();
             _services = ConfigureServices(_settings, _logging);
             _settings.WriteFailed += OnWriteFailed;
             var window = _services.GetRequiredService<MainWindow>();
             MainWindow = window;
+            _logging.CreateLogger<App>().LogInformation("Запущен монитор KeepPC");
+            window.ContentRendered += ReportFirstFrame;
+            void ReportFirstFrame(object? sender, EventArgs args)
+            {
+                window.ContentRendered -= ReportFirstFrame;
+                _services.GetRequiredService<PerformanceMonitor>().ReportStartup(Stopwatch.GetElapsedTime(started));
+                _services.GetRequiredService<DiagnosticsCollector>().CaptureMachine(window);
+            }
             if (gallery != null)
             {
                 var host = new MonitorGallery(window, _services.GetRequiredService<MonitorShellViewModel>(), e.Args[1]);

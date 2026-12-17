@@ -2,12 +2,59 @@
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  xmlns:ks="https://schemas.keepshell.dev/wpf">
- <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-  <StackPanel>
-   <TextBlock Style="{DynamicResource TextBlock.Heading}" Text="Оформление"/>
-   <TextBlock Text="Тема" Margin="0,20,0,8"/>
-   <ks:ThemeSwitcher DataContext="{Binding Themes}"/>
-   <ks:FontScaleField Margin="0,20,0,0" Scale="{Binding FontScale, Mode=TwoWay}" Label="Масштаб текста"/>
-  </StackPanel>
- </ScrollViewer>
+ <Grid>
+  <Grid.ColumnDefinitions>
+   <ColumnDefinition Width="Auto"/>
+   <ColumnDefinition Width="*"/>
+  </Grid.ColumnDefinitions>
+  <ks:SettingsRail Sections="{Binding Sections}" NavWidth="166"/>
+  <ScrollViewer Grid.Column="1" Margin="12,0,0,0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+   <Grid>
+    <HeaderedContentControl Style="{StaticResource Form.Panel}" Header="{Binding Sections[appearance].Title}"
+       ks:Form.ResetCommand="{Binding ResetSectionCommand}" ks:Form.ResetCommandParameter="appearance"
+       ks:Form.ResetHint="Вернуть исходные настройки раздела"
+       Visibility="{Binding Sections[appearance].IsSelected, Converter={StaticResource BoolToVisibility}}">
+     <StackPanel>
+      <TextBlock Text="Тема" FontWeight="SemiBold" Margin="0,0,0,8"/>
+      <ks:ThemeSwitcher DataContext="{Binding Themes}" ShowPreviews="True"/>
+      <ks:FontScaleField Margin="0,20,0,8" Scale="{Binding FontScale, Mode=TwoWay}" Label="Масштаб текста"/>
+      <CheckBox Margin="0,8" IsChecked="{Binding ShowPageHeader, Mode=TwoWay}"><TextBlock TextWrapping="Wrap" Text="Заголовки страниц"/></CheckBox>
+     </StackPanel>
+    </HeaderedContentControl>
+    <HeaderedContentControl Style="{StaticResource Form.Panel}" Header="{Binding Sections[window].Title}"
+       ks:Form.ResetCommand="{Binding ResetSectionCommand}" ks:Form.ResetCommandParameter="window"
+       ks:Form.ResetHint="Вернуть исходные настройки раздела"
+       Visibility="{Binding Sections[window].IsSelected, Converter={StaticResource BoolToVisibility}}">
+     <StackPanel>
+      <CheckBox Margin="0,8" IsChecked="{Binding Pinned, Mode=TwoWay}"><TextBlock TextWrapping="Wrap" Text="Поверх других окон"/></CheckBox>
+      <CheckBox Margin="0,8" IsChecked="{Binding RememberPosition, Mode=TwoWay}"><TextBlock TextWrapping="Wrap" Text="Запоминать размер и положение окна"/></CheckBox>
+      <CheckBox Margin="0,8" IsChecked="{Binding Collapsed, Mode=TwoWay}"><TextBlock TextWrapping="Wrap" Text="Свернуть меню до значков"/></CheckBox>
+     </StackPanel>
+    </HeaderedContentControl>
+    <HeaderedContentControl Style="{StaticResource Form.Panel}" Header="{Binding Sections[monitor].Title}"
+       ks:Form.ResetCommand="{Binding ResetSectionCommand}" ks:Form.ResetCommandParameter="monitor"
+       ks:Form.ResetHint="Вернуть исходные настройки раздела"
+       Visibility="{Binding Sections[monitor].IsSelected, Converter={StaticResource BoolToVisibility}}">
+     <StackPanel>
+      <CheckBox Margin="0,8" IsChecked="{Binding MiniCharts, Mode=TwoWay}"><TextBlock TextWrapping="Wrap" Text="Графики в списке ресурсов"/></CheckBox>
+      <CheckBox Margin="0,8" IsChecked="{Binding ShowLeaders, Mode=TwoWay}"><TextBlock TextWrapping="Wrap" Text="Список самых активных процессов"/></CheckBox>
+      <CheckBox Margin="0,8" IsChecked="{Binding ShowHints, Mode=TwoWay}"><TextBlock TextWrapping="Wrap" Text="Подсказки и предупреждения под графиком"/></CheckBox>
+     </StackPanel>
+    </HeaderedContentControl>
+    <HeaderedContentControl Style="{StaticResource Form.Panel}" Header="{Binding Sections[sampling].Title}"
+       ks:Form.ResetCommand="{Binding ResetSectionCommand}" ks:Form.ResetCommandParameter="sampling"
+       ks:Form.ResetHint="Вернуть интервал 1 с и историю 15 мин"
+       Visibility="{Binding Sections[sampling].IsSelected, Converter={StaticResource BoolToVisibility}}">
+     <StackPanel>
+      <TextBlock Text="Интервал замеров, с" TextWrapping="Wrap" Margin="0,0,0,6"/>
+      <ComboBox ItemsSource="{Binding Periods}" SelectedItem="{Binding PeriodSeconds, Mode=TwoWay}" AutomationProperties.Name="Интервал в секундах"/>
+      <TextBlock Text="История в памяти, мин" TextWrapping="Wrap" Margin="0,16,0,6"/>
+      <ComboBox ItemsSource="{Binding Retentions}" SelectedItem="{Binding RetentionMinutes, Mode=TwoWay}" AutomationProperties.Name="История в минутах"/>
+      <TextBlock Text="Редкие замеры снижают нагрузку, но могут пропустить короткий всплеск. Чем длиннее история, тем больше памяти она занимает." TextWrapping="Wrap" Margin="0,16,0,8"/>
+      <TextBlock Text="Настройки вступят в силу при следующем запуске собственного сборщика. У уже работающего сборщика сохранятся его параметры." TextWrapping="Wrap" Style="{DynamicResource Monitor.Sub}"/>
+     </StackPanel>
+    </HeaderedContentControl>
+   </Grid>
+  </ScrollViewer>
+ </Grid>
 </UserControl>

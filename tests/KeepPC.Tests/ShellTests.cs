@@ -3,6 +3,8 @@ using KeepPC.Wpf;
 using KeepPC.Wpf.ViewModels;
 using KeepShell.Services.Platform;
 using KeepShell.Testing;
+using KeepShell.ViewModels;
+using KeepShell.Diagnostics;
 using KeepShell.Testing.Rules;
 
 namespace KeepPC.Tests;
@@ -64,8 +66,53 @@ public sealed class ShellTests
         PackScheme.Ensure();
         using var services = App.ConfigureServices(new MemorySettings());
         var missing = ViewPairRule.MissingViews(typeof(App).Assembly,
-            type => type == typeof(DashboardViewModel) || type == typeof(PreferencesViewModel));
+            type => type == typeof(DashboardViewModel) || type == typeof(PreferencesViewModel) ||
+                type == typeof(AboutViewModel) || type == typeof(DeferredPage));
         await Assert.That(missing.Count).IsEqualTo(0).Because(RuleViolation.Report(missing));
+    }
+
+    [Test]
+    public async Task ResetOnlyChangesSelectedSettingsAndSurvivesReopening()
+    {
+        PackScheme.Ensure();
+        var store = new MemorySettings();
+        using var themes = new ThemeSelectionViewModel(store);
+        var settings = new PreferencesViewModel(store, themes)
+        {
+            PeriodSeconds = 5,
+            RetentionMinutes = 30,
+            Pinned = true,
+            MiniCharts = false
+        };
+        settings.Sections.Restore("sampling");
+        var reopened = new PreferencesViewModel(store, themes);
+        await Assert.That(reopened.PeriodSeconds).IsEqualTo(5);
+        await Assert.That(reopened.RetentionMinutes).IsEqualTo(30);
+        await Assert.That(reopened.Sections.SelectedPath).IsEqualTo("sampling");
+        reopened.ResetSectionCommand.Execute("sampling");
+        var reset = new PreferencesViewModel(store, themes);
+        await Assert.That(reset.PeriodSeconds).IsEqualTo(1);
+        await Assert.That(reset.RetentionMinutes).IsEqualTo(15);
+        await Assert.That(reset.Pinned).IsTrue();
+        await Assert.That(reset.MiniCharts).IsFalse();
+        foreach (var section in reset.Sections.Items)
+            reset.ResetSectionCommand.Execute(section.Key);
+        await Assert.That(reset.Pinned).IsFalse();
+        await Assert.That(reset.MiniCharts).IsTrue();
+    }
+
+    [Test]
+    public async Task CollectorCardTracksLiveDataWhileDashboardIsHidden()
+    {
+        var dashboard = new DashboardViewModel(new ClipboardDouble(), new());
+        var card = new CollectorCard(dashboard);
+        await Assert.That(card.State).IsEqualTo(DiagnosticsCardState.Unknown);
+        dashboard.SetHidden(true);
+        dashboard.Display(Report(Guid.NewGuid(), 7));
+        await Assert.That(card.State).IsEqualTo(DiagnosticsCardState.Ok);
+        await Assert.That(card.Rows.Last().Value).IsEqualTo("7");
+        dashboard.ShowError("Нет связи");
+        await Assert.That(card.State).IsEqualTo(DiagnosticsCardState.Error);
     }
 
     [Test]

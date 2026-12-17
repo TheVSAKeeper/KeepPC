@@ -20,7 +20,8 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
     public IReadOnlyList<GalleryCase> Cases { get; } =
     [
         new("monitor", "waiting"), new("monitor", "overview"), new("monitor", "network"),
-        new("monitor", "offline"), new("settings", "settings")
+        new("monitor", "offline"), new("settings", "appearance"), new("settings", "window"),
+        new("settings", "sampling"), new("settings", "monitor"), new("logs", "logs"), new("diagnostics", "diagnostics"), new("about", "about")
     ];
 
     public async Task<GalleryShot> CaptureAsync(GalleryCase item, GalleryContext context)
@@ -36,8 +37,9 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
                 dashboard.Seek(dashboard.LastIndex / 2);
                 break;
             case "offline": dashboard.ShowError("Нет связи со сборщиком. Повторяем подключение…"); break;
-            case "settings": shell.NavigateByKey("settings"); break;
         }
+        if (item.Kind == "settings") shell.Preferences.Sections.Restore(item.Name);
+        if (!shell.NavigateByKey(item.Kind)) throw new InvalidOperationException(item.Kind);
         await context.SettleAsync();
         return context.Save(item.Name);
     }
