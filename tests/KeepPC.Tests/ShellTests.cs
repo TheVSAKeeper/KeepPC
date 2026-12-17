@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Windows;
 using System.Windows.Media;
 using KeepPC.Wpf.Themes;
+using KeepPC.Core;
 using KeepShell.Bootstrap;
 using KeepPC.Monitor;
 using KeepPC.Wpf;
@@ -57,15 +58,19 @@ public sealed class ShellTests
         var report = Report(Guid.NewGuid(), 1, 2);
         var points = report.Samples.Select(p => p with
         {
+            Anomalies = p.Sequence == 1 ? [new(AnomalySeverity.Warning, "cpu", "Высокая нагрузка"), new(AnomalySeverity.Warning, "ram", "Мало памяти")] : [],
             Cpu = p.Cpu with { Processors = p.Sequence == 1 ? [new(0, 1, 22)] : [new(0, 0, 42), new(0, 1, 31)] }
         }).ToArray();
         dashboard.Display(report with { Samples = points });
         dashboard.Seek(0);
+        await Assert.That(dashboard.SampleHint).Contains("Предупреждения: 2").And.Contains("Высокая нагрузка").And.Contains("Мало памяти");
         await Assert.That(dashboard.Chart!.Processors[0].Values[0]).IsNull();
         await Assert.That(dashboard.Chart.Processors[1].Values[0]).IsEqualTo(22d);
         dashboard.NextModeCommand.Execute(null);
         await Assert.That(dashboard.Chart.Processors.Count).IsEqualTo(0);
         await Assert.That(dashboard.Chart.Cursor).IsEqualTo(0);
+        dashboard.Seek(1);
+        await Assert.That(dashboard.SampleHint).DoesNotContain("Предупреждения");
         await Assert.That(dashboard.Paused).IsTrue();
     }
 

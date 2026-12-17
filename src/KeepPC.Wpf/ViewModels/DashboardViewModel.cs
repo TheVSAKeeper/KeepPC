@@ -172,8 +172,7 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
     [ObservableProperty] private IReadOnlyList<Leader> _leaders = [];
     [ObservableProperty] private ChartSeries? _chart;
     [ObservableProperty] private string _description = "";
-    [ObservableProperty] private string _note = "";
-    [ObservableProperty] private string _warnings = "";
+    [ObservableProperty] private string _sampleHint = "";
     [ObservableProperty] private string _scale = "";
     [ObservableProperty] private string _time = "";
 
@@ -254,7 +253,7 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
         Rows = [];
         Leaders = [];
         Chart = null;
-        Description = Note = Warnings = Time = Scale = "";
+        Description = SampleHint = Time = Scale = "";
         OnPropertyChanged(string.Empty);
     }
 
@@ -352,12 +351,13 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
         UpdateCards();
         Hover(null);
         Leaders = Ranked(point).Select(p => new Leader(p.Name, p.Pid, Amount(p))).ToArray();
-        Warnings = string.Join(Environment.NewLine, point.Anomalies.Select(a => a.Summary));
-        Note = Chart.Processors.Count > 0 ? "Наведите на график, чтобы увидеть номер ЦП и нагрузку. Нажмите для паузы." :
+        var hint = Chart.Processors.Count > 0 ? "Наведите на график, чтобы увидеть номер ЦП и нагрузку. Нажмите для паузы." :
             metric.Send != null && mode.Overview ? "Сплошная линия показывает приём, пунктирная — отправку." :
             _sort == 2 ? "Ввод-вывод процессов включает операции с кешем и другими устройствами." :
-            point.Anomalies.Count > 0 ? $"Предупреждения: {point.Anomalies.Count}. Наведите для подробностей." :
             "Выберите точку на графике для просмотра процессов.";
+        SampleHint = point.Anomalies.Count == 0 ? hint :
+            $"{hint}\n\nПредупреждения: {point.Anomalies.Count}\n" +
+            string.Join("\n", point.Anomalies.Select(a => $"• {a.Summary}"));
         OnPropertyChanged(nameof(Heading));
         OnPropertyChanged(nameof(Current));
         OnPropertyChanged(nameof(SortLabel));

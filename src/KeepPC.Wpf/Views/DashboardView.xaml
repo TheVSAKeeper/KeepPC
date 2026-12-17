@@ -5,6 +5,27 @@
  Foreground="{DynamicResource Fg.Primary}">
  <UserControl.Resources>
   <ContextMenu x:Key="ResourceMenu" Opened="OpenResource"/>
+  <Style x:Key="SampleButton" TargetType="Button" BasedOn="{StaticResource Monitor.Button}">
+   <Setter Property="ToolTip" Value="{Binding RelativeSource={RelativeSource Self}, Path=Tag}"/>
+   <Style.Triggers>
+    <MultiDataTrigger>
+     <MultiDataTrigger.Conditions>
+      <Condition Binding="{Binding DataContext.Preferences.ShowHints, RelativeSource={RelativeSource AncestorType=Window}}" Value="True"/>
+      <Condition Binding="{Binding Ready}" Value="True"/>
+     </MultiDataTrigger.Conditions>
+     <Setter Property="ToolTip">
+      <Setter.Value>
+       <ToolTip DataContext="{Binding PlacementTarget, RelativeSource={RelativeSource Self}}" MaxWidth="360">
+        <StackPanel>
+         <TextBlock Text="{Binding Tag}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+         <TextBlock Text="{Binding DataContext.SampleHint}" Margin="0,6,0,0" TextWrapping="Wrap"/>
+        </StackPanel>
+       </ToolTip>
+      </Setter.Value>
+     </Setter>
+    </MultiDataTrigger>
+   </Style.Triggers>
+  </Style>
  </UserControl.Resources>
  <Grid>
   <Grid.ColumnDefinitions>
@@ -64,11 +85,20 @@
      <RowDefinition Height="Auto"/>
      <RowDefinition Height="Auto"/>
      <RowDefinition Height="Auto"/>
-     <RowDefinition Height="Auto"/>
     </Grid.RowDefinitions>
     <DockPanel>
      <Button DockPanel.Dock="Right" Style="{DynamicResource Monitor.Button}" Content="{Binding RangeLabel}" Command="{Binding ToggleRangeCommand}" IsEnabled="{Binding Ready}" ToolTip="Период графика"/>
-     <Button DockPanel.Dock="Right" Margin="4,0,6,0" Style="{DynamicResource Monitor.Button}" Content="{Binding ModeLabel}" Command="{Binding NextModeCommand}" IsEnabled="{Binding Ready}" ToolTip="Следующий график. Колесо мыши над графиком переключает режимы в обе стороны"/>
+     <Button DockPanel.Dock="Right" Margin="4,0,6,0" Content="{Binding ModeLabel}" Command="{Binding NextModeCommand}" IsEnabled="{Binding Ready}" Tag="Следующий график. Колесо мыши над графиком переключает режимы в обе стороны">
+      <Button.Style>
+       <Style TargetType="Button" BasedOn="{StaticResource SampleButton}">
+        <Style.Triggers>
+         <DataTrigger Binding="{Binding DataContext.Preferences.ShowLeaders, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+          <Setter Property="ToolTip" Value="{Binding RelativeSource={RelativeSource Self}, Path=Tag}"/>
+         </DataTrigger>
+        </Style.Triggers>
+       </Style>
+      </Button.Style>
+     </Button>
      <TextBlock Text="{Binding Heading}" ToolTip="{Binding Heading}" Style="{DynamicResource TextBlock.Heading}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" TextWrapping="Wrap"/>
     </DockPanel>
     <StackPanel Grid.Row="1" Margin="0,6,0,12">
@@ -102,7 +132,7 @@
      </ItemsControl>
      <Border Visibility="{Binding DataContext.Preferences.ShowLeaders, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibility}}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="0,1,0,0" Padding="0,12,0,8">
       <DockPanel>
-       <Button DockPanel.Dock="Right" Style="{DynamicResource Monitor.Button}" Command="{Binding ChangeSortCommand}" Content="{Binding SortLabel}" IsEnabled="{Binding Ready}" ToolTip="Выбрать сортировку процессов"/>
+       <Button x:Name="LeaderSort" DockPanel.Dock="Right" Style="{StaticResource SampleButton}" Command="{Binding ChangeSortCommand}" Content="{Binding SortLabel}" IsEnabled="{Binding Ready}" Tag="Выбрать сортировку процессов"/>
        <TextBlock Text="Процессы ПК" VerticalAlignment="Center" FontSize="{DynamicResource Font.Size.L}" FontWeight="SemiBold"/>
       </DockPanel>
      </Border>
@@ -118,7 +148,6 @@
       </DataTemplate>
      </ItemsControl.ItemTemplate>
     </ItemsControl>
-    <TextBlock Visibility="{Binding DataContext.Preferences.ShowHints, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibility}}" Grid.Row="7" Text="{Binding Note}" ToolTip="{Binding Warnings}" Margin="0,10,0,0" Style="{DynamicResource Monitor.Sub}" TextWrapping="Wrap"/>
    </Grid>
   </ScrollViewer>
  </Grid>

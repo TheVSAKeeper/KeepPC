@@ -21,7 +21,7 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
     public Window Window => window;
     public IReadOnlyList<GalleryCase> Cases { get; } = catalogOnly ? [new("settings", "theme-catalog")] :
     [
-        new("monitor", "waiting"), new("monitor", "overview"), new("monitor", "network"),
+        new("monitor", "waiting"), new("monitor", "overview"), new("monitor", "sample-hint"), new("monitor", "network"),
         new("monitor", "total"), new("monitor", "graphics"), new("monitor", "disk"),
         new("monitor", "resource-list"), new("monitor", "resource-item"), new("monitor", "memory"), new("monitor", "cards"), new("monitor", "hover"), new("monitor", "cpu-hover"),
         new("monitor", "offline"), new("processes", "compact"), new("processes", "processes"), new("processes", "expanded"), new("processes", "flat"), new("processes", "columns"), new("processes", "resources"), new("processes", "handles"), new("processes", "pinned"), new("processes", "compare"), new("processes", "comparison-waiting"), new("processes", "differences"), new("processes", "comparison-options"), new("comparison", "empty-comparison"), new("settings", "appearance"),
@@ -129,6 +129,20 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
             }
         }
         await context.SettleAsync();
+        if (item.Name == "sample-hint")
+        {
+            var button = ViewCapture.Find(window, "LeaderSort") ?? throw new InvalidOperationException("LeaderSort");
+            var tip = (System.Windows.Controls.ToolTip)button.ToolTip;
+            button.BringIntoView();
+            tip.PlacementTarget = button;
+            tip.IsOpen = true;
+            try
+            {
+                await context.SettleAsync();
+                return context.Save(window, tip, button.TranslatePoint(new Point(button.ActualWidth - tip.ActualWidth, -tip.ActualHeight), window), item.Name);
+            }
+            finally { tip.IsOpen = false; }
+        }
         if (item.Name is "hover" or "cpu-hover" && ViewCapture.Find(window, "Graph") is TraceGraph graph)
         {
             var position = new Point(graph.ActualWidth * (item.Name == "cpu-hover" ? 0.31 : 0.25), graph.ActualHeight * 0.36);

@@ -53,7 +53,7 @@
       <CheckBox Style="{StaticResource Monitor.Switch}" Tag="SlidersHorizontal" Content="Ползунок времени под графиком" Margin="0,8" IsChecked="{Binding ShowTimeline, Mode=TwoWay}"/>
       <CheckBox Style="{StaticResource Monitor.Switch}" Tag="ChartLine" Content="Графики в списке ресурсов" Margin="0,8" IsChecked="{Binding MiniCharts, Mode=TwoWay}"/>
       <CheckBox Style="{StaticResource Monitor.Switch}" Tag="ListOrdered" Content="Список самых активных процессов" Margin="0,8" IsChecked="{Binding ShowLeaders, Mode=TwoWay}"/>
-      <CheckBox Style="{StaticResource Monitor.Switch}" Tag="Info" Content="Подсказки и предупреждения под графиком" Margin="0,8" IsChecked="{Binding ShowHints, Mode=TwoWay}"/>
+      <CheckBox Style="{StaticResource Monitor.Switch}" Tag="Info" Content="Подсказки и предупреждения при наведении" Margin="0,8" IsChecked="{Binding ShowHints, Mode=TwoWay}"/>
      </StackPanel>
     </HeaderedContentControl>
     <HeaderedContentControl Style="{StaticResource Form.Panel}" Header="{Binding Sections[sampling].Title}"
