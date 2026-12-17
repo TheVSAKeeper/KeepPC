@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net11.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>KeepPC.Desktop</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="KeepShell" Version="0.1.603" />
+    <ProjectReference Include="../KeepPC.Monitor/KeepPC.Monitor.csproj" />
+  </ItemGroup>
+</Project>
