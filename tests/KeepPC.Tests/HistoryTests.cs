@@ -29,7 +29,8 @@ public sealed class HistoryTests
         clock.Seconds = 2;
         history.Append(Sample(null, 8));
         var both = history.Read(all);
-        await Assert.That(both.Samples.Count).IsEqualTo(2);
+        await Assert.That(both.SelectSample(both.SampleKey(1)).Samples.Single().Sequence).IsEqualTo(1L);
+        await Assert.That(history.Read(all, latestOnly: true).Samples.Single().Sequence).IsEqualTo(2L);
         var latest = history.Read(new HistoryQuery(1, 1, 0)).Samples.Single();
         await Assert.That(latest.TopCpu.Count + latest.TopIo.Count).IsEqualTo(0);
         await Assert.That(latest.TopMemory.Single().Pid).IsEqualTo(8);
@@ -38,6 +39,7 @@ public sealed class HistoryTests
         await Assert.That(history.Read(all).Samples.Single().Sequence).IsEqualTo(2L);
         clock.Seconds = 5;
         await Assert.That(history.Read(all).Samples.Count).IsEqualTo(0);
+        await Assert.That(() => history.Read(all).SelectSample(both.SampleKey(1))).Throws<InvalidOperationException>();
         await Assert.That(both.Samples.Count).IsEqualTo(2);
     }
 
@@ -104,7 +106,7 @@ public sealed class HistoryTests
             first = results[0].SessionId;
             await Assert.That(results[1].SessionId).IsEqualTo(first);
             await Assert.That(results[0].LastSequence).IsEqualTo(0L);
-            await Assert.That(() => host.RunAsync(period, period, null, stop.Token)).Throws<InvalidOperationException>();
+            await Assert.That(() => host.RunAsync(period, period, null, stop.Token)).Throws<MonitorBusyException>();
         }
         finally
         {

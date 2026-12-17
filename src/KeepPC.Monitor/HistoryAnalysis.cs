@@ -2,6 +2,15 @@ namespace KeepPC.Monitor;
 
 public static class HistoryAnalysis
 {
+    public static string SampleKey(this HistoryReport report, long sequence) => $"{report.SessionId:N}/{sequence}";
+
+    public static HistoryReport SelectSample(this HistoryReport report, string key)
+    {
+        var point = report.Samples.FirstOrDefault(p => report.SampleKey(p.Sequence) == key)
+            ?? throw new InvalidOperationException("Замер недоступен. Проверьте сеанс и срок хранения истории.");
+        return report with { Samples = [point] };
+    }
+
     public static HistoryReport Peaks(this HistoryReport report)
     {
         var samples = report.Samples;

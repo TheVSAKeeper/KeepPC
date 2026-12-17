@@ -42,7 +42,7 @@ internal sealed class SampleHistory(TimeSpan period, TimeSpan retention, TimePro
         }
     }
 
-    public HistoryReport Read(HistoryQuery query)
+    public HistoryReport Read(HistoryQuery query, bool latestOnly = false)
     {
         query.Validate();
         Entry[] selected;
@@ -56,7 +56,7 @@ internal sealed class SampleHistory(TimeSpan period, TimeSpan retention, TimePro
             last = _sequence;
             oldest = _samples.Count == 0 ? null : _samples.Peek().Sample.CapturedAtUtc;
             latest = _samples.Count == 0 ? null : _samples.Last().Sample.CapturedAtUtc;
-            selected = _samples.Where(item => query.Seconds == 0 ||
+            selected = latestOnly ? _samples.TakeLast(1).ToArray() : _samples.Where(item => query.Seconds == 0 ||
                 clock.GetElapsedTime(item.Timestamp, now).TotalSeconds < query.Seconds).ToArray();
         }
 

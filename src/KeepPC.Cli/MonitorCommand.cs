@@ -13,6 +13,7 @@ internal static class MonitorCommand
         bool json = false;
         int seconds = 5, minutes = 15, top = 3, pid = 0, last = 0;
         int? count = null;
+        string? sampleKey = null;
         for (int i = 1; i < args.Length; i++)
         {
             var flag = args[i];
@@ -24,6 +25,11 @@ internal static class MonitorCommand
 
             if (++i == args.Length) throw new ArgumentException($"Отсутствует значение {flag}.");
             var value = args[i];
+            if (!collect && flag == "--sample")
+            {
+                sampleKey = value;
+                continue;
+            }
             if (!collect && flag == "--last")
             {
                 last = ParseDuration(value);
@@ -78,6 +84,7 @@ internal static class MonitorCommand
             }
 
             var report = await session.ReadAsync(new HistoryQuery(last, top, pid), stop.Token);
+            if (sampleKey != null) report = report.SelectSample(sampleKey);
             var view = command == "explain" ? report.Peaks() : report;
             if (json)
             {

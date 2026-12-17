@@ -6,6 +6,8 @@ using KeepPC.Windows;
 
 namespace KeepPC.Monitor;
 
+public sealed class MonitorBusyException() : InvalidOperationException("Сборщик уже запущен.");
+
 public sealed class MonitorSession
 {
     private readonly string _name;
@@ -21,14 +23,15 @@ public sealed class MonitorSession
         return $"KeepPC-v1-{identity.User!.Value}-{process.SessionId}";
     }
 
-    public async Task<long> RunAsync(TimeSpan period, TimeSpan retention, int? count, CancellationToken token)
+    public async Task<long> RunAsync(TimeSpan period, TimeSpan retention, int? count, CancellationToken token,
+        Action<HistoryReport>? onSample = null)
     {
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(period, TimeSpan.Zero);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(retention, TimeSpan.Zero);
         if (count is <= 0) throw new ArgumentOutOfRangeException(nameof(count));
         token.ThrowIfCancellationRequested();
         using var owner = new Mutex(false, _name, out bool created);
-        if (!created) throw new InvalidOperationException("Сборщик уже запущен.");
+        if (!created) throw new MonitorBusyException();
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(token);
         var history = new SampleHistory(period, retention, TimeProvider.System);
         var server = ServeAsync(history, lifetime.Token);
@@ -39,6 +42,7 @@ public sealed class MonitorSession
             {
                 if (lifetime.IsCancellationRequested) break;
                 history.Append(sample);
+                onSample?.Invoke(history.Read(new HistoryQuery(0, 3, 0), latestOnly: true));
                 if (++completed == count) break;
             }
         });
