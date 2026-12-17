@@ -24,7 +24,7 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
         new("monitor", "waiting"), new("monitor", "overview"), new("monitor", "network"),
         new("monitor", "total"), new("monitor", "graphics"), new("monitor", "disk"),
         new("monitor", "resource-list"), new("monitor", "resource-item"), new("monitor", "memory"), new("monitor", "cards"), new("monitor", "hover"), new("monitor", "cpu-hover"),
-        new("monitor", "offline"), new("processes", "compact"), new("processes", "processes"), new("processes", "flat"), new("processes", "columns"), new("processes", "resources"), new("processes", "handles"), new("processes", "pinned"), new("processes", "compare"), new("settings", "appearance"), new("settings", "window"),
+        new("monitor", "offline"), new("processes", "compact"), new("processes", "processes"), new("processes", "expanded"), new("processes", "flat"), new("processes", "columns"), new("processes", "resources"), new("processes", "handles"), new("processes", "pinned"), new("processes", "compare"), new("settings", "appearance"), new("settings", "window"),
         new("settings", "updates"), new("settings", "sampling"), new("settings", "monitor"), new("logs", "logs"), new("diagnostics", "diagnostics"), new("about", "about")
     ];
 
@@ -76,15 +76,17 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
             var details = await Task.Run(() => _details.Read(entries, false, true));
             var page = shell.Processes;
             page.Display(entries, point, entries.Take(2).Select(p => p.Pid).ToHashSet(), details);
-            if (item.Name == "pinned")
+            if (item.Name == "expanded" && page.Rows.FirstOrDefault(row => row.Group != null)?.Group is { } group)
+                page.ExpandCommand.Execute(group);
+            if (item.Name is "pinned" or "compare")
             {
                 page.Grouped = false;
                 foreach (var row in page.Rows.Where(r => r.Instance != null).Take(2).ToArray())
                 {
-                    page.PinCommand.Execute(row);
+                    if (item.Name == "pinned") page.PinCommand.Execute(row);
                     page.MarkCommand.Execute(row);
                 }
-                page.PinnedOnly = true;
+                page.PinnedOnly = item.Name == "pinned";
             }
             if (item.Name == "compare")
             {
@@ -131,6 +133,16 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
             finally { menu.IsOpen = false; }
         }
         var shot = context.Save(item.Name);
+        if (item.Name == "expanded" && shell.Processes.Rows.FirstOrDefault(row => row.Expanded)?.Group is { } expanded)
+            shell.Processes.ExpandCommand.Execute(expanded);
+        if (item.Name is "pinned" or "compare")
+        {
+            var page = shell.Processes;
+            page.ClearComparisonCommand.Execute(null);
+            page.PinnedOnly = false;
+            foreach (var row in page.Rows.Where(row => row.Pinned).ToArray()) page.PinCommand.Execute(row);
+            page.Grouped = true;
+        }
         if (item.Name == "handles") shell.Processes.ResetColumns();
         if (item.Name == "resources")
             foreach (var column in shell.Processes.Columns) column.Visible = column.DefaultVisible;

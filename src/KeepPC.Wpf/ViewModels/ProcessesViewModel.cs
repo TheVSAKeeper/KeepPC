@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using KeepPC.Core;
@@ -9,7 +10,7 @@ using System.Windows.Media;
 namespace KeepPC.Wpf.ViewModels;
 
 public sealed record ProcessRow(string Name, string? Pid, double? Cpu, double? Memory, double? Io,
-    string? Group = null, string? Arrow = null, bool Child = false)
+    string? Group = null, bool Expanded = false, bool Child = false)
 {
     public DateTimeOffset? StartedAtUtc { get; init; }
     public ProcessInstance? Instance { get; init; }
@@ -19,6 +20,7 @@ public sealed record ProcessRow(string Name, string? Pid, double? Cpu, double? M
     public double CpuBar { get; init; }
     public double MemoryBar { get; init; }
     public double IoBar { get; init; }
+    public string? ExpandLabel => Group == null ? null : $"{(Expanded ? "Свернуть" : "Развернуть")} группу {Name}";
     public bool Heading => Memory == null;
     public string? CpuText => Heading ? null : Cpu is null ? "—" : $"{Cpu:0.#} %";
     public ImageSource? Icon { get; init; }
@@ -107,9 +109,10 @@ public sealed partial class ProcessesViewModel : ObservableObject
     public string PauseLabel => _paused ? "Продолжить" : "Пауза";
     public string Search { get => _search; set { if (SetProperty(ref _search, value)) Refresh(); } }
     public bool Grouped { get => _grouped; set { if (SetProperty(ref _grouped, value)) { SaveSort(); Refresh(); } } }
-    public string? NameArrow => Arrow("Name");
+    public ListSortDirection? NameDirection => Direction("Name");
 
-    private string? Arrow(string key) => key != _sort ? null : _descending ? "⌄" : "⌃";
+    private ListSortDirection? Direction(string key) => key != _sort ? null :
+        _descending ? ListSortDirection.Descending : ListSortDirection.Ascending;
 
     public void Display(IReadOnlyList<ProcessLiveEntry> entries, HistoryPoint point, IReadOnlySet<int> windows,
         IReadOnlyDictionary<int, ProcessDetail>? details = null)
@@ -158,7 +161,7 @@ public sealed partial class ProcessesViewModel : ObservableObject
         _sort = key;
         SetProperty(ref _grouped, key == "Name", nameof(Grouped));
         SaveSort();
-        OnPropertyChanged(nameof(NameArrow));
+        OnPropertyChanged(nameof(NameDirection));
         UpdateHeaders();
         Refresh();
     }
@@ -260,7 +263,7 @@ public sealed partial class ProcessesViewModel : ObservableObject
         bool many = group.Length > 1;
         return new(many ? $"{first.Name} ({group.Length})" : first.Name, many ? null : first.Pid.ToString(),
             Cpu(group), group.Sum(p => p.WorkingSetMb), Io(group),
-            many ? first.Name : null, many ? _expanded.Contains(first.Name) ? "⌄" : "›" : null)
+            many ? first.Name : null, many && _expanded.Contains(first.Name))
         {
             Instance = many ? null : ProcessInstance.From(first),
             Pinned = !many && _selection.Pinned(first),
@@ -399,7 +402,7 @@ public sealed partial class ProcessesViewModel : ObservableObject
         _networkTotal = _details.Values.Sum(d => d.Network ?? 0);
         foreach (var column in Columns)
         {
-            column.Arrow = Arrow(column.Key);
+            column.Direction = Direction(column.Key);
             column.Total = column.Key switch
             {
                 "Handles" => ProcessLiveEntry.CountHandles(_entries)?.ToString("N0") ?? "—",

@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using KeepShell.Bootstrap;
+using System.ComponentModel;
 
 namespace KeepPC.Wpf.ViewModels;
 
@@ -48,9 +49,9 @@ public sealed class ProcessColumn : ObservableObject
     private readonly ISettingsStore? _store;
     private bool _visible;
     private bool _percent;
-    private string? _arrow;
+    private ListSortDirection? _direction;
     private string? _total;
-    public string? Arrow { get => _arrow; set => SetProperty(ref _arrow, value); }
+    public ListSortDirection? Direction { get => _direction; set => SetProperty(ref _direction, value); }
     public string? Total { get => _total; set => SetProperty(ref _total, value); }
 
     public bool Visible

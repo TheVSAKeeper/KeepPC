@@ -150,7 +150,7 @@ public sealed class ProcessPageTests
             var reset = new ProcessesViewModel(reopened);
             await Assert.That(reset.NameWidth).IsEqualTo(0);
             await Assert.That(reset.VisibleColumns[0].Key).IsEqualTo("Pid");
-            await Assert.That(reset.NameArrow).IsNotNull();
+            await Assert.That(reset.NameDirection).IsNotNull();
         }
         finally { File.Delete(path); }
     }
@@ -183,7 +183,7 @@ public sealed class ProcessPageTests
         await Assert.That(page.Rows[0].Pid).IsEqualTo("2");
         await Assert.That(page.Rows[0].Cells.Single(c => c.Key == "Disk").Text).IsEqualTo("75%");
         page.Columns.Single(c => c.Key == "Disk").Visible = false;
-        await Assert.That(page.NameArrow).IsNotNull();
+        await Assert.That(page.NameDirection).IsNotNull();
     }
 
     [Test]
@@ -238,8 +238,11 @@ public sealed class ProcessPageTests
         await Assert.That(page.Rows[0].Name).IsEqualTo("Приложения (1)");
         await Assert.That(page.Rows[1].Memory).IsEqualTo(30d);
         await Assert.That(page.Rows[1].Io).IsEqualTo(6d);
+        await Assert.That(page.Rows[1].Expanded).IsFalse();
         page.ExpandCommand.Execute("app");
+        await Assert.That(page.Rows[1].Expanded).IsTrue();
         await Assert.That(page.Rows[3].Pid).IsEqualTo("2");
+        await Assert.That(page.Rows[2].ExpandLabel).IsNull();
         await Assert.That(page.Rows[4].Name).IsEqualTo("Фоновые процессы (1)");
         page.Search = "2";
         await Assert.That(page.Rows.Single(r => !r.Heading).Pid).IsEqualTo("2");
@@ -253,10 +256,14 @@ public sealed class ProcessPageTests
         var page = new ProcessesViewModel { Grouped = false };
         page.Display([Entry(1, "a"), Entry(2, "a"), Entry(3, "b", false)], Point, new HashSet<int>());
         page.SortCommand.Execute(key);
+        var column = page.Columns.Single(c => c.Key == key);
+        await Assert.That(column.Direction).IsEqualTo(System.ComponentModel.ListSortDirection.Descending);
+        await Assert.That(page.NameDirection).IsNull();
         await Assert.That(page.Rows[0].Pid).IsEqualTo("2");
         page.PauseCommand.Execute(null);
         page.Display([], Point, new HashSet<int>());
         page.SortCommand.Execute(key);
+        await Assert.That(column.Direction).IsEqualTo(System.ComponentModel.ListSortDirection.Ascending);
         await Assert.That(page.Rows[0].Pid).IsEqualTo("1");
         await Assert.That(page.Rows[2].CpuText).IsEqualTo("—");
         page.PauseCommand.Execute(null);

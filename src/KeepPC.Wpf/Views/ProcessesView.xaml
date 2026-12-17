@@ -1,6 +1,7 @@
 <UserControl x:Class="KeepPC.Wpf.Views.ProcessesView"
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
  xmlns:app="clr-namespace:KeepPC.Wpf"
+ xmlns:component="clr-namespace:System.ComponentModel;assembly=System.ComponentModel.TypeConverter"
  xmlns:ks="https://schemas.keepshell.dev/wpf"
  xmlns:views="clr-namespace:KeepPC.Wpf.Views"
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -32,8 +33,10 @@
  </UserControl.Resources>
  <DockPanel>
   <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
-   <Button DockPanel.Dock="Right" Content="×" Width="28" Command="{Binding ClearComparisonCommand}"
-           Visibility="{Binding HasComparison, Converter={StaticResource Show}}" ToolTip="Очистить сравнение" AutomationProperties.Name="Очистить сравнение"/>
+   <Button DockPanel.Dock="Right" Width="28" Padding="0" Command="{Binding ClearComparisonCommand}"
+           Visibility="{Binding HasComparison, Converter={StaticResource Show}}" ToolTip="Очистить сравнение" AutomationProperties.Name="Очистить сравнение">
+    <ks:VectorIcon Glyph="{x:Static ks:IconKind.X}" Width="12" Height="12" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+   </Button>
    <Button DockPanel.Dock="Right" Content="{Binding CompareLabel}" Command="{Binding ToggleCompareCommand}" IsEnabled="{Binding CanCompare}"
            ToolTipService.ShowOnDisabled="True" ToolTip="Выберите два или больше процессов через Ctrl + щелчок или меню строки"/>
    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Style="{StaticResource ListOnly}" VerticalAlignment="Center">
@@ -178,14 +181,18 @@
         <Border x:Name="Header" Background="{DynamicResource Bg.Surface}" BorderBrush="{DynamicResource Border.Default}" BorderThickness="1,1,0,1" Padding="4,2,7,2">
          <Grid>
           <ContentPresenter HorizontalAlignment="Stretch"/>
-          <TextBlock Text="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" Foreground="{DynamicResource Accent.Text}" FontSize="{DynamicResource Font.Size.L}" HorizontalAlignment="Left" VerticalAlignment="Top"/>
+          <ks:VectorIcon x:Name="SortIcon" Width="12" Height="12" Margin="0,2,0,0" Foreground="{DynamicResource Accent.Text}" IsHitTestVisible="False"/>
          </Grid>
         </Border>
         <ControlTemplate.Triggers>
-         <Trigger Property="Tag" Value="⌄">
+         <Trigger Property="Tag" Value="{x:Static component:ListSortDirection.Descending}">
+          <Setter TargetName="SortIcon" Property="Glyph" Value="{x:Static ks:IconKind.ArrowDown}"/>
+          <Setter Property="AutomationProperties.HelpText" Value="По убыванию"/>
           <Setter TargetName="Header" Property="Background" Value="{DynamicResource Accent.Soft}"/>
          </Trigger>
-         <Trigger Property="Tag" Value="⌃">
+         <Trigger Property="Tag" Value="{x:Static component:ListSortDirection.Ascending}">
+          <Setter TargetName="SortIcon" Property="Glyph" Value="{x:Static ks:IconKind.ArrowUp}"/>
+          <Setter Property="AutomationProperties.HelpText" Value="По возрастанию"/>
           <Setter TargetName="Header" Property="Background" Value="{DynamicResource Accent.Soft}"/>
          </Trigger>
          <Trigger Property="IsMouseOver" Value="True">
@@ -222,7 +229,7 @@
     </Style>
    </Grid.Resources>
    <Grid.ColumnDefinitions><ColumnDefinition Width="*" MinWidth="{Binding MinimumNameWidth}"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-   <Button Grid.Column="0" Tag="{Binding NameArrow}" Command="{Binding SortCommand}" CommandParameter="Name"
+   <Button Grid.Column="0" Tag="{Binding NameDirection}" Command="{Binding SortCommand}" CommandParameter="Name"
            AutomationProperties.Name="Имя" HorizontalContentAlignment="Stretch" ToolTip="{Binding Totals.Devices, StringFormat={}Самый занятый диск и общий трафик. {0}}">
     <StackPanel>
      <TextBlock Style="{StaticResource Total}" HorizontalAlignment="Right" MaxWidth="{Binding MinimumNameWidth}" Text="{Binding DeviceSummary}" FontSize="{DynamicResource Font.Size.Caption}" Margin="15,0,0,0" TextTrimming="CharacterEllipsis"/>
@@ -234,7 +241,7 @@
     <ItemsControl.ItemTemplate>
      <DataTemplate>
       <Grid Width="{Binding Width}" AllowDrop="True" Drop="DropColumn">
-      <Button PreviewMouseLeftButtonDown="StartColumn" PreviewMouseMove="DragColumn" PreviewKeyDown="ColumnKey" Tag="{Binding Arrow}" ToolTip="{Binding Hint}"
+      <Button PreviewMouseLeftButtonDown="StartColumn" PreviewMouseMove="DragColumn" PreviewKeyDown="ColumnKey" Tag="{Binding Direction}" ToolTip="{Binding Hint}"
               AutomationProperties.Name="{Binding Title}" CommandParameter="{Binding Key}"
               Command="{Binding DataContext.SortCommand, RelativeSource={RelativeSource AncestorType=UserControl}}">
        <StackPanel>
@@ -284,8 +291,11 @@
        </ItemsControl.ItemTemplate>
       </ItemsControl>
       <DockPanel x:Name="Identity">
-       <Button x:Name="Expand" Width="24" MinHeight="22" Padding="0" FontSize="{DynamicResource Font.Size.L}" Content="{Binding Arrow}" AutomationProperties.Name="{Binding Name}"
-               Command="{Binding DataContext.ExpandCommand, RelativeSource={RelativeSource AncestorType=ListBox}}" CommandParameter="{Binding Group}"/>
+       <Button x:Name="Expand" Background="Transparent" BorderThickness="0" Width="24" MinHeight="22" Padding="0" ToolTip="{Binding ExpandLabel}" AutomationProperties.Name="{Binding ExpandLabel, TargetNullValue=''}"
+               Command="{Binding DataContext.ExpandCommand, RelativeSource={RelativeSource AncestorType=ListBox}}" CommandParameter="{Binding Group}">
+        <ks:VectorIcon x:Name="Disclosure" Width="13" Height="13" VerticalAlignment="Center" HorizontalAlignment="Center"
+                       Glyph="{x:Static ks:IconKind.ChevronRight}" IsHitTestVisible="False"/>
+       </Button>
        <Grid x:Name="IconBox" Height="18" Width="18" Margin="5,0,2,0">
         <Path x:Name="Fallback" Stroke="{DynamicResource Fg.Secondary}" Stretch="Uniform" Data="M1,3 H17 V15 H1 Z M1,6 H17" StrokeThickness="1.5" Visibility="Collapsed"/>
         <Image Source="{Binding Icon}" RenderOptions.BitmapScalingMode="HighQuality"/>
@@ -302,6 +312,9 @@
       <DataTrigger Binding="{Binding Group}" Value="{x:Null}">
        <Setter TargetName="Expand" Property="Visibility" Value="Collapsed"/>
       </DataTrigger>
+      <DataTrigger Binding="{Binding Expanded}" Value="True">
+       <Setter TargetName="Disclosure" Property="Glyph" Value="{x:Static ks:IconKind.ChevronDown}"/>
+      </DataTrigger>
       <DataTrigger Binding="{Binding Pinned}" Value="True">
        <Setter TargetName="Stripe" Property="Opacity" Value="1"/>
        <Setter TargetName="Stripe" Property="BorderBrush" Value="{DynamicResource Accent.Primary}"/>
@@ -311,12 +324,11 @@
        <Setter TargetName="NameText" Property="Foreground" Value="{DynamicResource Accent.Text}"/>
        <Setter TargetName="NameText" Property="FontWeight" Value="Bold"/>
       </DataTrigger>
-      <DataTrigger Binding="{Binding Child}" Value="True"><Setter TargetName="Identity" Property="Margin" Value="18,0,0,0"/></DataTrigger>
+      <DataTrigger Binding="{Binding Child}" Value="True"><Setter TargetName="Identity" Property="Margin" Value="38,0,0,0"/></DataTrigger>
       <DataTrigger Binding="{Binding DataContext.Preferences.CompactProcesses, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
        <Setter TargetName="RowGrid" Property="MinHeight" Value="21"/>
        <Setter TargetName="Expand" Property="MinHeight" Value="18"/>
        <Setter TargetName="Expand" Property="Height" Value="18"/>
-       <Setter TargetName="Expand" Property="FontSize" Value="12"/>
        <Setter TargetName="IconBox" Property="Height" Value="16"/>
        <Setter TargetName="IconBox" Property="Width" Value="16"/>
       </DataTrigger>
