@@ -10,6 +10,24 @@ public sealed class ProcessPageTests
         { HasCpuRate = known, HasReadRate = known, HasWriteRate = known };
 
     [Test]
+    [Arguments("Pid")]
+    [Arguments("Cpu")]
+    [Arguments("Memory")]
+    [Arguments("Io")]
+    public async Task SortingRestoresGroupingForNameOnly(string column)
+    {
+        var page = new ProcessesViewModel();
+        page.Display([Entry(1, "app"), Entry(2, "app")], DateTimeOffset.UtcNow, new HashSet<int>());
+        foreach (var key in new[] { column, column, "Name", "Name" })
+        {
+            page.Grouped = key != "Name";
+            page.SortCommand.Execute(key);
+            await Assert.That(page.Grouped).IsEqualTo(key == "Name");
+            await Assert.That(page.Rows.Count(row => !row.Heading)).IsEqualTo(key == "Name" ? 1 : 2);
+        }
+    }
+
+    [Test]
     public async Task BarsCompareWithVisibleMaximumAndIgnoreUnknownRates()
     {
         var page = new ProcessesViewModel { Grouped = false };

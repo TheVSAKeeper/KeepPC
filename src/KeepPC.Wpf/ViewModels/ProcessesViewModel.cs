@@ -79,6 +79,7 @@ public sealed partial class ProcessesViewModel : ObservableObject
     {
         _descending = key == _sort ? !_descending : key != "Name" && key != "Pid";
         _sort = key;
+        SetProperty(ref _grouped, key == "Name", nameof(Grouped));
         OnPropertyChanged(nameof(SortKey));
         OnPropertyChanged(nameof(NameLabel));
         OnPropertyChanged(nameof(PidLabel));
