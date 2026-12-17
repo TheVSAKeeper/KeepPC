@@ -23,6 +23,10 @@ public static class WindowsSampler
         pdh.Add("disk_write", @"\PhysicalDisk(*)\Disk Write Bytes/sec");
         pdh.Add("disk_queue", @"\PhysicalDisk(*)\Current Disk Queue Length");
         pdh.Add("disk_active", @"\PhysicalDisk(*)\% Disk Time");
+        pdh.Add("net_rx", @"\Network Interface(*)\Bytes Received/sec");
+        pdh.Add("net_tx", @"\Network Interface(*)\Bytes Sent/sec");
+        pdh.Add("gpu_engine", @"\GPU Engine(*)\Utilization Percentage");
+        pdh.Add("gpu_memory", @"\GPU Adapter Memory(*)\Dedicated Usage");
         pdh.Add("search_wait", @"\Search Gatherer Projects(1~SystemIndex)\Waiting Documents");
         pdh.Add("search_inprog", @"\Search Gatherer Projects(1~SystemIndex)\Documents in Progress");
 
@@ -129,7 +133,11 @@ public static class WindowsSampler
             Diagnostics.Round(diskQueue.TryGetValue(n, out var diskQueueValue) ? diskQueueValue : (double?)null, 1),
             Diagnostics.Round(diskActive.TryGetValue(n, out var diskActiveValue) ? diskActiveValue : (double?)null, 0))).ToList();
 
-        return new LiveSample(captured, elapsed, cpu, memory, physicalDisks.AsReadOnly(), liveProcs.AsReadOnly(), pdh.ReadScalar("search_wait"), pdh.ReadScalar("search_inprog"));
+        return new LiveSample(captured, elapsed, cpu, memory, physicalDisks.AsReadOnly(), liveProcs.AsReadOnly(), pdh.ReadScalar("search_wait"), pdh.ReadScalar("search_inprog"))
+        {
+            Devices = DeviceActivity.FromCounters(pdh.ReadArray("net_rx"), pdh.ReadArray("net_tx"),
+                pdh.ReadArray("gpu_engine"), pdh.ReadArray("gpu_memory"))
+        };
     }
 
     private sealed record RawProc(

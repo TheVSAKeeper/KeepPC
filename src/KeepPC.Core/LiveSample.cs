@@ -8,4 +8,7 @@ public sealed record LiveSample(
     IReadOnlyList<PhysicalDiskSummary> PhysicalDisks,
     IReadOnlyList<ProcessLiveEntry> Processes,
     double? SearchWaitingDocuments,
-    double? SearchDocumentsInProgress);
+    double? SearchDocumentsInProgress)
+{
+    public DeviceActivity Devices { get; init; } = new([], []);
+}

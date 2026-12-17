@@ -23,6 +23,9 @@ public static class HistoryAnalysis
         AddPeak("ProcessCPU", p => p.TopCpu.FirstOrDefault()?.CpuPct);
         AddPeak("ProcessIO", p => p.TopIo.FirstOrDefault() is { } io ? io.ReadKbPerSec + io.WriteKbPerSec : null);
         AddPeak("DiskRead", p => p.PhysicalDisks.Max(d => d.ReadMbPerSec));
+        AddPeak("GPU", p => p.Devices.Graphics.Max(g => g.BusyPct));
+        AddPeak("NetworkReceive", p => p.Devices.Network.Max(n => n.ReceiveBps));
+        AddPeak("NetworkSend", p => p.Devices.Network.Max(n => n.SendBps));
         AddPeak("DiskWrite", p => p.PhysicalDisks.Max(d => d.WriteMbPerSec));
         return report with
         {

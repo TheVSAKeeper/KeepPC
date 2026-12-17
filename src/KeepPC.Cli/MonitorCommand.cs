@@ -94,6 +94,10 @@ internal static class MonitorCommand
                 foreach (var cpu in point.TopCpu) Console.WriteLine($"  CPU {cpu.Name} ({cpu.Pid}) {cpu.CpuPct:F1}%");
                 foreach (var io in point.TopIo) Console.WriteLine($"  I/O {io.Name} ({io.Pid}) R={io.ReadKbPerSec:F1} W={io.WriteKbPerSec:F1} KB/s");
                 foreach (var memory in point.TopMemory) Console.WriteLine($"  Private {memory.Name} ({memory.Pid}) {memory.PrivateMemoryMb:F1} MB");
+                foreach (var gpu in point.Devices.Graphics)
+                    Console.WriteLine($"  GPU {gpu.Id} {gpu.BusyPct?.ToString("F1") ?? "н/д"}%");
+                foreach (var net in point.Devices.Network)
+                    Console.WriteLine($"  {net.Name} RX={net.ReceiveBps?.ToString("F0") ?? "н/д"} TX={net.SendBps?.ToString("F0") ?? "н/д"} bit/s");
                 foreach (var disk in point.PhysicalDisks)
                     Console.WriteLine($"  {disk.Name} R={disk.ReadMbPerSec?.ToString("F2") ?? "н/д"} W={disk.WriteMbPerSec?.ToString("F2") ?? "н/д"} MB/s");
                 foreach (var anomaly in point.Anomalies) Console.WriteLine($"  {anomaly.Summary}");

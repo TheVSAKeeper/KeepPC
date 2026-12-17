@@ -7,6 +7,7 @@ public sealed record HistoryPoint(long Sequence, DateTimeOffset CapturedAtUtc, T
     int ProcessCount, IReadOnlyList<ProcessLiveEntry> TopCpu, IReadOnlyList<ProcessLiveEntry> TopIo,
     IReadOnlyList<ProcessLiveEntry> TopMemory, IReadOnlyList<AnomalyItem> Anomalies)
 {
+    public DeviceActivity Devices { get; init; } = new([], []);
     public IReadOnlyList<string> PeakMetrics { get; init; } = [];
 }
 
@@ -70,7 +71,8 @@ internal sealed class SampleHistory(TimeSpan period, TimeSpan retention, TimePro
                 processes.Where(p => p.HasReadRate == true && p.HasWriteRate == true)
                     .OrderByDescending(p => p.ReadKbPerSec + p.WriteKbPerSec).Take(query.Top).ToArray(),
                 processes.OrderByDescending(p => p.PrivateMemoryMb).Take(query.Top).ToArray(),
-                Diagnostics.EvaluateSnapshotAnomalies(sample.Cpu, sample.Memory, [], sample.PhysicalDisks, processes));
+                Diagnostics.EvaluateSnapshotAnomalies(sample.Cpu, sample.Memory, [], sample.PhysicalDisks, processes))
+            { Devices = sample.Devices };
         }).ToArray();
         return new HistoryReport(1, _session, last, period, retention, oldest, latest, points);
     }
