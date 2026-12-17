@@ -19,22 +19,22 @@ public static class ConsoleFormatter
     {
         var sb = new StringBuilder();
         sb.AppendLine($"Snapshot {r.CapturedAtLocal:yyyy-MM-dd HH:mm:ss} ({r.SampleSeconds}s) | Procs: {r.ProcessCount}");
-        sb.AppendLine($"CPU: ProcTime={r.Cpu.ProcessorTimePct:F1}% | ProcUtil={r.Cpu.ProcessorUtilityPct:F1}% | Freq={r.Cpu.FrequencyMhz:F0} MHz ({r.Cpu.LogicalProcessors} thr)");
-        sb.AppendLine($"RAM: {r.Memory.UsedGb:F1}/{r.Memory.TotalGb:F1} GB (Free {r.Memory.FreeGb:F1} GB) | Commit: {r.Memory.CommitUsedGb:F1}/{r.Memory.CommitTotalGb:F1} GB | ModList: {r.Memory.ModifiedPageListMb:F0} MB | PageWrites/s: {r.Memory.PageWritesPerSec:F0}");
+        sb.AppendLine($"CPU: ProcTime={r.Cpu.ProcessorTimePct?.ToString("F1") ?? "n/a"}% | ProcUtil={r.Cpu.ProcessorUtilityPct?.ToString("F1") ?? "n/a"}% | Freq={r.Cpu.FrequencyMhz?.ToString("F0") ?? "n/a"} MHz ({r.Cpu.LogicalProcessors} thr)");
+        sb.AppendLine($"RAM: {r.Memory.UsedGb:F1}/{r.Memory.TotalGb:F1} GB (Free {r.Memory.FreeGb:F1} GB) | Commit: {r.Memory.CommitUsedGb:F1}/{r.Memory.CommitTotalGb:F1} GB | ModList: {r.Memory.ModifiedPageListMb?.ToString("F0") ?? "n/a"} MB | PageWrites/s: {r.Memory.PageWritesPerSec?.ToString("F0") ?? "n/a"}");
         if (r.Gpu is not null)
         {
             sb.AppendLine($"GPU: {r.Gpu.Name} | {r.Gpu.TempC:F1} C | {r.Gpu.PowerW:F1} W | GPU {r.Gpu.UtilizationPct:F0}% | VRAM {r.Gpu.VramUsedMb:F0}/{r.Gpu.VramTotalMb:F0} MB");
         }
 
         sb.AppendLine("Volumes: " + string.Join(" | ", r.Volumes.Select(v => $"{v.Drive} {v.FreeGb:F1}/{v.SizeGb:F0} GB ({v.FreePct:F1}%)")));
-        var activeDisks = r.PhysicalDisks.Where(d => d.ReadMbPerSec + d.WriteMbPerSec > 0.05 || d.QueueLength > 0).ToList();
+        var activeDisks = r.PhysicalDisks.Where(d => (d.ReadMbPerSec ?? 0) + (d.WriteMbPerSec ?? 0) > 0.05 || d.QueueLength > 0).ToList();
         if (activeDisks.Count > 0)
         {
-            sb.AppendLine("Active disks: " + string.Join(" | ", activeDisks.Select(d => $"{d.Name} R={d.ReadMbPerSec:F2} W={d.WriteMbPerSec:F2} MB/s Q={d.QueueLength:F0}")));
+            sb.AppendLine("Active disks: " + string.Join(" | ", activeDisks.Select(d => $"{d.Name} R={d.ReadMbPerSec?.ToString("F2") ?? "n/a"} W={d.WriteMbPerSec?.ToString("F2") ?? "n/a"} MB/s Q={d.QueueLength?.ToString("F0") ?? "n/a"}")));
         }
         else
         {
-            sb.AppendLine("Active disks: idle");
+            sb.AppendLine(r.PhysicalDisks.Count == 0 || r.PhysicalDisks.Any(d => d.ReadMbPerSec is null || d.WriteMbPerSec is null || d.QueueLength is null) ? "Active disks: incomplete data" : "Active disks: idle");
         }
 
         AppendAnomalies(sb, r.Anomalies);
@@ -47,7 +47,7 @@ public static class ConsoleFormatter
     public static string FormatDisk(DiskReport r)
     {
         var sb = new StringBuilder();
-        sb.AppendLine($"Disk report {r.CapturedAtLocal:yyyy-MM-dd HH:mm:ss} | ModPageList={r.ModifiedPageListMb:F0} MB | PageWrites/s={r.PageWritesPerSec:F0}");
+        sb.AppendLine($"Disk report {r.CapturedAtLocal:yyyy-MM-dd HH:mm:ss} | ModPageList={r.ModifiedPageListMb?.ToString("F0") ?? "n/a"} MB | PageWrites/s={r.PageWritesPerSec?.ToString("F0") ?? "n/a"}");
         foreach (var v in r.Volumes)
         {
             sb.AppendLine($"  Vol {v.Drive} ({v.Label}): free {v.FreeGb:F1} / {v.SizeGb:F0} GB ({v.FreePct:F1}%)");
@@ -55,7 +55,7 @@ public static class ConsoleFormatter
 
         foreach (var d in r.PhysicalDisks)
         {
-            sb.AppendLine($"  Disk {d.Name}: R={d.ReadMbPerSec:F2} MB/s W={d.WriteMbPerSec:F2} MB/s Q={d.QueueLength:F0} Active={d.ActivePct:F0}%");
+            sb.AppendLine($"  Disk {d.Name}: R={d.ReadMbPerSec?.ToString("F2") ?? "n/a"} MB/s W={d.WriteMbPerSec?.ToString("F2") ?? "n/a"} MB/s Q={d.QueueLength?.ToString("F0") ?? "n/a"} Active={d.ActivePct?.ToString("F0") ?? "n/a"}%");
         }
 
         sb.AppendLine($"SearchIndexer: PID={r.SearchIndexer.Pid?.ToString() ?? "-"} Read={r.SearchIndexer.TotalReadMb:F1}MB Write={r.SearchIndexer.TotalWriteMb:F1}MB Waiting={r.SearchIndexer.WaitingDocuments?.ToString("F0") ?? "-"} Windows.db={r.SearchIndexer.WindowsDb.SizeMb:F1}MB");
@@ -92,7 +92,7 @@ public static class ConsoleFormatter
     {
         var sb = new StringBuilder();
         sb.AppendLine($"Hardware {r.CapturedAtLocal:yyyy-MM-dd HH:mm:ss}");
-        sb.AppendLine($"CPU: ProcTime={r.Cpu.ProcessorTimePct:F1}% | ProcUtil={r.Cpu.ProcessorUtilityPct:F1}% | Freq={r.Cpu.FrequencyMhz:F0} MHz");
+        sb.AppendLine($"CPU: ProcTime={r.Cpu.ProcessorTimePct?.ToString("F1") ?? "n/a"}% | ProcUtil={r.Cpu.ProcessorUtilityPct?.ToString("F1") ?? "n/a"}% | Freq={r.Cpu.FrequencyMhz?.ToString("F0") ?? "n/a"} MHz");
         sb.AppendLine($"Power: {r.ActivePowerScheme}");
         if (r.Gpu is not null)
         {
@@ -332,5 +332,5 @@ public static class ConsoleFormatter
         }
     }
 
-    private static string Signed(double value) => value >= 0 ? $"+{value:F1}" : $"{value:F1}";
+    private static string Signed(double? value) => value is null ? "n/a" : value >= 0 ? $"+{value:F1}" : $"{value:F1}";
 }

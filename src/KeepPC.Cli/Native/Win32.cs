@@ -250,7 +250,10 @@ internal static class Win32
     internal static MemoryStatusEx GetMemoryStatus()
     {
         var status = new MemoryStatusEx { Length = (uint)Marshal.SizeOf<MemoryStatusEx>() };
-        GlobalMemoryStatusEx(ref status);
+        if (!GlobalMemoryStatusEx(ref status))
+        {
+            throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+        }
         return status;
     }
 
@@ -392,26 +395,28 @@ internal sealed class PdhSampler : IDisposable
         }
     }
 
-    internal bool Collect()
+    private bool _collected;
+
+    internal void Collect()
     {
-        return _query != nint.Zero && Win32.PdhCollectQueryData(_query) == 0;
+        _collected = _query != nint.Zero && Win32.PdhCollectQueryData(_query) == 0;
     }
 
     internal double? ReadScalar(string key)
     {
-        if (!_counters.TryGetValue(key, out var handle))
+        if (!_collected || !_counters.TryGetValue(key, out var handle))
         {
             return null;
         }
 
         var status = Win32.PdhGetFormattedCounterValue(handle, Win32.PdhFmtDouble, out _, out var value);
-        return status == 0 && value.CStatus == 0 ? value.DoubleValue : null;
+        return status == 0 && value.CStatus is 0 or 1 ? value.DoubleValue : null;
     }
 
     internal Dictionary<string, double> ReadArray(string key)
     {
         var result = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
-        if (!_counters.TryGetValue(key, out var handle))
+        if (!_collected || !_counters.TryGetValue(key, out var handle))
         {
             return result;
         }
@@ -435,7 +440,7 @@ internal sealed class PdhSampler : IDisposable
             for (var i = 0; i < count; i++)
             {
                 var item = Marshal.PtrToStructure<Win32.PdhFmtCounterValueItem>(buf + i * itemSize);
-                if (item.FmtValue.CStatus != 0)
+                if (item.FmtValue.CStatus is not (0 or 1))
                 {
                     continue;
                 }

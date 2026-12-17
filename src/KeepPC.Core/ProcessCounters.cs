@@ -1,6 +1,6 @@
 using System.Diagnostics;
 
-namespace KeepPC.Cli.Collectors;
+namespace KeepPC.Core;
 
 public readonly record struct ProcessCounters(long Creation, long Timestamp, long CpuTicks,
     ulong? ReadBytes, ulong? WriteBytes)

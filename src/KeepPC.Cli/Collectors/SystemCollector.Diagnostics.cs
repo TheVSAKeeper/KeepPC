@@ -134,18 +134,26 @@ public static partial class SystemCollector
                 PowerOnHours = if ($pd) { $pd.Hours } else { $null }
               }
             }
-            @($out) | ConvertTo-Json -Compress
+            ConvertTo-Json -InputObject @($out) -Compress
             """;
 
         var psExe = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), @"WindowsPowerShell\v1.0\powershell.exe");
         var psRun = ProcessRunner.Run(File.Exists(psExe) ? psExe : "powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", psScript], timeoutMs: 12000);
-        var disks = psRun.ExitCode == 0 ? ParseStorageDisksJson(psRun.StdOut) : [];
+        var disks = psRun.ExitCode == 0 ? TryParseStorageDisks(psRun.StdOut) : null;
 
         var vssRun = ProcessRunner.Run("vssadmin.exe", ["list", "shadowstorage"], timeoutMs: 5000);
         var vss = vssRun.ExitCode == 0 ? ParseVssShadowStorage(vssRun.StdOut) : [];
 
-        var anomalies = EvaluateStorageAnomalies(disks);
-        return new StorageReport(DateTimeOffset.Now, disks, vss, anomalies);
+        var anomalies = EvaluateStorageAnomalies(disks ?? []);
+        if (disks is null)
+        {
+            anomalies.Add(new(AnomalySeverity.Warning, "StorageUnavailable", "Не удалось получить сведения о физических дисках."));
+        }
+        if (vssRun.ExitCode != 0)
+        {
+            anomalies.Add(new(AnomalySeverity.Warning, "VssUnavailable", "Не удалось получить сведения о теневых копиях."));
+        }
+        return new StorageReport(DateTimeOffset.Now, disks ?? [], vss, anomalies);
     }
 
     public static ErrorsReport CollectErrors(int days = 7, int top = 10, int maxEventsPerLog = 1000)
@@ -329,11 +337,11 @@ public static partial class SystemCollector
         return new ServicesReport(DateTimeOffset.Now, keyServices, auditPolicy, brokenAuto, duplicates, anomalies);
     }
 
-    public static List<DiskHealthEntry> ParseStorageDisksJson(string json)
+    public static List<DiskHealthEntry>? TryParseStorageDisks(string json)
     {
         if (string.IsNullOrWhiteSpace(json))
         {
-            return [];
+            return null;
         }
 
         var trimmed = json.Trim();
@@ -352,10 +360,14 @@ public static partial class SystemCollector
             {
                 list.Add(ParseDiskHealthElement(doc.RootElement));
             }
+            else
+            {
+                return null;
+            }
         }
         catch
         {
-            return [];
+            return null;
         }
 
         return list.OrderBy(d => d.Number).ToList();

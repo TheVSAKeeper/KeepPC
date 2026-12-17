@@ -5,4 +5,8 @@
     <AssemblyName>keeppc</AssemblyName>
     <RootNamespace>KeepPC.Cli</RootNamespace>
   </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../KeepPC.Core/KeepPC.Core.csproj" />
+    <Using Include="KeepPC.Core" />
+  </ItemGroup>
 </Project>

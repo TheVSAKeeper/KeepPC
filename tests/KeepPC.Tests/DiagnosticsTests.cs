@@ -1,3 +1,4 @@
+using KeepPC.Core;
 using KeepPC.Cli.Collectors;
 using KeepPC.Cli.Models;
 
@@ -5,6 +6,16 @@ namespace KeepPC.Tests;
 
 public sealed class DiagnosticsTests
 {
+    [Test]
+    [Arguments(null, 50d, false)]
+    [Arguments(50d, null, false)]
+    [Arguments(0d, 35d, true)]
+    [Arguments(0d, 34.9d, false)]
+    public async Task CpuSkew(double? time, double? utility, bool expected)
+    {
+        await Assert.That(Diagnostics.HasCpuSkew(new CpuSummary(time, utility, null, 8))).IsEqualTo(expected);
+    }
+
     [Test]
     public async Task ProcessRates()
     {
@@ -59,7 +70,7 @@ public sealed class DiagnosticsTests
             new ProcessLiveEntry(3416, 1, "NVDisplay.Container", "services", true, 1.0, 50, 60, 400, 12, 0, 40_000, 0.3, 1520.0),
             new ProcessLiveEntry(3848, 1, "WindowsTerminal", "explorer", true, 1.0, 1200, 5300, 2400, 150, 0, 0, 0, 0)
         };
-        var anomalies = SystemCollector.EvaluateSnapshotAnomalies(cpu, mem, vols, disks, procs);
+        var anomalies = Diagnostics.EvaluateSnapshotAnomalies(cpu, mem, vols, disks, procs);
         await Assert.That(anomalies.Any(a => a.Category == "DiskSpace" && a.Severity == AnomalySeverity.Critical)).IsTrue().Because("Flags critical disk space < 10%");
         await Assert.That(anomalies.Any(a => a.Category == "ProcessWrite" && a.Severity == AnomalySeverity.Critical)).IsTrue().Because("Flags heavy SSD writer process");
         await Assert.That(anomalies.Any(a => a.Category == "CpuCounter" && a.Severity == AnomalySeverity.Warning)).IsTrue().Because("Flags ProcTime vs ProcUtil skew >= 35%");
@@ -114,6 +125,16 @@ public sealed class DiagnosticsTests
     }
 
     [Test]
+    [Arguments("[]", true)]
+    [Arguments("", false)]
+    [Arguments("invalid", false)]
+    [Arguments("null", false)]
+    public async Task StorageAvailability(string json, bool available)
+    {
+        await Assert.That(SystemCollector.TryParseStorageDisks(json) is not null).IsEqualTo(available);
+    }
+
+    [Test]
     public async Task Storage()
     {
         var storageJson = """
@@ -121,7 +142,7 @@ public sealed class DiagnosticsTests
           {"Number":1,"FriendlyName":"Samsung 990 PRO","BusType":"NVMe","MediaType":"SSD","SizeGb":1863.0,"UnallocatedGb":279.5,"HealthStatus":"Healthy","WearPct":85,"TempC":62,"ReadErrorsUncorrected":0,"WriteErrorsUncorrected":0,"PowerOnHours":100}
         ]
         """;
-        var parsedDisks = SystemCollector.ParseStorageDisksJson(storageJson);
+        var parsedDisks = SystemCollector.TryParseStorageDisks(storageJson) ?? throw new InvalidDataException();
         var storageAnomalies = SystemCollector.EvaluateStorageAnomalies(parsedDisks);
         await Assert.That(parsedDisks.Count == 1 && Math.Abs(parsedDisks[0].UnallocatedGb - 279.5) < 0.01 && parsedDisks[0].WearPct == 85).IsTrue().Because("ParseStorageDisksJson extracts disk health and unallocated space");
         await Assert.That(storageAnomalies.Any(a => a.Category == "StorageWear") && storageAnomalies.Any(a => a.Category == "StorageTemp")).IsTrue().Because("EvaluateStorageAnomalies flags wear and temperature thresholds");

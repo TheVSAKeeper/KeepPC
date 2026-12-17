@@ -52,7 +52,7 @@ public static partial class SystemCollector
             .Take(8)
             .ToList();
 
-        var anomalies = EvaluateSnapshotAnomalies(sample.Cpu, sample.Memory, volumes, sample.PhysicalDisks, sample.Processes);
+        var anomalies = Diagnostics.EvaluateSnapshotAnomalies(sample.Cpu, sample.Memory, volumes, sample.PhysicalDisks, sample.Processes);
 
         return new SnapshotReport(
             DateTimeOffset.Now,
@@ -190,7 +190,7 @@ public static partial class SystemCollector
             .ToList();
 
         var anomalies = new List<AnomalyItem>();
-        if (Math.Abs(sample.Cpu.ProcessorUtilityPct - sample.Cpu.ProcessorTimePct) >= 35)
+        if (Diagnostics.HasCpuSkew(sample.Cpu))
         {
             anomalies.Add(new AnomalyItem(
                 AnomalySeverity.Warning,
@@ -309,84 +309,13 @@ public static partial class SystemCollector
         return new SnapshotDiffReport(
             before.CapturedAtLocal,
             after.CapturedAtLocal,
-            Math.Round(after.Cpu.ProcessorTimePct - before.Cpu.ProcessorTimePct, 1),
-            Math.Round(after.Cpu.ProcessorUtilityPct - before.Cpu.ProcessorUtilityPct, 1),
+            Diagnostics.Round(after.Cpu.ProcessorTimePct - before.Cpu.ProcessorTimePct, 1),
+            Diagnostics.Round(after.Cpu.ProcessorUtilityPct - before.Cpu.ProcessorUtilityPct, 1),
             Math.Round(after.Memory.UsedGb - before.Memory.UsedGb, 2),
             after.ProcessCount - before.ProcessCount,
             volDeltas,
             resolved,
             added);
-    }
-
-    public static List<AnomalyItem> EvaluateSnapshotAnomalies(
-        CpuSummary cpu,
-        MemorySummary memory,
-        IReadOnlyList<VolumeSummary> volumes,
-        IReadOnlyList<PhysicalDiskSummary> disks,
-        IReadOnlyList<ProcessLiveEntry> processes)
-    {
-        var items = new List<AnomalyItem>();
-
-        foreach (var v in volumes)
-        {
-            if (v.FreePct < 10.0)
-            {
-                items.Add(new AnomalyItem(AnomalySeverity.Critical, "DiskSpace", $"Диск {v.Drive} свободно {v.FreeGb:F1} ГБ ({v.FreePct:F1}% < 10%)"));
-            }
-            else if (v.FreePct < 15.0)
-            {
-                items.Add(new AnomalyItem(AnomalySeverity.Warning, "DiskSpace", $"Диск {v.Drive} свободно {v.FreeGb:F1} ГБ ({v.FreePct:F1}% < 15%)"));
-            }
-        }
-
-        foreach (var d in disks.Where(d => d.WriteMbPerSec >= 30.0 || d.QueueLength >= 4.0))
-        {
-            items.Add(new AnomalyItem(
-                d.WriteMbPerSec >= 80.0 ? AnomalySeverity.Critical : AnomalySeverity.Warning,
-                "DiskIO",
-                $"Диск {d.Name}: запись {d.WriteMbPerSec:F1} МБ/с, очередь {d.QueueLength:F0}"));
-        }
-
-        foreach (var p in processes.Where(p => p.TotalWriteGb >= 50.0 || p.WriteKbPerSec >= 10_240.0).OrderByDescending(p => p.WriteKbPerSec).Take(5))
-        {
-            items.Add(new AnomalyItem(
-                p.TotalWriteGb >= 200.0 || p.WriteKbPerSec >= 25_600.0 ? AnomalySeverity.Critical : AnomalySeverity.Warning,
-                "ProcessWrite",
-                $"{p.Name} (PID {p.Pid}): текущая запись {p.WriteKbPerSec / 1024.0:F1} МБ/с, накоплено {p.TotalWriteGb:F1} ГБ"));
-        }
-
-        if (Math.Abs(cpu.ProcessorUtilityPct - cpu.ProcessorTimePct) >= 35.0)
-        {
-            items.Add(new AnomalyItem(
-                AnomalySeverity.Warning,
-                "CpuCounter",
-                $"Перекос счётчиков ЦП: ProcTime={cpu.ProcessorTimePct:F0}% vs ProcUtil={cpu.ProcessorUtilityPct:F0}%"));
-        }
-
-        foreach (var p in processes.Where(p => p.PrivateMemoryMb >= 2048.0 && p.PrivateMemoryMb >= p.WorkingSetMb * 2.0).Take(3))
-        {
-            items.Add(new AnomalyItem(
-                AnomalySeverity.Warning,
-                "Memory",
-                $"{p.Name} (PID {p.Pid}): PrivateMemory {p.PrivateMemoryMb:F0} МБ при WorkingSet {p.WorkingSetMb:F0} МБ"));
-        }
-
-        var oneCore = 100.0 / Math.Max(1, cpu.LogicalProcessors);
-        var heavySpinners = processes.Where(p => p.CpuPct >= oneCore * 0.9 && p.Threads <= 8 && p.PrivateMemoryMb >= 512.0).ToList();
-        if (heavySpinners.Count > 0)
-        {
-            items.Add(new AnomalyItem(
-                AnomalySeverity.Warning,
-                "CpuSpinner",
-                $"Процессы с загрузкой ~1 ядра и >512 МБ RAM: {string.Join(", ", heavySpinners.Select(p => $"{p.Name}({p.Pid})"))}"));
-        }
-
-        if (memory.FreeGb < 4.0)
-        {
-            items.Add(new AnomalyItem(AnomalySeverity.Warning, "Memory", $"Мало свободной RAM: {memory.FreeGb:F1} ГБ из {memory.TotalGb:F1} ГБ"));
-        }
-
-        return items;
     }
 
     public static GpuSummary? ParseNvidiaSmiCsv(string stdout)
@@ -553,29 +482,29 @@ public static partial class SystemCollector
             Math.Round(freeRam, 1),
             Math.Round(totalCommit, 1),
             Math.Round(totalCommit - freeCommit, 1),
-            Math.Round((pdh.ReadScalar("mem_mod") ?? 0) / Mb, 0),
-            Math.Round(pdh.ReadScalar("mem_pgw") ?? 0, 1));
+            Diagnostics.Round(pdh.ReadScalar("mem_mod") / Mb, 0),
+            Diagnostics.Round(pdh.ReadScalar("mem_pgw"), 1));
 
         var cpu = new CpuSummary(
-            Math.Round(pdh.ReadScalar("cpu_time") ?? 0, 1),
-            Math.Round(pdh.ReadScalar("cpu_util") ?? 0, 1),
-            Math.Round(pdh.ReadScalar("cpu_freq") ?? 0, 0),
+            Diagnostics.Round(pdh.ReadScalar("cpu_time"), 1),
+            Diagnostics.Round(pdh.ReadScalar("cpu_util"), 1),
+            Diagnostics.Round(pdh.ReadScalar("cpu_freq"), 0),
             cores);
 
         var diskRead = pdh.ReadArray("disk_read");
         var diskWrite = pdh.ReadArray("disk_write");
         var diskQueue = pdh.ReadArray("disk_queue");
         var diskActive = pdh.ReadArray("disk_active");
-        var diskNames = diskRead.Keys.Union(diskWrite.Keys, StringComparer.OrdinalIgnoreCase)
+        var diskNames = diskRead.Keys.Concat(diskWrite.Keys).Concat(diskQueue.Keys).Concat(diskActive.Keys).Distinct(StringComparer.OrdinalIgnoreCase)
             .Where(n => !n.Equals("_Total", StringComparison.OrdinalIgnoreCase))
             .OrderBy(n => n, StringComparer.OrdinalIgnoreCase);
 
         var physicalDisks = diskNames.Select(n => new PhysicalDiskSummary(
             n,
-            Math.Round(diskRead.GetValueOrDefault(n) / Mb, 2),
-            Math.Round(diskWrite.GetValueOrDefault(n) / Mb, 2),
-            Math.Round(diskQueue.GetValueOrDefault(n), 1),
-            Math.Round(diskActive.GetValueOrDefault(n), 0))).ToList();
+            Diagnostics.Round(diskRead.TryGetValue(n, out var diskReadValue) ? diskReadValue / Mb : null, 2),
+            Diagnostics.Round(diskWrite.TryGetValue(n, out var diskWriteValue) ? diskWriteValue / Mb : null, 2),
+            Diagnostics.Round(diskQueue.TryGetValue(n, out var diskQueueValue) ? diskQueueValue : (double?)null, 1),
+            Diagnostics.Round(diskActive.TryGetValue(n, out var diskActiveValue) ? diskActiveValue : (double?)null, 0))).ToList();
 
         return new LiveSample(cpu, memory, physicalDisks, liveProcs, pdh.ReadScalar("search_wait"), pdh.ReadScalar("search_inprog"));
     }
@@ -689,7 +618,7 @@ public static partial class SystemCollector
         FileMetric nvlog,
         IReadOnlyList<EventLogFileSummary> eventLogs)
     {
-        var items = EvaluateSnapshotAnomalies(
+        var items = Diagnostics.EvaluateSnapshotAnomalies(
             new CpuSummary(0, 0, 0, Environment.ProcessorCount),
             memory,
             volumes,
