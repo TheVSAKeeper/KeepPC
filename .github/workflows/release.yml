@@ -1,0 +1,46 @@
+name: Release
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: keeppc-release
+  cancel-in-progress: false
+
+jobs:
+  draft:
+    if: github.ref == 'refs/heads/master'
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 11.0.x
+      - name: Check release tag
+        shell: pwsh
+        run: |
+          $v = ([xml](Get-Content Directory.Build.props -Raw)).Project.PropertyGroup.VersionPrefix
+          if ($v -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid version' }
+          if ((git rev-parse --verify "refs/tags/v$v^{commit}") -ne $env:GITHUB_SHA) { throw "Expected tag v$v on master HEAD" }
+          "VERSION=$v" >> $env:GITHUB_ENV
+      - run: ./verify.ps1
+        shell: pwsh
+      - run: ./publish.ps1 -Package
+        shell: pwsh
+      - name: Verify files and render release notes
+        shell: pwsh
+        run: ./.github/release-notes.ps1 -Repository $env:GITHUB_REPOSITORY
+      - name: Create draft with verified files
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "v$env:VERSION"
+          $dir = "bin/releases/$tag"
+          $files = @("$dir/KeepPC-$tag-win-x64-portable.exe", "$dir/keeppc.exe", "$dir/SHA256SUMS.txt", "$dir/update-manifest.json")
+          gh release create $tag @files --repo $env:GITHUB_REPOSITORY --verify-tag --draft --title "KeepPC $tag" --notes-file bin/release-body.md
