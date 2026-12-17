@@ -47,7 +47,7 @@ public sealed partial class ProcessesViewModel : ObservableObject
     public ProcessComparison Comparison { get; }
     public int PinCount => _selection.PinCount;
     public string PinLabel => $"Только закреплённые ({_selection.PinCount})";
-    public string CompareLabel => Comparing ? "К списку" : $"Сравнить ({_selection.Count})";
+    public string CompareLabel => $"Сравнить ({_selection.Count})";
     public bool CanCompare => _selection.Count >= 2;
     public bool HasComparison => _selection.Count > 0;
 
@@ -57,15 +57,7 @@ public sealed partial class ProcessesViewModel : ObservableObject
         Refresh();
     }
 
-    partial void OnComparingChanged(bool value)
-    {
-        _settings?.SetBool("wpf.processes.comparing", value);
-        OnPropertyChanged(nameof(CompareLabel));
-        Refresh();
-    }
-
-    [RelayCommand]
-    private void ToggleCompare() => Comparing = !Comparing && CanCompare;
+    partial void OnComparingChanged(bool value) => Refresh();
 
     [RelayCommand]
     private void ClearComparison()
@@ -97,8 +89,7 @@ public sealed partial class ProcessesViewModel : ObservableObject
         OnPropertyChanged(nameof(CompareLabel));
         OnPropertyChanged(nameof(CanCompare));
         OnPropertyChanged(nameof(HasComparison));
-        if (Comparing && !CanCompare) Comparing = false;
-        else Refresh();
+        Refresh();
     }
 
     public bool Active { get; set; }
@@ -170,12 +161,12 @@ public sealed partial class ProcessesViewModel : ObservableObject
     {
         if (Comparing)
         {
-            if (_point != null) Comparison.Observe(_selection.Selected(_entries), _point);
-            Status = $"{(_paused ? "Пауза   ·   " : "")}{_time}   ·   Разница относительно базового процесса";
+            if (_point != null) Comparison.Observe(_selection.Selected(_entries), _point, _details);
+            Status = $"{(_paused ? "Пауза   ·   " : "")}{_time}   ·   Выбрано процессов: {_selection.Count}";
             OnPropertyChanged(nameof(Status));
             return;
         }
-        Comparison.Reset();
+        if (!CanCompare) Comparison.Reset();
         var query = Search.Trim();
         var filtered = _entries.Where(p => p.Name.Contains(query, StringComparison.OrdinalIgnoreCase)
             || p.Pid.ToString().Contains(query, StringComparison.Ordinal)).ToArray();
@@ -341,7 +332,6 @@ public sealed partial class ProcessesViewModel : ObservableObject
         _settings = settings;
         Comparison = new(settings);
         _selection = new(settings);
-        _comparing = CanCompare && settings?.GetBool("wpf.processes.comparing", false) == true;
         _pinnedOnly = settings?.GetBool("wpf.processes.pinnedOnly", false) == true;
         _nameWidth = settings?.GetInt("wpf.processes.nameWidth", 0) is >= 100 and var width ? width : 0;
         _defaults = ProcessColumn.Create(settings, ColumnsChanged);
@@ -369,8 +359,8 @@ public sealed partial class ProcessesViewModel : ObservableObject
         _reading = true;
         try
         {
-            bool commands = VisibleColumns.Any(c => c.Key == "Command");
-            bool accounting = VisibleColumns.Any(c => c.Key is "Disk" or "Network" or "Power" or "Trend" or "Status");
+            bool commands = !Comparing && VisibleColumns.Any(c => c.Key == "Command");
+            bool accounting = !Comparing && VisibleColumns.Any(c => c.Key is "Disk" or "Network" or "Power" or "Trend" or "Status");
             var details = await Task.Run(() => _reader.Read(entries, commands, accounting));
             if (NeedsSample) Display(entries, point, WindowOwners.Read(), details);
         }

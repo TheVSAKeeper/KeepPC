@@ -24,7 +24,7 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
         new("monitor", "waiting"), new("monitor", "overview"), new("monitor", "network"),
         new("monitor", "total"), new("monitor", "graphics"), new("monitor", "disk"),
         new("monitor", "resource-list"), new("monitor", "resource-item"), new("monitor", "memory"), new("monitor", "cards"), new("monitor", "hover"), new("monitor", "cpu-hover"),
-        new("monitor", "offline"), new("processes", "compact"), new("processes", "processes"), new("processes", "expanded"), new("processes", "flat"), new("processes", "columns"), new("processes", "resources"), new("processes", "handles"), new("processes", "pinned"), new("processes", "compare"), new("settings", "appearance"), new("settings", "window"),
+        new("monitor", "offline"), new("processes", "compact"), new("processes", "processes"), new("processes", "expanded"), new("processes", "flat"), new("processes", "columns"), new("processes", "resources"), new("processes", "handles"), new("processes", "pinned"), new("processes", "compare"), new("processes", "differences"), new("processes", "comparison-options"), new("comparison", "empty-comparison"), new("settings", "appearance"), new("settings", "window"),
         new("settings", "updates"), new("settings", "sampling"), new("settings", "monitor"), new("logs", "logs"), new("diagnostics", "diagnostics"), new("about", "about")
     ];
 
@@ -78,7 +78,7 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
             page.Display(entries, point, entries.Take(2).Select(p => p.Pid).ToHashSet(), details);
             if (item.Name == "expanded" && page.Rows.FirstOrDefault(row => row.Group != null)?.Group is { } group)
                 page.ExpandCommand.Execute(group);
-            if (item.Name is "pinned" or "compare")
+            if (item.Name is "pinned" or "compare" or "differences" or "comparison-options")
             {
                 page.Grouped = false;
                 foreach (var row in page.Rows.Where(r => r.Instance != null).Take(2).ToArray())
@@ -88,13 +88,21 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
                 }
                 page.PinnedOnly = item.Name == "pinned";
             }
-            if (item.Name == "compare")
+            if (item.Name is "compare" or "differences" or "comparison-options")
             {
-                page.ToggleCompareCommand.Execute(null);
+                shell.OpenComparisonCommand.Execute(null);
+                page.Comparison.Options.Differences = item.Name == "differences";
+                page.Comparison.SettingsOpen = item.Name == "comparison-options";
+                if (item.Name == "differences")
+                {
+                    page.Comparison.Options.Compact = true;
+                    page.Comparison.Options.Graphs = false;
+                    page.Comparison.Options.Statistics = false;
+                }
                 foreach (var sample in _report.Samples.TakeLast(60))
                 {
                     var history = sample.TopMemory.Concat(sample.TopCpu).Concat(sample.TopIo).DistinctBy(p => p.Pid).ToArray();
-                    page.Display(history, sample, new HashSet<int>());
+                    page.Display(history, sample, new HashSet<int>(), details);
                 }
             }
         }
@@ -135,9 +143,11 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
         var shot = context.Save(item.Name);
         if (item.Name == "expanded" && shell.Processes.Rows.FirstOrDefault(row => row.Expanded)?.Group is { } expanded)
             shell.Processes.ExpandCommand.Execute(expanded);
-        if (item.Name is "pinned" or "compare")
+        if (item.Name is "pinned" or "compare" or "differences" or "comparison-options")
         {
             var page = shell.Processes;
+            page.Comparison.SettingsOpen = false;
+            page.Comparison.Options.ResetCommand.Execute(null);
             page.ClearComparisonCommand.Execute(null);
             page.PinnedOnly = false;
             foreach (var row in page.Rows.Where(row => row.Pinned).ToArray()) page.PinCommand.Execute(row);

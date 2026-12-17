@@ -256,6 +256,13 @@ public sealed class ShellTests
         await Assert.That(restored.Processes.Paused).IsTrue();
         await Assert.That(restored.Dashboard.Paused).IsFalse();
         await Assert.That(restored.Footer).IsEqualTo(restored.Processes.Status);
+        restored.OpenComparisonCommand.Execute(null);
+        await Assert.That(restored.IsComparison).IsTrue();
+        await Assert.That(restored.Processes.Comparing).IsTrue();
+        await Assert.That(restored.Processes.Active).IsTrue();
+        restored.ChooseProcessesCommand.Execute(null);
+        await Assert.That(restored.IsProcesses).IsTrue();
+        await Assert.That(restored.Processes.Comparing).IsFalse();
         restored.NavigateByKey("monitor");
         await Assert.That(restored.IsProcesses).IsFalse();
         await Assert.That(restored.Footer).IsEqualTo(restored.Dashboard.Footer);
@@ -268,7 +275,7 @@ public sealed class ShellTests
         using var services = App.ConfigureServices(new MemorySettings());
         var missing = ViewPairRule.MissingViews(typeof(App).Assembly,
             type => type == typeof(DashboardViewModel) || type == typeof(PreferencesViewModel) ||
-                type == typeof(ProcessesViewModel) || type == typeof(AboutViewModel) || type == typeof(DeferredPage));
+                type == typeof(ProcessComparison) || type == typeof(ProcessesViewModel) || type == typeof(AboutViewModel) || type == typeof(DeferredPage));
         await Assert.That(missing.Count).IsEqualTo(0).Because(RuleViolation.Report(missing));
     }
 

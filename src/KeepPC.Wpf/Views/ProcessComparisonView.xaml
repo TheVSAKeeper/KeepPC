@@ -1,0 +1,173 @@
+<UserControl x:Class="KeepPC.Wpf.Views.ProcessComparisonView"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:app="clr-namespace:KeepPC.Wpf"
+ xmlns:views="clr-namespace:KeepPC.Wpf.Views"
+ xmlns:ks="https://schemas.keepshell.dev/wpf"
+ Foreground="{DynamicResource Fg.Primary}">
+ <UserControl.Resources>
+  <views:ProcessBarScale x:Key="BarScale"/>
+  <Style TargetType="Button" BasedOn="{StaticResource Monitor.Button}">
+   <Setter Property="Padding" Value="9,4"/>
+  </Style>
+  <Style TargetType="CheckBox" BasedOn="{StaticResource {x:Type CheckBox}}">
+   <Setter Property="Margin" Value="0,5,16,5"/>
+  </Style>
+  <Style x:Key="Stat" TargetType="TextBlock">
+   <Setter Property="Height" Value="26"/>
+   <Setter Property="Padding" Value="0,3,8,0"/>
+   <Setter Property="TextAlignment" Value="Right"/>
+   <Setter Property="Typography.NumeralAlignment" Value="Tabular"/>
+   <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+  </Style>
+  <Style x:Key="Label" TargetType="TextBlock" BasedOn="{StaticResource Stat}">
+   <Setter Property="TextAlignment" Value="Left"/>
+   <Setter Property="Foreground" Value="{DynamicResource Fg.Secondary}"/>
+  </Style>
+ </UserControl.Resources>
+ <DockPanel>
+  <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+   <Button DockPanel.Dock="Right" Command="{Binding ToggleSettingsCommand}" ToolTip="Настроить сравнение">
+    <StackPanel Orientation="Horizontal">
+     <ks:VectorIcon Kind="Settings" Width="15" Height="15" VerticalAlignment="Center"/>
+     <TextBlock Text="Вид" Margin="6,0,0,0"/>
+    </StackPanel>
+   </Button>
+   <Button DockPanel.Dock="Right" Content="К процессам" Command="{Binding DataContext.ChooseProcessesCommand, RelativeSource={RelativeSource AncestorType=Window}}" Margin="0,0,6,0"/>
+   <CheckBox Content="Разница" VerticalAlignment="Center" IsChecked="{Binding Options.Differences}" Visibility="{Binding Ready, Converter={StaticResource BoolToVisibility}}" ToolTip="В таблице показывать разницу с выбранным процессом вместо текущих значений"/>
+  </DockPanel>
+  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+   <StackPanel>
+    <Border Visibility="{Binding SettingsOpen, Converter={StaticResource BoolToVisibility}}" Background="{DynamicResource Bg.Surface}" CornerRadius="7" Padding="12" Margin="0,0,0,12">
+     <StackPanel DataContext="{Binding Options}">
+      <DockPanel>
+       <Button DockPanel.Dock="Right" Content="Сбросить вид" Command="{Binding ResetCommand}"/>
+       <TextBlock Text="Отображение" FontWeight="SemiBold" VerticalAlignment="Center"/>
+      </DockPanel>
+      <WrapPanel Margin="0,5">
+       <CheckBox Content="Графики" IsChecked="{Binding Graphs}"/>
+       <CheckBox Content="Статистика" IsChecked="{Binding Statistics}"/>
+       <CheckBox Content="Полосы" IsChecked="{Binding Bars}" ToolTip="В режиме значений длина показывает долю от максимума строки"/>
+       <CheckBox Content="Подсветка максимумов" IsChecked="{Binding Highlight}"/>
+       <CheckBox Content="Компактные строки" IsChecked="{Binding Compact}"/>
+      </WrapPanel>
+      <TextBlock Text="Показатели в таблице" FontWeight="SemiBold"/>
+      <ItemsControl ItemsSource="{Binding Rows}">
+       <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+       <ItemsControl.ItemTemplate><DataTemplate>
+        <CheckBox Content="{Binding Title}" IsChecked="{Binding Visible}" IsEnabled="{Binding CanToggle}"/>
+       </DataTemplate></ItemsControl.ItemTemplate>
+      </ItemsControl>
+     </StackPanel>
+    </Border>
+    <StackPanel Margin="0,32,0,0">
+     <StackPanel.Style><Style TargetType="StackPanel"><Style.Triggers>
+      <DataTrigger Binding="{Binding Ready}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+     </Style.Triggers></Style></StackPanel.Style>
+     <ks:VectorIcon Glyph="{x:Static ks:IconKind.GitCompare}" Width="32" Height="32" Foreground="{DynamicResource Accent.Text}" HorizontalAlignment="Center"/>
+     <TextBlock Text="Выберите хотя бы два процесса" TextAlignment="Center" FontWeight="SemiBold" Margin="0,16,0,6"/>
+     <TextBlock Text="В списке процессов удерживайте Ctrl и нажимайте на строки. Затем нажмите «Сравнить»." TextAlignment="Center" MaxWidth="350" TextWrapping="Wrap" Foreground="{DynamicResource Fg.Secondary}"/>
+     <Button Content="Выбрать процессы" Command="{Binding DataContext.ChooseProcessesCommand, RelativeSource={RelativeSource AncestorType=Window}}" HorizontalAlignment="Center" Margin="0,16"/>
+    </StackPanel>
+    <StackPanel Visibility="{Binding Ready, Converter={StaticResource BoolToVisibility}}">
+     <DockPanel Margin="0,0,0,6">
+      <TextBlock Text="Сравнить с" Width="128" VerticalAlignment="Center"/>
+      <ComboBox ItemsSource="{Binding Columns}" SelectedItem="{Binding Reference, Mode=TwoWay}" DisplayMemberPath="Label" AutomationProperties.Name="Сравнить с процессом"/>
+     </DockPanel>
+     <TextBlock Text="{Binding Explanation}" TextWrapping="Wrap" Foreground="{DynamicResource Fg.Secondary}" FontSize="{DynamicResource Font.Size.Caption}" Margin="0,0,0,8"/>
+     <StackPanel Visibility="{Binding Options.ShowTrend, Converter={StaticResource BoolToVisibility}}">
+      <DockPanel>
+       <TextBlock Text="Динамика" Width="128" VerticalAlignment="Center"/>
+       <TextBlock DockPanel.Dock="Right" Text="с" VerticalAlignment="Center" Margin="5,0,2,0"/>
+       <ComboBox DockPanel.Dock="Right" Width="75" Margin="6,0,0,0" ItemsSource="{Binding Options.Durations}" SelectedItem="{Binding Options.Seconds, Mode=TwoWay}" AutomationProperties.Name="Интервал в секундах"/>
+       <ComboBox ItemsSource="{Binding Metrics}" SelectedIndex="{Binding MetricIndex, Mode=TwoWay}" AutomationProperties.Name="Показатель для графиков и статистики"/>
+      </DockPanel>
+      <TextBlock Text="{Binding Window}" Style="{StaticResource Monitor.Sub}" Margin="0,6,0,4"/>
+     </StackPanel>
+     <DockPanel>
+      <StackPanel DockPanel.Dock="Left" Width="128">
+       <TextBlock Text="Процесс" Height="58" Padding="0,17,0,0" Style="{StaticResource Label}"/>
+       <StackPanel Height="76" Visibility="{Binding Options.Graphs, Converter={StaticResource BoolToVisibility}}">
+        <TextBlock Text="Общая шкала" Style="{StaticResource Label}"/>
+        <TextBlock Text="{Binding Scale}" Style="{StaticResource Label}"/>
+       </StackPanel>
+       <StackPanel Visibility="{Binding Options.Statistics, Converter={StaticResource BoolToVisibility}}">
+        <TextBlock Text="Среднее" Style="{StaticResource Label}" ToolTip="Среднее по доступным замерам за интервал"/>
+        <TextBlock Text="Пик" Style="{StaticResource Label}"/>
+        <TextBlock Text="За интервал" Style="{StaticResource Label}" ToolTip="Последний замер минус первый замер этого процесса"/>
+        <TextBlock Text="Превышения" Style="{StaticResource Label}" ToolTip="Сколько раз показатель был выше, чем у выбранного процесса"/>
+       </StackPanel>
+       <TextBlock Text="Показатели" Height="32" Padding="0,7,0,0" Style="{StaticResource Label}" FontWeight="SemiBold"/>
+       <ItemsControl ItemsSource="{Binding VisibleMetrics}">
+        <ItemsControl.ItemTemplate><DataTemplate>
+         <Border Height="{Binding DataContext.Options.RowHeight, RelativeSource={RelativeSource AncestorType=UserControl}}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="0,1,0,0">
+          <TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis" ToolTip="{Binding}" VerticalAlignment="Center" Foreground="{DynamicResource Fg.Secondary}"/>
+         </Border>
+        </DataTemplate></ItemsControl.ItemTemplate>
+       </ItemsControl>
+      </StackPanel>
+      <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+       <ItemsControl ItemsSource="{Binding Columns}" AutomationProperties.Name="Процессы">
+        <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+         <DataTemplate>
+          <StackPanel MinWidth="138">
+           <Button Height="52" Margin="3" Padding="6,0" HorizontalContentAlignment="Stretch"
+                   Command="{Binding DataContext.UseBaselineCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding Pid}"
+                   ToolTip="{Binding Label, StringFormat={}Сравнить с {0}}" AutomationProperties.Name="{Binding Label}">
+            <DockPanel>
+             <Grid Height="21" Width="21" VerticalAlignment="Center" Margin="0,0,7,0">
+              <Path x:Name="Fallback" Visibility="Collapsed" Stroke="{DynamicResource Fg.Secondary}" Stretch="Uniform" Data="M1,3 H17 V15 H1 Z M1,6 H17" StrokeThickness="1.5"/>
+              <Image Source="{Binding Icon}" RenderOptions.BitmapScalingMode="HighQuality"/>
+             </Grid>
+             <StackPanel>
+              <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" MaxWidth="120" HorizontalAlignment="Left"/>
+              <TextBlock Text="{Binding Pid, StringFormat=PID {0}}" FontSize="{DynamicResource Font.Size.Caption}" Foreground="{DynamicResource Fg.Secondary}"/>
+             </StackPanel>
+            </DockPanel>
+           </Button>
+           <Border Height="76" Padding="4" Margin="3,0" Background="{DynamicResource Bg.Surface}" Visibility="{Binding DataContext.Options.Graphs, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVisibility}}">
+            <app:TraceGraph Series="{Binding Stats.Chart}" Detail="True" AutomationProperties.Name="{Binding Name}"/>
+           </Border>
+           <StackPanel Visibility="{Binding DataContext.Options.Statistics, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVisibility}}">
+            <TextBlock Style="{StaticResource Stat}" Text="{Binding Stats.Average}" ToolTip="{Binding Stats.Coverage}"/>
+            <TextBlock Style="{StaticResource Stat}" Text="{Binding Stats.Peak}" ToolTip="{Binding Stats.Coverage}"/>
+            <TextBlock Style="{StaticResource Stat}" Text="{Binding Stats.Change}" ToolTip="{Binding Stats.Coverage}"/>
+            <TextBlock Style="{StaticResource Stat}" Text="{Binding Stats.Above}" ToolTip="Число превышений среди пар доступных замеров"/>
+           </StackPanel>
+           <TextBlock x:Name="Role" Text="{Binding Stats.Heading}" Height="32" Padding="0,7,8,0" Style="{StaticResource Stat}"/>
+           <ItemsControl ItemsSource="{Binding Stats.Values}">
+            <ItemsControl.ItemTemplate>
+             <DataTemplate>
+              <Border Height="{Binding DataContext.Options.RowHeight, RelativeSource={RelativeSource AncestorType=UserControl}}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="0,1,0,0" ToolTip="{Binding Hint}">
+               <Grid Margin="3,2">
+                <Border Background="{DynamicResource Accent.Primary}" Opacity="0.13" RenderTransform="{Binding Share, Converter={StaticResource BarScale}}"/>
+                <TextBlock x:Name="Reading" Text="{Binding Display}" Margin="3,0,6,0" VerticalAlignment="Center" TextAlignment="Right" TextTrimming="CharacterEllipsis" Typography.NumeralAlignment="Tabular"/>
+               </Grid>
+              </Border>
+              <DataTemplate.Triggers>
+               <DataTrigger Binding="{Binding Highest}" Value="True">
+                <Setter TargetName="Reading" Property="Foreground" Value="{DynamicResource Accent.Text}"/>
+                <Setter TargetName="Reading" Property="FontWeight" Value="SemiBold"/>
+               </DataTrigger>
+              </DataTemplate.Triggers>
+             </DataTemplate>
+            </ItemsControl.ItemTemplate>
+           </ItemsControl>
+          </StackPanel>
+          <DataTemplate.Triggers>
+           <DataTrigger Binding="{Binding Icon}" Value="{x:Null}"><Setter TargetName="Fallback" Property="Visibility" Value="Visible"/></DataTrigger>
+           <DataTrigger Binding="{Binding Stats.Baseline}" Value="True">
+            <Setter TargetName="Role" Property="Foreground" Value="{DynamicResource Accent.Text}"/>
+           </DataTrigger>
+          </DataTemplate.Triggers>
+         </DataTemplate>
+        </ItemsControl.ItemTemplate>
+       </ItemsControl>
+      </ScrollViewer>
+     </DockPanel>
+    </StackPanel>
+   </StackPanel>
+  </ScrollViewer>
+ </DockPanel>
+</UserControl>

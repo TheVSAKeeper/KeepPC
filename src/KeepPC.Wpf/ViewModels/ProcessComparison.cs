@@ -3,24 +3,27 @@ using CommunityToolkit.Mvvm.Input;
 using KeepPC.Core;
 using KeepPC.Monitor;
 using KeepShell.Bootstrap;
+using System.Windows.Media;
 
 namespace KeepPC.Wpf.ViewModels;
 
-public sealed record ComparisonValue(string Text, string Difference, bool Highest, double Share);
-public sealed record ComparisonStats(bool Baseline, ChartSeries Chart, string Average, string Peak,
+public sealed record ComparisonValue(string Text, string Difference, bool Highest, double Share, string Display, string Hint);
+public sealed record ComparisonStats(bool Baseline, string Heading, ChartSeries Chart, string Average, string Peak,
     string Change, string Above, string Coverage, IReadOnlyList<ComparisonValue> Values);
 
 public sealed partial class ComparisonColumn(string name, int pid) : ObservableObject
 {
     public string Name { get; } = name;
     public int Pid { get; } = pid;
+    public string Label => $"{Name}  ·  PID {Pid}";
+    [ObservableProperty] private ImageSource? _icon;
     [ObservableProperty] private ComparisonStats _stats = null!;
 }
 
 public sealed partial class ProcessComparison : ObservableObject
 {
     private sealed record Frame(long Sequence, DateTimeOffset Time, double?[][] Values);
-    private sealed record Measure(string Title, string Brush, Func<ProcessLiveEntry, double?> Read,
+    private sealed record Measure(string Key, string Title, string Brush, Func<ProcessLiveEntry, double?> Read,
         Func<double, string> Format, bool Percent = false)
     {
         public string Text(double? value) => value.HasValue ? Format(value.Value) : "—";
@@ -40,14 +43,14 @@ public sealed partial class ProcessComparison : ObservableObject
     private static string Percent(double n) => $"{n:0.##} %";
     private static readonly Measure[] Measures =
     [
-        new("ЦП", "Chart.Cpu", e => e.HasCpuRate == true ? e.CpuPct : null, Percent, true),
-        new("ОЗУ", "Chart.Memory", e => e.WorkingSetMb, Memory),
-        new("Чтение", "Chart.Disk", e => e.HasReadRate == true ? e.ReadKbPerSec * 1024 : null, Rate),
-        new("Запись", "Chart.Disk", e => e.HasWriteRate == true ? e.WriteKbPerSec * 1024 : null, Rate),
-        new("GPU", "Chart.Graphics", e => e.Gpu?.Busy, Percent, true),
-        new("Дескрипторы", "Chart.Receive", e => e.Handles, n => n.ToString("N0")),
-        new("Потоки", "Chart.Receive", e => e.Threads, n => n.ToString("N0")),
-        new("Частная память", "Chart.Memory", e => e.PrivateMemoryMb, Memory)
+        new("cpu", "ЦП", "Chart.Cpu", e => e.HasCpuRate == true ? e.CpuPct : null, Percent, true),
+        new("memory", "ОЗУ", "Chart.Memory", e => e.WorkingSetMb, Memory),
+        new("read", "Чтение", "Chart.Disk", e => e.HasReadRate == true ? e.ReadKbPerSec * 1024 : null, Rate),
+        new("write", "Запись", "Chart.Disk", e => e.HasWriteRate == true ? e.WriteKbPerSec * 1024 : null, Rate),
+        new("gpu", "GPU", "Chart.Graphics", e => e.Gpu?.Busy, Percent, true),
+        new("handles", "Дескрипторы", "Chart.Receive", e => e.Handles, n => n.ToString("N0")),
+        new("threads", "Потоки", "Chart.Receive", e => e.Threads, n => n.ToString("N0")),
+        new("private", "Частная память", "Chart.Memory", e => e.PrivateMemoryMb, Memory)
     ];
 
     private readonly List<Frame> _frames = [];
@@ -55,6 +58,29 @@ public sealed partial class ProcessComparison : ObservableObject
     private readonly ISettingsStore? _store;
     private int _metric;
     private int _baseline;
+    public ComparisonOptions Options { get; }
+    public string Explanation => Options.Differences
+        ? "Разница = значение процесса минус значение выбранного."
+        : "По умолчанию сравниваем с первым отмеченным процессом.";
+    public bool Ready => Columns.Count >= 2;
+    public ComparisonColumn? Reference
+    {
+        get => Ready ? Columns[_baseline] : null;
+        set
+        {
+            if (value != null && value != Reference && Columns.Contains(value)) UseBaseline(value.Pid);
+        }
+    }
+    [ObservableProperty] private IReadOnlyList<string> _visibleMetrics = [];
+    [ObservableProperty] private bool _settingsOpen;
+    [RelayCommand]
+    private void ToggleSettings() => SettingsOpen = !SettingsOpen;
+
+    partial void OnColumnsChanged(IReadOnlyList<ComparisonColumn> value)
+    {
+        OnPropertyChanged(nameof(Ready));
+        OnPropertyChanged(nameof(Reference));
+    }
     public IReadOnlyList<string> Metrics { get; } = Measures.Select(m => m.Title).ToArray();
     [ObservableProperty] private IReadOnlyList<ComparisonColumn> _columns = [];
     [ObservableProperty] private string _window = "";
@@ -63,6 +89,11 @@ public sealed partial class ProcessComparison : ObservableObject
     internal ProcessComparison(ISettingsStore? store)
     {
         _store = store;
+        Options = new(store, Measures.Select(m => (m.Key, m.Title)).ToArray(), Render);
+        Options.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(Options.Differences)) OnPropertyChanged(nameof(Explanation));
+        };
         _metric = Math.Max(0, Array.FindIndex(Measures, m => m.Title == store?.GetStringValue("wpf.processes.metric")));
     }
 
@@ -83,6 +114,7 @@ public sealed partial class ProcessComparison : ObservableObject
         int index = Array.FindIndex(_keys, key => key.Pid == pid);
         if (index < 0) return;
         _baseline = index;
+        OnPropertyChanged(nameof(Reference));
         _store?.SetValue("wpf.processes.baseline", $"{pid}:{_keys[index].Started}");
         Render();
     }
@@ -96,7 +128,7 @@ public sealed partial class ProcessComparison : ObservableObject
         Window = Scale = "";
     }
 
-    internal void Observe(ProcessLiveEntry[] entries, HistoryPoint point)
+    internal void Observe(ProcessLiveEntry[] entries, HistoryPoint point, IReadOnlyDictionary<int, ProcessDetail> details)
     {
         if (entries.Length < 2) { Reset(); return; }
         if (_frames.Count > 0 && (point.Sequence < _frames[^1].Sequence || point.CapturedAtUtc < _frames[^1].Time))
@@ -105,10 +137,12 @@ public sealed partial class ProcessComparison : ObservableObject
         {
             Reset();
             _keys = entries.Select(e => ProcessInstance.From(e)!.Value).ToArray();
-            Columns = entries.Select(e => new ComparisonColumn(e.Name, e.Pid)).ToArray();
             var saved = _store?.GetStringValue("wpf.processes.baseline");
             _baseline = Math.Max(0, Array.FindIndex(_keys, key => $"{key.Pid}:{key.Started}" == saved));
+            Columns = entries.Select(e => new ComparisonColumn(e.Name, e.Pid)).ToArray();
         }
+        foreach (var column in Columns)
+            if (details.GetValueOrDefault(column.Pid)?.Icon is { } icon) column.Icon = icon;
         if (_frames.Count > 0 && point.Sequence == _frames[^1].Sequence) _frames.RemoveAt(_frames.Count - 1);
         _frames.RemoveAll(f => point.CapturedAtUtc - f.Time > TimeSpan.FromMinutes(1));
         _frames.Add(new(point.Sequence, point.CapturedAtUtc, Measures.Select(m => entries.Select(m.Read).ToArray()).ToArray()));
@@ -120,26 +154,35 @@ public sealed partial class ProcessComparison : ObservableObject
         if (_frames.Count == 0) return;
         var last = _frames[^1];
         var metric = Measures[_metric];
+        var frames = _frames.Where(f => last.Time - f.Time <= TimeSpan.FromSeconds(Options.Seconds)).ToArray();
+        var visible = Options.Rows.Where(row => row.Visible).Select(row => row.Title).ToArray();
+        if (!VisibleMetrics.SequenceEqual(visible)) VisibleMetrics = visible;
         var slots = new List<Frame?>();
-        foreach (var frame in _frames)
+        foreach (var frame in frames)
         {
             if (slots.LastOrDefault() is { } previous && frame.Sequence > previous.Sequence + 1) slots.Add(null);
             slots.Add(frame);
         }
-        var maximum = _frames.Max(f => f.Values[_metric].Max());
-        Scale = metric.Text(maximum);
-        Window = $"{_frames[0].Time.LocalDateTime:HH:mm:ss} – {last.Time.LocalDateTime:HH:mm:ss}   ·   Замеров: {_frames.Count}";
+        var maximum = frames.Max(f => f.Values[_metric].Max());
+        Scale = maximum.HasValue ? $"до {metric.Text(maximum)}" : "Нет данных";
+        Window = $"{frames[0].Time.LocalDateTime:HH:mm:ss} – {last.Time.LocalDateTime:HH:mm:ss}   ·   Замеров: {frames.Length}";
         var rows = _keys.Select(_ => new List<ComparisonValue>()).ToArray();
         for (int i = 0; i < Measures.Length; i++)
         {
+            if (!Options.Rows[i].Visible) continue;
             var values = last.Values[i];
             var high = values.Max();
             bool distinct = high > values.Min();
             for (int j = 0; j < values.Length; j++)
             {
                 var value = values[j];
-                rows[j].Add(new(Measures[i].Text(value), j == _baseline ? "" : Measures[i].Difference(value - values[_baseline]),
-                    distinct && high == value, high > 0 ? (value / high) ?? 0 : 0));
+                string text = Measures[i].Text(value);
+                string delta = j == _baseline ? "" : Measures[i].Difference(value - values[_baseline]);
+                string display = Options.Differences && j != _baseline ? delta : text;
+                string hint = j == _baseline ? $"{text} · Отсчёт от этого процесса" :
+                    $"{text} · Разница с {Columns[_baseline].Label}: {delta}";
+                rows[j].Add(new(text, delta, Options.Highlight && distinct && high == value,
+                    Options.Bars && !Options.Differences && high > 0 ? (value / high) ?? 0 : 0, display, hint));
             }
         }
         for (int index = 0; index < Columns.Count; index++)
@@ -151,18 +194,19 @@ public sealed partial class ProcessComparison : ObservableObject
                 Label = i => metric.Text(samples[i])
             };
             var peak = samples.Max();
-            string coverage = $"Измерено {samples.Count(n => n.HasValue)} из {_frames.Count}";
+            string coverage = $"Измерено {samples.Count(n => n.HasValue)} из {frames.Length}";
             if (peak.HasValue) coverage += $" · Пик в {plot.Timestamp(Array.IndexOf(samples, peak))}";
             int paired = 0, above = 0;
-            foreach (var frame in _frames)
+            foreach (var frame in frames)
             {
                 var values = frame.Values[_metric];
                 if (values[index] is not double observed || values[_baseline] is not double reference) continue;
                 paired++;
                 if (observed > reference) above++;
             }
-            string frequency = index == _baseline ? "База" : paired == 0 ? "—" : $"{above} из {paired}";
-            Columns[index].Stats = new(index == _baseline, plot, metric.Text(samples.Average()),
+            string frequency = index == _baseline ? "—" : paired == 0 ? "—" : $"{above} из {paired}";
+            string heading = index == _baseline ? "Выбранный" : Options.Differences ? "Разница" : "Сейчас";
+            Columns[index].Stats = new(index == _baseline, heading, plot, metric.Text(samples.Average()),
                 metric.Text(peak), samples.Length > 1 ? metric.Difference(samples[^1] - samples[0]) : "—", frequency, coverage, rows[index]);
         }
     }

@@ -17,9 +17,11 @@ public sealed partial class MonitorShellViewModel : ShellViewModelBase
     public override IPageHeader? EffectivePageHeader => Preferences.ShowPageHeader ? CurrentPageHeader : null;
     public string PinLabel => Pinned ? "Открепить" : "Поверх окон";
     public bool IsProcesses => Selected?.Content == Processes;
+    public bool IsComparison => Selected?.Content == Processes.Comparison;
+    public bool IsProcessPage => IsProcesses || IsComparison;
     public bool IsMonitor => Selected?.Content == Dashboard;
     public string PageStatus => IsMonitor ? Dashboard.Status : Selected?.Title ?? "";
-    public string Footer => IsMonitor ? Dashboard.Footer : IsProcesses ? Processes.Status : $"KeepPC   ·   {Selected?.Title}";
+    public string Footer => IsMonitor ? Dashboard.Footer : IsProcessPage ? Processes.Status : $"KeepPC   ·   {Selected?.Title}";
     private bool _minimized;
     private readonly ISettingsStore? _store;
 
@@ -49,7 +51,7 @@ public sealed partial class MonitorShellViewModel : ShellViewModelBase
         };
         Processes.PropertyChanged += (_, e) =>
         {
-            if (IsProcesses && e.PropertyName == nameof(Processes.Status)) OnPropertyChanged(nameof(Footer));
+            if (IsProcessPage && e.PropertyName == nameof(Processes.Status)) OnPropertyChanged(nameof(Footer));
         };
         Dashboard.PropertyChanged += (_, e) =>
         {
@@ -62,12 +64,16 @@ public sealed partial class MonitorShellViewModel : ShellViewModelBase
         _settings = new("Настройки", PackIconLucideKind.Settings, preferences, key: "settings");
         Sections.Add(new("Монитор", PackIconLucideKind.Activity, dashboard, key: "monitor"));
         Sections.Add(new("Процессы", PackIconLucideKind.List, processes, key: "processes"));
+        Sections.Add(new("Сравнение", PackIconLucideKind.GitCompare, processes.Comparison, key: "comparison"));
         Sections.Add(new("Логи", PackIconLucideKind.ScrollText, logs, key: "logs"));
         Sections.Add(new("Диагностика", PackIconLucideKind.Gauge, diagnostics, key: "diagnostics"));
         Sections.Add(new("О программе", PackIconLucideKind.Info, about, key: "about"));
         IsNavCollapsed = preferences.Collapsed;
         _store = store;
         var key = store?.GetStringValue("wpf.lastPage");
+        if (key == "processes" && store?.GetBool("wpf.processes.comparing", false) == true && processes.CanCompare)
+            key = "comparison";
+        if (store?.GetBool("wpf.processes.comparing", false) == true) store.SetBool("wpf.processes.comparing", false);
         Selected = Sections.Append(_settings).FirstOrDefault(item => item.Key == key) ?? Sections[0];
     }
 
@@ -76,7 +82,7 @@ public sealed partial class MonitorShellViewModel : ShellViewModelBase
         set
         {
             _minimized = value;
-            Processes.Active = !value && Selected?.Content == Processes;
+            Processes.Active = !value && IsProcessPage;
             Dashboard.SetHidden(value || Selected != Sections[0]);
         }
     }
@@ -91,10 +97,13 @@ public sealed partial class MonitorShellViewModel : ShellViewModelBase
             CurrentPageStatus = deferred.Content as IPageStatus;
             CurrentPageRefresh = deferred.Content as IPageRefresh;
         }
-        Processes.Active = !_minimized && value?.Content == Processes;
+        Processes.Comparing = IsComparison;
+        Processes.Active = !_minimized && IsProcessPage;
         Dashboard.SetHidden(_minimized || !IsMonitor);
         OnPropertyChanged(nameof(IsMonitor));
         OnPropertyChanged(nameof(IsProcesses));
+        OnPropertyChanged(nameof(IsComparison));
+        OnPropertyChanged(nameof(IsProcessPage));
         OnPropertyChanged(nameof(PageStatus));
         OnPropertyChanged(nameof(Footer));
     }
@@ -103,6 +112,12 @@ public sealed partial class MonitorShellViewModel : ShellViewModelBase
 
     protected override IEnumerable<NavigationItem> GetExtraNavigationItems() => [_settings];
     protected override void NavigateToSettings() => Selected = _settings;
+
+    [RelayCommand]
+    private void OpenComparison() => NavigateByKey("comparison");
+
+    [RelayCommand]
+    private void ChooseProcesses() => NavigateByKey("processes");
 
     [RelayCommand]
     private void TogglePin() => Preferences.Pinned = !Pinned;

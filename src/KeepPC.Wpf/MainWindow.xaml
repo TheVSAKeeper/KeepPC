@@ -39,7 +39,7 @@
         </ks:VectorIcon.Style>
        </ks:VectorIcon>
       </Button>
-      <Button Visibility="{Binding IsProcesses, Converter={StaticResource BoolToVisibility}}" Command="{Binding Processes.PauseCommand}"
+      <Button Visibility="{Binding IsProcessPage, Converter={StaticResource BoolToVisibility}}" Command="{Binding Processes.PauseCommand}"
               ToolTip="{Binding Processes.PauseLabel}" AutomationProperties.Name="{Binding Processes.PauseLabel}" Style="{StaticResource Chrome.Button}">
        <ks:VectorIcon Width="16" Height="16">
         <ks:VectorIcon.Style>

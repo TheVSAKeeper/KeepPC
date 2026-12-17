@@ -53,8 +53,8 @@ public sealed class ProcessPageTests
         page.Display([a, b], Point, new HashSet<int>());
         page.MarkCommand.Execute(page.Rows[1]);
         page.MarkCommand.Execute(page.Rows[0]);
-        page.ToggleCompareCommand.Execute(null);
-        page = new ProcessesViewModel(store);
+        page.Comparing = true;
+        page = new ProcessesViewModel(store) { Comparing = true };
         page.Display([b, a], Point, new HashSet<int>());
         page.Search = "1";
         await Assert.That(page.Comparison.Columns[0].Pid).IsEqualTo(2);
@@ -68,7 +68,8 @@ public sealed class ProcessPageTests
         page.Display([a with { WorkingSetMb = 100 }, b], Point, new HashSet<int>());
         await Assert.That(page.Comparison.Columns[1].Stats.Values[1].Highest).IsTrue();
         page.Display([a, b with { StartedAtUtc = DateTimeOffset.UtcNow }], Point, new HashSet<int>());
-        await Assert.That(page.Comparing).IsFalse();
+        await Assert.That(page.Comparison.Columns.Count).IsEqualTo(0);
+        page.Comparing = false;
         await Assert.That(page.Rows.Single().Compared).IsTrue();
         page.ClearComparisonCommand.Execute(null);
         await Assert.That(page.HasComparison).IsFalse();
@@ -88,7 +89,7 @@ public sealed class ProcessPageTests
         Sample(0, 40);
         page.MarkCommand.Execute(page.Rows[0]);
         page.MarkCommand.Execute(page.Rows[1]);
-        page.ToggleCompareCommand.Execute(null);
+        page.Comparing = true;
         Sample(1, null);
         Sample(3, 5);
         var comparison = page.Comparison;
@@ -108,11 +109,55 @@ public sealed class ProcessPageTests
         await Assert.That(b.Stats.Change).IsEqualTo("—");
         comparison.MetricIndex = 1;
         await Assert.That(b.Stats.Chart.Maximum).IsEqualTo(200d);
-        page = new ProcessesViewModel(settings);
+        page = new ProcessesViewModel(settings) { Comparing = true };
         Sample(62, 1);
         await Assert.That(page.Comparison.MetricIndex).IsEqualTo(1);
         await Assert.That(page.Comparison.Columns[1].Stats.Baseline).IsTrue();
         await Assert.That(page.Comparison.Columns[1].Stats.Chart.Values.Count).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task ComparisonUsesProcessIconsAndRestoresSingleLineDisplay()
+    {
+        var store = new KeepShell.Testing.MemorySettings();
+        var page = new ProcessesViewModel(store) { Grouped = false };
+        var first = Entry(10, "a") with { StartedAtUtc = DateTimeOffset.UnixEpoch };
+        var second = Entry(20, "b") with { StartedAtUtc = DateTimeOffset.UnixEpoch };
+        var icon = new System.Windows.Media.DrawingImage();
+        icon.Freeze();
+        var details = new Dictionary<int, ProcessDetail>
+        {
+            [10] = new(icon, null, null, null, false, null, null, null, null)
+        };
+        page.Display([first, second], Point, new HashSet<int>(), details);
+        page.MarkCommand.Execute(page.Rows[0]);
+        page.MarkCommand.Execute(page.Rows[1]);
+        page.Comparing = true;
+        var view = page.Comparison;
+        await Assert.That(ReferenceEquals(view.Columns[0].Icon, icon)).IsTrue();
+        await Assert.That(view.Columns[1].Icon).IsNull();
+        await Assert.That(view.Reference?.Pid).IsEqualTo(10);
+        view.Reference = view.Columns[1];
+        var options = view.Options;
+        options.Differences = options.Compact = true;
+        options.Rows[1].Visible = options.Graphs = options.Statistics = options.Bars = options.Highlight = false;
+        options.Seconds = 15;
+        page.Display([first, second], Point with { Sequence = 2, CapturedAtUtc = Point.CapturedAtUtc.AddSeconds(16) }, new HashSet<int>());
+        await Assert.That(view.Columns[0].Stats.Chart.Values.Count).IsEqualTo(1);
+        var restored = new ProcessesViewModel(store) { Comparing = true };
+        restored.Display([second, first], Point, new HashSet<int>(), details);
+        view = restored.Comparison;
+        await Assert.That(view.Reference?.Pid).IsEqualTo(20);
+        await Assert.That(view.VisibleMetrics.Count).IsEqualTo(7);
+        await Assert.That(view.Options.Seconds).IsEqualTo(15);
+        await Assert.That(view.Options.ShowTrend).IsFalse();
+        await Assert.That(view.Options.Compact).IsTrue();
+        await Assert.That(view.Columns[0].Stats.Values[0].Display).IsEqualTo("−10 п. п.");
+        await Assert.That(view.Columns[1].Stats.Values[0].Display).IsEqualTo("20 %");
+        view.Options.ResetCommand.Execute(null);
+        await Assert.That(view.VisibleMetrics.Count).IsEqualTo(8);
+        await Assert.That(view.Columns[0].Stats.Values[0].Display).IsEqualTo("10 %");
+        await Assert.That(view.Options.ShowTrend).IsTrue();
     }
 
     [Test]
