@@ -17,6 +17,64 @@ public sealed class ProcessPageTests
     { Devices = new([new("Ethernet", 400, 600, true), new("Wi-Fi", 2000, 0, false)], []) };
 
     [Test]
+    public async Task PinsFollowLifetimeAcrossSortSearchAndReopening()
+    {
+        var settings = new KeepShell.Testing.MemorySettings();
+        var page = new ProcessesViewModel(settings) { Grouped = false };
+        var first = Entry(1, "app") with { StartedAtUtc = DateTimeOffset.UnixEpoch };
+        var second = Entry(2, "app") with { StartedAtUtc = DateTimeOffset.UnixEpoch };
+        page.Display([first, second], Point, new HashSet<int>());
+        var original = page.Rows[0];
+        page.PinCommand.Execute(original);
+        page.SortCommand.Execute("Cpu");
+        await Assert.That(page.Rows[0].Pid).IsEqualTo("1");
+        await Assert.That(page.Rows.Count).IsEqualTo(2);
+        page.PinnedOnly = true;
+        page = new ProcessesViewModel(settings);
+        page.Display([second, first], Point, new HashSet<int>());
+        await Assert.That(page.Rows.Single().Pinned).IsTrue();
+        page.Search = "2";
+        await Assert.That(page.Rows.Count).IsEqualTo(0);
+        page.Search = "";
+        page.Display([first with { StartedAtUtc = DateTimeOffset.UtcNow }], Point, new HashSet<int>());
+        page.PinCommand.Execute(original);
+        await Assert.That(page.Rows.Count).IsEqualTo(0);
+        page.PinnedOnly = false;
+        await Assert.That(page.Rows.Single().Pinned).IsFalse();
+    }
+
+    [Test]
+    public async Task ComparisonKeepsOrderAndUsesOneSampleIncludingUnknownValues()
+    {
+        var store = new KeepShell.Testing.MemorySettings();
+        var page = new ProcessesViewModel(store) { Grouped = false };
+        var a = Entry(1, "app") with { StartedAtUtc = DateTimeOffset.UnixEpoch };
+        var b = Entry(2, "app", false) with { StartedAtUtc = DateTimeOffset.UnixEpoch };
+        page.Display([a, b], Point, new HashSet<int>());
+        page.MarkCommand.Execute(page.Rows[1]);
+        page.MarkCommand.Execute(page.Rows[0]);
+        page.ToggleCompareCommand.Execute(null);
+        page = new ProcessesViewModel(store);
+        page.Display([b, a], Point, new HashSet<int>());
+        page.Search = "1";
+        await Assert.That(page.Comparison[1].Values[0].Text).IsEqualTo("2");
+        await Assert.That(page.Comparison[2].Values[0].Text).IsEqualTo("—");
+        await Assert.That(page.Comparison[2].Values[1].Highest).IsFalse();
+        await Assert.That(page.Comparison[3].Values[0].Highest).IsTrue();
+        page.PauseCommand.Execute(null);
+        page.Display([a], Point, new HashSet<int>());
+        await Assert.That(page.Comparing).IsTrue();
+        page.PauseCommand.Execute(null);
+        page.Display([a with { WorkingSetMb = 100 }, b], Point, new HashSet<int>());
+        await Assert.That(page.Comparison[3].Values[1].Highest).IsTrue();
+        page.Display([a, b with { StartedAtUtc = DateTimeOffset.UtcNow }], Point, new HashSet<int>());
+        await Assert.That(page.Comparing).IsFalse();
+        await Assert.That(page.Rows.Single().Compared).IsTrue();
+        page.ClearComparisonCommand.Execute(null);
+        await Assert.That(page.HasComparison).IsFalse();
+    }
+
+    [Test]
     public async Task LayoutAndHandleSortSurviveDiskRoundTrip()
     {
         string path = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.toml");

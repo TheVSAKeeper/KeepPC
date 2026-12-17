@@ -13,6 +13,9 @@ public sealed record ProcessRow(string Name, string? Pid, double? Cpu, double? M
     string? Group = null, string? Arrow = null, bool Child = false)
 {
     public DateTimeOffset? StartedAtUtc { get; init; }
+    public ProcessInstance? Instance { get; init; }
+    public bool Pinned { get; init; }
+    public bool Compared { get; init; }
     public bool CanClose { get; init; }
     public double CpuBar { get; init; }
     public double MemoryBar { get; init; }
@@ -40,6 +43,64 @@ public sealed partial class ProcessesViewModel : ObservableObject, IPageHeader
     private bool _paused;
     private string _time = "Ожидание замера…";
 
+    private readonly ProcessSelection _selection;
+    [ObservableProperty] private bool _pinnedOnly;
+    [ObservableProperty] private bool _comparing;
+    [ObservableProperty] private IReadOnlyList<ComparisonLine> _comparison = [];
+    public string PinLabel => $"Только закреплённые ({_selection.PinCount})";
+    public string CompareLabel => Comparing ? "К списку" : $"Сравнить ({_selection.Count})";
+    public bool CanCompare => _selection.Count >= 2;
+    public bool HasComparison => _selection.Count > 0;
+
+    partial void OnPinnedOnlyChanged(bool value)
+    {
+        _settings?.SetBool("wpf.processes.pinnedOnly", value);
+        Refresh();
+    }
+
+    partial void OnComparingChanged(bool value)
+    {
+        _settings?.SetBool("wpf.processes.comparing", value);
+        OnPropertyChanged(nameof(CompareLabel));
+        Refresh();
+    }
+
+    [RelayCommand]
+    private void ToggleCompare() => Comparing = !Comparing && CanCompare;
+
+    [RelayCommand]
+    private void ClearComparison()
+    {
+        _selection.Clear();
+        SelectionChanged();
+    }
+
+    [RelayCommand]
+    private void Pin(ProcessRow row)
+    {
+        if (row.Instance is not { } key || !_entries.Any(p => ProcessInstance.From(p) == key)) return;
+        _selection.TogglePin(key);
+        SelectionChanged();
+    }
+
+    [RelayCommand]
+    private void Mark(ProcessRow row)
+    {
+        if (row.Instance is not { } key || !_entries.Any(p => ProcessInstance.From(p) == key)) return;
+        _selection.ToggleComparison(key);
+        SelectionChanged();
+    }
+
+    private void SelectionChanged()
+    {
+        OnPropertyChanged(nameof(PinLabel));
+        OnPropertyChanged(nameof(CompareLabel));
+        OnPropertyChanged(nameof(CanCompare));
+        OnPropertyChanged(nameof(HasComparison));
+        if (Comparing && !CanCompare) Comparing = false;
+        else Refresh();
+    }
+
     public bool Active { get; set; }
     public bool NeedsSample => Active && !_paused;
     public ObservableCollection<ProcessRow> Rows { get; } = [];
@@ -63,7 +124,10 @@ public sealed partial class ProcessesViewModel : ObservableObject, IPageHeader
         UpdateHeaders();
         _windows = windows;
         _time = point.CapturedAtUtc.LocalDateTime.ToString("HH:mm:ss");
-        Refresh();
+        var before = (_selection.PinCount, _selection.Count);
+        _selection.Reconcile(entries);
+        if (before != (_selection.PinCount, _selection.Count)) SelectionChanged();
+        else Refresh();
     }
 
     public void Disconnect()
@@ -101,10 +165,27 @@ public sealed partial class ProcessesViewModel : ObservableObject, IPageHeader
 
     private void Refresh()
     {
+        if (Comparing)
+        {
+            Comparison = _selection.Build(_entries);
+            Status = $"{(_paused ? "Пауза   ·   " : "")}{_time}   ·   Выделены максимумы по строкам";
+            OnPropertyChanged(nameof(Status));
+            return;
+        }
+        Comparison = [];
         var query = Search.Trim();
         var filtered = _entries.Where(p => p.Name.Contains(query, StringComparison.OrdinalIgnoreCase)
             || p.Pid.ToString().Contains(query, StringComparison.Ordinal)).ToArray();
         List<ProcessRow> rows = [];
+        int found = filtered.Length;
+        if (_selection.PinCount > 0 || PinnedOnly)
+        {
+            var pins = filtered.Where(_selection.Pinned).ToArray();
+            if (Grouped && pins.Length > 0) rows.Add(new($"Закреплённые ({pins.Length})", null, null, null, null));
+            rows.AddRange(Ordered(pins.Select(p => new[] { p })).Select(Row));
+            if (PinnedOnly) found = pins.Length;
+            filtered = PinnedOnly ? [] : filtered.Where(p => !_selection.Pinned(p)).ToArray();
+        }
         if (Grouped)
         {
             foreach (var section in filtered.GroupBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
@@ -145,7 +226,9 @@ public sealed partial class ProcessesViewModel : ObservableObject, IPageHeader
             if (i == Rows.Count) Rows.Add(next);
             else if (Rows[i] with { Cells = next.Cells } != next || !Rows[i].Cells.SequenceEqual(next.Cells)) Rows[i] = next;
         }
-        Status = $"{(_paused ? "Пауза   ·   " : "")}{_time}   ·   Найдено {filtered.Length} из {_entries.Count}";
+        Status = PinnedOnly && _selection.PinCount == 0
+            ? "Снимите фильтр и нажмите ☆ рядом с процессом"
+            : $"{(_paused ? "Пауза   ·   " : "")}{_time}   ·   Найдено {found} из {_entries.Count}";
         OnPropertyChanged(nameof(Status));
     }
 
@@ -179,6 +262,9 @@ public sealed partial class ProcessesViewModel : ObservableObject, IPageHeader
             Cpu(group), group.Sum(p => p.WorkingSetMb), Io(group),
             many ? first.Name : null, many ? _expanded.Contains(first.Name) ? "⌄" : "›" : null)
         {
+            Instance = many ? null : ProcessInstance.From(first),
+            Pinned = !many && _selection.Pinned(first),
+            Compared = !many && ProcessInstance.From(first) is { } key && _selection.Compared(key),
             StartedAtUtc = many ? null : first.StartedAtUtc,
             CanClose = !many && first.StartedAtUtc.HasValue && first.Pid != Environment.ProcessId && _windows.Contains(first.Pid),
             Members = group,
@@ -250,6 +336,9 @@ public sealed partial class ProcessesViewModel : ObservableObject, IPageHeader
     public ProcessesViewModel(ISettingsStore? settings = null)
     {
         _settings = settings;
+        _selection = new(settings);
+        _comparing = CanCompare && settings?.GetBool("wpf.processes.comparing", false) == true;
+        _pinnedOnly = settings?.GetBool("wpf.processes.pinnedOnly", false) == true;
         _nameWidth = settings?.GetInt("wpf.processes.nameWidth", 0) is >= 100 and var width ? width : 0;
         _defaults = ProcessColumn.Create(settings, ColumnsChanged);
         foreach (var column in _defaults)

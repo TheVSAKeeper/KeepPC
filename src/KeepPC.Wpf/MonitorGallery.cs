@@ -24,7 +24,7 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
         new("monitor", "waiting"), new("monitor", "overview"), new("monitor", "network"),
         new("monitor", "total"), new("monitor", "graphics"), new("monitor", "disk"),
         new("monitor", "resource-list"), new("monitor", "resource-item"), new("monitor", "memory"), new("monitor", "cards"), new("monitor", "hover"), new("monitor", "cpu-hover"),
-        new("monitor", "offline"), new("processes", "compact"), new("processes", "processes"), new("processes", "flat"), new("processes", "columns"), new("processes", "resources"), new("processes", "handles"), new("settings", "appearance"), new("settings", "window"),
+        new("monitor", "offline"), new("processes", "compact"), new("processes", "processes"), new("processes", "flat"), new("processes", "columns"), new("processes", "resources"), new("processes", "handles"), new("processes", "pinned"), new("processes", "compare"), new("settings", "appearance"), new("settings", "window"),
         new("settings", "updates"), new("settings", "sampling"), new("settings", "monitor"), new("logs", "logs"), new("diagnostics", "diagnostics"), new("about", "about")
     ];
 
@@ -74,7 +74,19 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
                 shell.Processes.SortCommand.Execute("Network");
             }
             var details = await Task.Run(() => _details.Read(entries, false, true));
-            shell.Processes.Display(entries, point, entries.Take(2).Select(p => p.Pid).ToHashSet(), details);
+            var page = shell.Processes;
+            page.Display(entries, point, entries.Take(2).Select(p => p.Pid).ToHashSet(), details);
+            if (item.Name == "pinned")
+            {
+                page.Grouped = false;
+                foreach (var row in page.Rows.Where(r => r.Instance != null).Take(2).ToArray())
+                {
+                    page.PinCommand.Execute(row);
+                    page.MarkCommand.Execute(row);
+                }
+                page.PinnedOnly = true;
+            }
+            if (item.Name == "compare") page.ToggleCompareCommand.Execute(null);
         }
         await context.SettleAsync();
         if (item.Name is "hover" or "cpu-hover" && ViewCapture.Find(window, "Graph") is TraceGraph graph)

@@ -67,14 +67,37 @@ public partial class ProcessesView : UserControl, IView<ProcessesViewModel>
         args.Handled = true;
     }
 
+    private void SelectComparison(object sender, MouseButtonEventArgs args)
+    {
+        if (Keyboard.Modifiers != ModifierKeys.Control || DataContext is not ProcessesViewModel page ||
+            sender is not Grid { DataContext: ProcessRow { Instance: not null } row }) return;
+        args.Handled = true;
+        page.MarkCommand.Execute(row);
+    }
+
     private void OpenProcess(object sender, ContextMenuEventArgs args)
     {
-        if (sender is not Grid { DataContext: ProcessRow { CanClose: true } row, ContextMenu: { } menu })
+        if (sender is not Grid { DataContext: ProcessRow { Instance: not null } row, ContextMenu: { } menu } ||
+            DataContext is not ProcessesViewModel page)
         {
             args.Handled = true;
             return;
         }
         menu.Items.Clear();
+        menu.Items.Add(new MenuItem
+        {
+            Header = row.Pinned ? "Открепить" : "Закрепить",
+            Command = page.PinCommand,
+            CommandParameter = row
+        });
+        menu.Items.Add(new MenuItem
+        {
+            Header = row.Compared ? "Убрать из сравнения" : "Добавить к сравнению",
+            Command = page.MarkCommand,
+            CommandParameter = row
+        });
+        if (!row.CanClose) return;
+        menu.Items.Add(new Separator());
         var close = new MenuItem { Header = $"Попросить закрыть окно {row.Name} (PID {row.Pid})…" };
         close.Click += (_, _) => RequestClose(row);
         menu.Items.Add(close);

@@ -4,6 +4,12 @@
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  Foreground="{DynamicResource Fg.Primary}">
  <UserControl.Resources>
+  <BooleanToVisibilityConverter x:Key="Show"/>
+  <Style x:Key="ListOnly" TargetType="FrameworkElement">
+   <Style.Triggers>
+    <DataTrigger Binding="{Binding Comparing}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+   </Style.Triggers>
+  </Style>
   <views:ProcessBarScale x:Key="BarScale"/>
   <Style TargetType="Button" BasedOn="{StaticResource Monitor.Button}">
    <Setter Property="Padding" Value="4,4"/>
@@ -23,7 +29,7 @@
   </Style>
  </UserControl.Resources>
  <DockPanel>
-  <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+  <DockPanel x:Name="QueryBar" DockPanel.Dock="Top" Margin="0,0,0,6" Style="{StaticResource ListOnly}">
    <Button DockPanel.Dock="Right" Content="{Binding PauseLabel}" Command="{Binding PauseCommand}" Padding="10,4"/>
    <CheckBox DockPanel.Dock="Right" Content="По группам" IsChecked="{Binding Grouped}" VerticalAlignment="Center" Margin="12,0"/>
    <Grid>
@@ -41,8 +47,50 @@
    </TextBlock>
    </Grid>
   </DockPanel>
+  <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+   <CheckBox Content="{Binding PinLabel}" IsChecked="{Binding PinnedOnly}" VerticalAlignment="Center" Margin="0,0,10,0"
+             Visibility="{Binding Visibility, ElementName=QueryBar}" ToolTip="Нажмите звезду рядом с процессом для закрепления"/>
+   <Button Content="{Binding PauseLabel}" Command="{Binding PauseCommand}" Padding="10,4" Visibility="{Binding Comparing, Converter={StaticResource Show}}"/>
+   <Button Content="{Binding CompareLabel}" Command="{Binding ToggleCompareCommand}" IsEnabled="{Binding CanCompare}"
+           ToolTipService.ShowOnDisabled="True" ToolTip="Выберите два или больше процессов через Ctrl + щелчок или меню строки"/>
+   <Button Content="Сбросить" Command="{Binding ClearComparisonCommand}" Visibility="{Binding HasComparison, Converter={StaticResource Show}}" ToolTip="Очистить сравнение"/>
+  </WrapPanel>
   <TextBlock DockPanel.Dock="Bottom" Text="{Binding Status}" Style="{StaticResource Monitor.Sub}" Margin="0,10,0,0"/>
-  <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+  <Grid>
+  <ScrollViewer Visibility="{Binding Comparing, Converter={StaticResource Show}}" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+   <ItemsControl ItemsSource="{Binding Comparison}" AutomationProperties.Name="Сравнение процессов">
+    <ItemsControl.ItemTemplate>
+     <DataTemplate>
+      <Border BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="0,0,0,1" Padding="0,5">
+       <StackPanel Orientation="Horizontal">
+        <TextBlock Width="126" Text="{Binding Title}" Foreground="{DynamicResource Fg.Secondary}"/>
+        <ItemsControl ItemsSource="{Binding Values}" ItemsPanel="{StaticResource HorizontalColumns}">
+         <ItemsControl.ItemTemplate>
+          <DataTemplate>
+           <TextBlock Width="141" Text="{Binding Text}" ToolTip="{Binding Text}" TextAlignment="Right" TextTrimming="CharacterEllipsis" Padding="6,0">
+            <TextBlock.Style>
+             <Style TargetType="TextBlock">
+              <Setter Property="Foreground" Value="{DynamicResource Fg.Primary}"/>
+              <Style.Triggers>
+               <DataTrigger Binding="{Binding Highest}" Value="True">
+                <Setter Property="Foreground" Value="{DynamicResource Accent.Text}"/>
+                <Setter Property="FontWeight" Value="SemiBold"/>
+                <Setter Property="Background" Value="{DynamicResource Accent.Soft}"/>
+               </DataTrigger>
+              </Style.Triggers>
+             </Style>
+            </TextBlock.Style>
+           </TextBlock>
+          </DataTemplate>
+         </ItemsControl.ItemTemplate>
+        </ItemsControl>
+       </StackPanel>
+      </Border>
+     </DataTemplate>
+    </ItemsControl.ItemTemplate>
+   </ItemsControl>
+  </ScrollViewer>
+  <ScrollViewer Style="{StaticResource ListOnly}" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
   <DockPanel Width="{Binding TableWidth}">
    <DockPanel.Style>
     <Style TargetType="DockPanel">
@@ -146,7 +194,7 @@
    </ListBox.ItemContainerStyle>
    <ListBox.ItemTemplate>
     <DataTemplate>
-     <Grid x:Name="RowGrid" MinHeight="31" ContextMenuOpening="OpenProcess">
+     <Grid x:Name="RowGrid" MinHeight="31" ContextMenuOpening="OpenProcess" PreviewMouseLeftButtonDown="SelectComparison">
       <Grid.ContextMenu><ContextMenu/></Grid.ContextMenu>
       <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
       <Border x:Name="Stripe" Grid.ColumnSpan="2" Background="Transparent"/>
@@ -170,6 +218,9 @@
        </ItemsControl.ItemTemplate>
       </ItemsControl>
       <DockPanel x:Name="Identity">
+       <Button x:Name="Pin" Background="Transparent" BorderThickness="0" Width="24" MinHeight="18" Padding="0" Content="☆" Visibility="Collapsed" FontFamily="Segoe UI Symbol"
+               ToolTip="Закрепить процесс" AutomationProperties.Name="Закрепить процесс"
+               Command="{Binding DataContext.PinCommand, RelativeSource={RelativeSource AncestorType=ListBox}}" CommandParameter="{Binding}"/>
        <Button x:Name="Expand" Width="24" MinHeight="22" Padding="0" FontSize="{DynamicResource Font.Size.L}" Content="{Binding Arrow}" AutomationProperties.Name="{Binding Name}"
                Command="{Binding DataContext.ExpandCommand, RelativeSource={RelativeSource AncestorType=ListBox}}" CommandParameter="{Binding Group}"/>
        <Grid x:Name="IconBox" Height="18" Width="18" Margin="5,0,2,0">
@@ -185,7 +236,21 @@
        <Setter TargetName="Stripe" Property="Opacity" Value="0.48"/>
       </DataTrigger>
       <DataTrigger Binding="{Binding Icon}" Value="{x:Null}"><Setter TargetName="Fallback" Property="Visibility" Value="Visible"/></DataTrigger>
-      <DataTrigger Binding="{Binding Group}" Value="{x:Null}"><Setter TargetName="Expand" Property="Visibility" Value="Hidden"/></DataTrigger>
+      <DataTrigger Binding="{Binding Group}" Value="{x:Null}">
+       <Setter TargetName="Expand" Property="Visibility" Value="Collapsed"/>
+       <Setter TargetName="Pin" Property="Visibility" Value="Visible"/>
+      </DataTrigger>
+      <DataTrigger Binding="{Binding Instance}" Value="{x:Null}"><Setter TargetName="Pin" Property="Visibility" Value="Collapsed"/></DataTrigger>
+      <DataTrigger Binding="{Binding Pinned}" Value="True">
+       <Setter TargetName="Pin" Property="Content" Value="★"/>
+       <Setter TargetName="Pin" Property="Foreground" Value="{DynamicResource Accent.Text}"/>
+       <Setter TargetName="Pin" Property="ToolTip" Value="Открепить процесс"/>
+       <Setter TargetName="Pin" Property="AutomationProperties.Name" Value="Открепить процесс"/>
+      </DataTrigger>
+      <DataTrigger Binding="{Binding Compared}" Value="True">
+       <Setter TargetName="NameText" Property="Foreground" Value="{DynamicResource Accent.Text}"/>
+       <Setter TargetName="NameText" Property="FontWeight" Value="Bold"/>
+      </DataTrigger>
       <DataTrigger Binding="{Binding Child}" Value="True"><Setter TargetName="Identity" Property="Margin" Value="18,0,0,0"/></DataTrigger>
       <DataTrigger Binding="{Binding DataContext.Preferences.CompactProcesses, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
        <Setter TargetName="RowGrid" Property="MinHeight" Value="21"/>
@@ -202,6 +267,7 @@
        <Setter TargetName="Stripe" Property="BorderThickness" Value="3,0,0,0"/>
        <Setter TargetName="NameText" Property="FontSize" Value="15"/>
        <Setter TargetName="Expand" Property="Visibility" Value="Collapsed"/>
+       <Setter TargetName="Pin" Property="Visibility" Value="Collapsed"/>
        <Setter TargetName="IconBox" Property="Visibility" Value="Collapsed"/>
        <Setter TargetName="Identity" Property="Grid.ColumnSpan" Value="2"/>
        <Setter TargetName="Tint" Property="Visibility" Value="Collapsed"/>
@@ -215,5 +281,6 @@
   </ListBox>
   </DockPanel>
   </ScrollViewer>
+  </Grid>
  </DockPanel>
 </UserControl>
