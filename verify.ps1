@@ -7,6 +7,15 @@ try {
   if ($LASTEXITCODE) { exit $LASTEXITCODE }
   & $dotnet test --solution KeepPC.slnx -c Release --no-build --minimum-expected-tests 1 --no-progress
   if ($LASTEXITCODE) { exit $LASTEXITCODE }
+  $help = & $dotnet 'src/KeepPC.Cli/bin/Release/net11.0-windows/keeppc.dll' --help
+  if ($LASTEXITCODE) { exit $LASTEXITCODE }
+  $commands = @($help | ForEach-Object { if ($_ -match '^  ([a-z-]+)\s') { $Matches[1] } })
+  $documented = @(Get-Content -LiteralPath (Join-Path $PSScriptRoot 'AGENTS.md') | ForEach-Object {
+    if ($_ -match '^- `keeppc ([a-z-]+)\s') { $Matches[1] }
+  })
+  if (!$commands.Count -or !$documented.Count) { throw 'Не удалось прочитать список команд KeepPC.' }
+  $difference = Compare-Object $commands $documented
+  if ($difference) { throw "Проверьте команды в AGENTS.md и --help. $($difference.InputObject -join ', ')" }
   & $dotnet format KeepPC.slnx --verify-no-changes --severity warn --no-restore
   if ($LASTEXITCODE) { exit $LASTEXITCODE }
 }
