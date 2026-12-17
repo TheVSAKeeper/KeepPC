@@ -5,7 +5,7 @@ using KeepShell.Diagnostics;
 
 namespace KeepPC.Wpf.ViewModels;
 
-public sealed class CollectorCard(DashboardViewModel dashboard) : ObservableObject, IDiagnosticsCard
+public sealed class CollectorCard(DashboardViewModel dashboard, PerformanceMonitor? monitor = null, PreferencesViewModel? preferences = null) : ObservableObject, IDiagnosticsCard
 {
     public string Title => "Сборщик KeepPC";
     public DiagnosticsCardState State => dashboard.Disconnected ? DiagnosticsCardState.Error :
@@ -22,8 +22,23 @@ public sealed class CollectorCard(DashboardViewModel dashboard) : ObservableObje
 
     public void SetActive(bool active)
     {
+        if (preferences != null) preferences.PropertyChanged -= OnPreferenceChanged;
         dashboard.PropertyChanged -= OnSample;
-        if (active) dashboard.PropertyChanged += OnSample;
+        if (active)
+        {
+            dashboard.PropertyChanged += OnSample;
+            OnPropertyChanged(string.Empty);
+        }
+        else if (preferences?.BackgroundDiagnostics == false)
+            monitor?.Stop();
+        else if (preferences != null)
+            preferences.PropertyChanged += OnPreferenceChanged;
+    }
+
+    private void OnPreferenceChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(PreferencesViewModel.BackgroundDiagnostics))
+            SetActive(false);
     }
 
     private void OnSample(object? sender, PropertyChangedEventArgs e)

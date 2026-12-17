@@ -1,6 +1,7 @@
 <Window x:Class="KeepPC.Wpf.MainWindow"
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:updates="clr-namespace:KeepShell.Updates.Wpf;assembly=KeepShell.Updates.Wpf"
  xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
  WindowStyle="None" ResizeMode="CanResize"
  xmlns:ks="https://schemas.keepshell.dev/wpf"
@@ -65,7 +66,10 @@
    </Grid>
   </ks:ShellLayout.TitleBar>
   <ks:ShellLayout.ContentOverlay>
-   <ks:ToastHost DataContext="{Binding Toasts}"/>
+   <Grid>
+    <updates:UpdateBanner DataContext="{Binding Banner}" VerticalAlignment="Top" Visibility="{Binding IsVisible, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}"/>
+    <ks:ToastHost DataContext="{Binding Toasts}"/>
+   </Grid>
   </ks:ShellLayout.ContentOverlay>
   <ks:ShellLayout.StatusBar>
    <Grid Background="{DynamicResource Bg.Surface}">

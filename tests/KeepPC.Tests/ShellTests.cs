@@ -250,6 +250,7 @@ public sealed class ShellTests
         var settings = new PreferencesViewModel(store, themes)
         {
             PeriodSeconds = 5,
+            BackgroundDiagnostics = true,
             RetentionMinutes = 30,
             Pinned = true,
             CompactProcesses = true,
@@ -258,11 +259,13 @@ public sealed class ShellTests
         };
         settings.Sections.Restore("sampling");
         var reopened = new PreferencesViewModel(store, themes);
+        await Assert.That(reopened.BackgroundDiagnostics).IsTrue();
         await Assert.That(reopened.PeriodSeconds).IsEqualTo(5);
         await Assert.That(reopened.RetentionMinutes).IsEqualTo(30);
         await Assert.That(reopened.Sections.SelectedPath).IsEqualTo("sampling");
         reopened.ResetSectionCommand.Execute("sampling");
         var reset = new PreferencesViewModel(store, themes);
+        await Assert.That(reset.BackgroundDiagnostics).IsFalse();
         await Assert.That(reset.PeriodSeconds).IsEqualTo(1);
         await Assert.That(reset.RetentionMinutes).IsEqualTo(15);
         await Assert.That(reset.Pinned).IsTrue();
@@ -275,6 +278,17 @@ public sealed class ShellTests
         await Assert.That(reset.MiniCharts).IsTrue();
         await Assert.That(reset.ShowTimeline).IsTrue();
         await Assert.That(reset.CompactProcesses).IsFalse();
+    }
+
+    [Test]
+    public async Task CollectorExportOmitsExceptionDetails()
+    {
+        var journal = new UnhandledExceptionJournal();
+        journal.Record("private-source", new InvalidOperationException("private-message"), false);
+        var source = new MonitorBundleSource(new DashboardViewModel(new ClipboardDouble(), new()), journal);
+        var entries = source.Collect().ToArray();
+        await Assert.That(entries.Single(item => item.Name == "keeppc/exceptions.txt").Text).IsEqualTo("recorded=1\nunhandled=1\n");
+        await Assert.That(entries.Any(item => item.Text.Contains("private-", StringComparison.Ordinal))).IsFalse();
     }
 
     [Test]

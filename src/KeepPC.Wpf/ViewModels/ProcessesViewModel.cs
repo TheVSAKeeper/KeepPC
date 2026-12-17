@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.Input;
 using KeepPC.Core;
 using KeepPC.Monitor;
 using KeepShell.Bootstrap;
+using KeepShell.ViewModels;
 using System.Windows.Media;
 
 namespace KeepPC.Wpf.ViewModels;
@@ -21,8 +22,11 @@ public sealed record ProcessRow(string Name, string? Pid, double? Cpu, double? M
     public IReadOnlyList<ProcessLiveEntry> Members { get; init; } = [];
 }
 
-public sealed partial class ProcessesViewModel : ObservableObject
+public sealed partial class ProcessesViewModel : ObservableObject, IPageHeader
 {
+    public string PageTitle => "Процессы";
+    public string? PageDescription => null;
+
     private IReadOnlyList<ProcessLiveEntry> _entries = [];
     private IReadOnlySet<int> _windows = new HashSet<int>();
     private readonly HashSet<string> _expanded = new(StringComparer.OrdinalIgnoreCase);

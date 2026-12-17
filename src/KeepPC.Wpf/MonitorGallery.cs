@@ -25,7 +25,7 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
         new("monitor", "total"), new("monitor", "graphics"), new("monitor", "disk"),
         new("monitor", "resource-list"), new("monitor", "resource-item"), new("monitor", "memory"), new("monitor", "cards"), new("monitor", "hover"), new("monitor", "cpu-hover"),
         new("monitor", "offline"), new("processes", "compact"), new("processes", "processes"), new("processes", "flat"), new("processes", "columns"), new("processes", "resources"), new("settings", "appearance"), new("settings", "window"),
-        new("settings", "sampling"), new("settings", "monitor"), new("logs", "logs"), new("diagnostics", "diagnostics"), new("about", "about")
+        new("settings", "updates"), new("settings", "sampling"), new("settings", "monitor"), new("logs", "logs"), new("diagnostics", "diagnostics"), new("about", "about")
     ];
 
     public async Task<GalleryShot> CaptureAsync(GalleryCase item, GalleryContext context)

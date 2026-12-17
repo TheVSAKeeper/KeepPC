@@ -1,3 +1,4 @@
+using KeepShell.Updates;
 using System.ComponentModel;
 using System.Windows;
 using KeepPC.Wpf.ViewModels;
@@ -13,15 +14,17 @@ public partial class MainWindow : Window
     private readonly MonitorFeed _feed;
     private readonly CancellationTokenSource _stop = new();
     private Task? _watch;
+    private readonly IUpdateCoordinator _updates;
     private bool _closing;
     private bool _saveBounds;
 
-    public MainWindow(MonitorShellViewModel shell, ISettingsStore settings, MonitorFeed feed)
+    public MainWindow(MonitorShellViewModel shell, ISettingsStore settings, MonitorFeed feed, IUpdateCoordinator updates)
     {
         _shell = shell;
         _settings = settings;
         _feed = feed;
         InitializeComponent();
+        _updates = updates;
         DataContext = shell;
         StateChanged += (_, _) => shell.Minimized = WindowState == WindowState.Minimized;
     }
@@ -36,7 +39,22 @@ public partial class MainWindow : Window
                 SourceInitialized += (_, _) => DisplayPlacement.MoveToSecondaryScreen(this);
         }
         Show();
-        _watch = _feed.WatchAsync(_shell.Dashboard, _stop.Token);
+        var feed = _feed.WatchAsync(_shell.Dashboard, _stop.Token);
+        _watch = remember && _updates.IsUpdatable ? Task.WhenAll(feed, CheckUpdatesAsync(_stop.Token)) : feed;
+    }
+
+    private async Task CheckUpdatesAsync(CancellationToken token)
+    {
+        _updates.RestorePending();
+        using var timer = new PeriodicTimer(UpdateSchedule.MinimumInterval);
+        try
+        {
+            do
+            {
+                await _updates.CheckAsync(false, token);
+            } while (await timer.WaitForNextTickAsync(token));
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
     }
 
     protected override async void OnClosing(CancelEventArgs e)
@@ -47,6 +65,7 @@ public partial class MainWindow : Window
             if (_closing) return;
             _closing = true;
             _stop.Cancel();
+            await _updates.CancelPendingDownloadsAsync();
             await _watch;
             await Dispatcher.InvokeAsync(Close);
             return;

@@ -18,7 +18,7 @@
       <TextBlock Text="Тема" FontWeight="SemiBold" Margin="0,0,0,8"/>
       <ks:ThemeSwitcher DataContext="{Binding Themes}" ShowPreviews="True"/>
       <ks:FontScaleField Margin="0,20,0,8" Scale="{Binding FontScale, Mode=TwoWay}" Label="Масштаб текста"/>
-      <CheckBox Margin="0,8" IsChecked="{Binding ShowPageHeader, Mode=TwoWay}"><TextBlock TextWrapping="Wrap" Text="Заголовки страниц"/></CheckBox>
+      <CheckBox Margin="0,8" IsChecked="{Binding ShowPageHeader, Mode=TwoWay}"><TextBlock TextWrapping="Wrap" Text="Заголовки процессов, логов и диагностики"/></CheckBox>
      </StackPanel>
     </HeaderedContentControl>
     <HeaderedContentControl Style="{StaticResource Form.Panel}" Header="{Binding Sections[window].Title}"
@@ -33,7 +33,7 @@
     </HeaderedContentControl>
     <HeaderedContentControl Style="{StaticResource Form.Panel}" Header="{Binding Sections[monitor].Title}"
        ks:Form.ResetCommand="{Binding ResetSectionCommand}" ks:Form.ResetCommandParameter="monitor"
-       ks:Form.ResetHint="Вернуть исходные настройки раздела"
+       ks:Form.ResetHint="Сбросить общие настройки. Выбор ресурсов, карточек и столбцов сохранится."
        Visibility="{Binding Sections[monitor].IsSelected, Converter={StaticResource BoolToVisibility}}">
      <StackPanel>
       <CheckBox Margin="0,8" IsChecked="{Binding CompactProcesses, Mode=TwoWay}"><TextBlock TextWrapping="Wrap" Text="Компактный список процессов"/></CheckBox>
@@ -53,7 +53,26 @@
       <TextBlock Text="История в памяти, мин" TextWrapping="Wrap" Margin="0,16,0,6"/>
       <ComboBox ItemsSource="{Binding Retentions}" SelectedItem="{Binding RetentionMinutes, Mode=TwoWay}" AutomationProperties.Name="История в минутах"/>
       <TextBlock Text="Редкие замеры снижают нагрузку, но могут пропустить короткий всплеск. Чем длиннее история, тем больше памяти она занимает." TextWrapping="Wrap" Margin="0,16,0,8"/>
-      <TextBlock Text="Настройки вступят в силу при следующем запуске собственного сборщика. У уже работающего сборщика сохранятся его параметры." TextWrapping="Wrap" Style="{DynamicResource Monitor.Sub}"/>
+      <TextBlock Text="Интервал и глубина истории изменятся при следующем запуске собственного сборщика." TextWrapping="Wrap" Style="{DynamicResource Monitor.Sub}"/>
+      <CheckBox Margin="0,18,0,6" IsChecked="{Binding BackgroundDiagnostics, Mode=TwoWay}"><TextBlock TextWrapping="Wrap" Text="Собирать диагностику KeepPC в фоне"/></CheckBox>
+      <TextBlock TextWrapping="Wrap" Style="{DynamicResource Monitor.Sub}" Text="После открытия диагностики сохранять график нагрузки самого приложения при смене страницы и сворачивании. Без этой опции график начнётся заново. История ресурсов ПК сохранится."/>
+     </StackPanel>
+    </HeaderedContentControl>
+    <HeaderedContentControl Style="{StaticResource Form.Panel}" Header="{Binding Sections[updates].Title}"
+       ks:Form.ResetCommand="{Binding ResetSectionCommand}" ks:Form.ResetCommandParameter="updates"
+       Visibility="{Binding Sections[updates].IsSelected, Converter={StaticResource BoolToVisibility}}">
+     <StackPanel DataContext="{Binding Updates}">
+      <TextBlock Text="{Binding VersionText}" Margin="0,0,0,8"/>
+      <StackPanel IsEnabled="{Binding IsUpdatable}">
+       <CheckBox IsChecked="{Binding AutomaticCheckEnabled}"><TextBlock TextWrapping="Wrap" Text="Проверять обновления автоматически"/></CheckBox>
+       <TextBlock TextWrapping="Wrap" Margin="0,12,0,4" Text="При выходе новой версии"/>
+       <ComboBox ItemsSource="{Binding ApplyModes}" SelectedValuePath="Mode" SelectedValue="{Binding ApplyMode}" DisplayMemberPath="Title" AutomationProperties.Name="Действие при обновлении"/>
+       <Button Margin="0,12,0,6" Content="Проверить сейчас" Command="{Binding CheckNowCommand}"/>
+       <TextBlock Text="{Binding LastCheckText}" TextWrapping="Wrap"/>
+       <Button Command="{Binding ResetSkippedCommand}" Content="Вернуть пропущенную версию" Visibility="{Binding HasSkippedVersion, Converter={StaticResource BoolToVisibility}}"/>
+      </StackPanel>
+      <TextBlock TextWrapping="Wrap" Margin="0,12" Text="Автообновление доступно в автономной версии. После загрузки закройте окно для установки. Перед закрытием сохраните нужную историю. CLI обновляется отдельно."/>
+      <Button Content="Выпуски и CLI на GitHub" Command="{Binding OpenReleasesCommand}"/>
      </StackPanel>
     </HeaderedContentControl>
    </Grid>

@@ -1,3 +1,5 @@
+using KeepShell.Updates;
+using KeepShell.Updates.Wpf;
 using System.Diagnostics;
 using System.IO;
 using System.Text.Json;
@@ -8,7 +10,6 @@ using KeepShell.Automation;
 using KeepShell.Bootstrap;
 using KeepShell.Diagnostics;
 using KeepShell.Services;
-using KeepShell.Services.Platform;
 using KeepShell.ViewModels;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -19,6 +20,7 @@ public partial class App : Application
 {
     private KeepShellLogging? _logging;
     private ServiceProvider? _services;
+    private IUpdateEnvironment? _updates;
     private ISettingsStore? _settings;
 
     public static ServiceProvider ConfigureServices(ISettingsStore settings, KeepShellLogging? logging = null)
@@ -34,6 +36,10 @@ public partial class App : Application
             services.AddSingleton<KeepShellLoggingOptions>();
         }
         services.AddKeepShellToasts();
+        services.AddKeepShellUpdateSettings();
+        services.AddKeepShellUpdates(UpdateEnvironment.FromAssembly(typeof(App).Assembly), UpdatePreferences.Defaults(), UpdateDeliveryMode.SingleFileSwap);
+        services.AddSingleton<UpdateBannerModel>();
+        services.AddSingleton<UpdatePreferences>();
         services.AddSingleton(new ErrorReportOptions { IssueRepo = () => string.Empty, LogFileGlobs = ["keeppc-*.log"] });
         services.AddSingleton<ErrorReportService>();
         services.AddKeepShellDiagnostics(new DiagnosticsOptions
@@ -41,6 +47,8 @@ public partial class App : Application
             AppName = "KeepPC",
             DataDirectory = Path.GetDirectoryName(settings.FilePath) ?? AppContext.BaseDirectory
         });
+        services.AddSingleton<UnhandledExceptionJournal>();
+        services.AddSingleton<IDiagnosticsBundleSource, MonitorBundleSource>();
         services.AddSingleton<IDiagnosticsCard, CollectorCard>();
         services.AddSingleton<LogsViewModel>();
         services.AddSingleton(typeof(DeferredPage<>));
@@ -90,6 +98,9 @@ public partial class App : Application
             FontScaleManager.Initialize(gallery?.FontScale ?? _settings.GetDouble(PreferencesViewModel.ScaleKey, FontScaleManager.DefaultScale));
             ViewLocator.InstallIntoApplication();
             _services = ConfigureServices(_settings, _logging);
+            if (gallery == null && seconds == 0)
+                new GlobalExceptionHandlers(() => _services.GetRequiredService<ErrorReportService>(),
+                    _services.GetRequiredService<UnhandledExceptionJournal>()).Attach(this);
             _settings.WriteFailed += OnWriteFailed;
             var window = _services.GetRequiredService<MainWindow>();
             MainWindow = window;
@@ -108,6 +119,11 @@ public partial class App : Application
                 return;
             }
             ShutdownMode = ShutdownMode.OnMainWindowClose;
+            if (seconds == 0)
+            {
+                _updates = _services.GetRequiredService<IUpdateEnvironment>();
+                UpdateWindowFinalizer.OnFirstRender(window, _updates, _logging.CreateLogger<App>());
+            }
             window.Start(remember: seconds == 0);
             if (seconds > 0) await MeasureAsync(window, seconds, e.Args[2]);
         }
@@ -123,7 +139,8 @@ public partial class App : Application
     private void OnWriteFailed(object? sender, SettingsWriteFailedEventArgs e)
     {
         _logging?.CreateLogger<App>().LogWarning(e.Exception, "Не удалось записать настройки");
-        _services?.GetRequiredService<IUiDispatcher>().Invoke(_services.GetRequiredService<MonitorShellViewModel>().SettingsFailed);
+        _services?.GetRequiredService<ToastHostViewModel>().Show(
+            "Не удалось записать настройки. Проверьте доступ к папке KeepPC и повторите изменение.", StatusSeverity.Error);
     }
 
     protected override void OnExit(ExitEventArgs e)
@@ -131,6 +148,8 @@ public partial class App : Application
         ThemeManager.Changed -= Themes.ChartPalette.Apply;
         _settings?.Close();
         if (_settings != null) _settings.WriteFailed -= OnWriteFailed;
+        if (e.ApplicationExitCode == 0 && _updates is { Kind: not UpdateKind.None } && _logging != null)
+            UpdateApplier.TryApplyPending(_updates, new ProcessRelauncher(_logging.LoggerFactory.CreateLogger<ProcessRelauncher>()), _logging.CreateLogger<App>());
         _services?.Dispose();
         _logging?.Dispose();
         base.OnExit(e);

@@ -38,7 +38,7 @@
        </local:TraceGraph>
        <StackPanel ToolTip="{Binding Title}">
         <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Foreground="{DynamicResource Fg.Primary}" FontSize="{DynamicResource Font.Size.Button}" TextWrapping="WrapWithOverflow" TextTrimming="CharacterEllipsis"/>
-        <TextBlock Text="{Binding DeviceLabel}" TextWrapping="Wrap">
+        <TextBlock Text="{Binding DeviceLabel}" ToolTip="{Binding DeviceLabel}" TextWrapping="NoWrap">
          <TextBlock.Style>
           <Style TargetType="TextBlock" BasedOn="{StaticResource Monitor.Sub}">
            <Style.Triggers>
@@ -69,7 +69,7 @@
     <DockPanel>
      <Button DockPanel.Dock="Right" Style="{DynamicResource Monitor.Button}" Content="{Binding RangeLabel}" Command="{Binding ToggleRangeCommand}" IsEnabled="{Binding Ready}" ToolTip="Период графика"/>
      <Button DockPanel.Dock="Right" Margin="4,0,6,0" Style="{DynamicResource Monitor.Button}" Content="{Binding ModeLabel}" Command="{Binding NextModeCommand}" IsEnabled="{Binding Ready}" ToolTip="Следующий график. Колесо мыши над графиком переключает режимы в обе стороны"/>
-     <TextBlock Text="{Binding Heading}" ToolTip="{Binding Heading}" Style="{DynamicResource TextBlock.Heading}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
+     <TextBlock Text="{Binding Heading}" ToolTip="{Binding Heading}" Style="{DynamicResource TextBlock.Heading}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" TextWrapping="Wrap"/>
     </DockPanel>
     <StackPanel Grid.Row="1" Margin="0,6,0,12">
      <TextBlock Text="{Binding Current}" FontSize="{DynamicResource Font.Size.Display}" FontWeight="SemiBold" Foreground="{Binding Foreground, ElementName=Graph}"/>

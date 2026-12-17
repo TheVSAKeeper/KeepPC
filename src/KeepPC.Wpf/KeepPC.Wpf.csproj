@@ -6,7 +6,19 @@
     <ApplicationIcon>Resources/KeepPC.ico</ApplicationIcon>
     <AssemblyName>KeepPC.Desktop</AssemblyName>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(KeepPCRelease)' == 'true'">
+    <PublishSingleFile>true</PublishSingleFile>
+    <SelfContained>true</SelfContained>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <NuGetLockFilePath>packages.desktop.lock.json</NuGetLockFilePath>
+  </PropertyGroup>
   <ItemGroup>
+    <AssemblyMetadata Include="KeepShellThreePartReleaseVersions" Value="true" />
+    <AssemblyMetadata Include="KeepShellUpdateKind" Value="SingleFile" Condition="'$(PublishSingleFile)' == 'true'" />
+    <AssemblyMetadata Include="KeepShellSelfContained" Value="$(SelfContained)" />
+    <PackageReference Include="KeepShell.Updates" />
+    <PackageReference Include="KeepShell.Updates.Wpf" />
     <Resource Include="Resources/KeepPC.ico" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
     <PackageReference Include="KeepShell.Themes" />

@@ -11,10 +11,12 @@ public sealed partial class PreferencesViewModel : ShellPreferencesBase
     public const string ScaleKey = "fontScale";
     public const string DefaultTheme = KeepPC.Wpf.Themes.KeepPcTheme.Key;
     public ThemeSelectionViewModel Themes { get; }
+    public UpdatePreferences? Updates { get; }
     public SettingsSectionList Sections { get; } = new(
         new("appearance", "Вид", PackIconLucideKind.Palette, "тема цвет шрифт масштаб заголовки"),
         new("window", "Окно", PackIconLucideKind.AppWindow, "поверх закрепить положение меню навигация"),
-        new("sampling", "Сбор данных", PackIconLucideKind.Timer, "период частота интервал замеры нагрузка история"),
+        new("sampling", "Сбор данных", PackIconLucideKind.Timer, "период частота интервал замеры нагрузка история диагностика фон"),
+        new("updates", "Версии", PackIconLucideKind.Download, "обновления версия загрузка GitHub CLI"),
         new("monitor", "Монитор", PackIconLucideKind.Activity, "графики процессы предупреждения ресурсы"));
     public IReadOnlyList<int> Periods { get; } = [1, 2, 5, 10];
     public IReadOnlyList<int> Retentions { get; } = [5, 15, 30, 60];
@@ -29,22 +31,31 @@ public sealed partial class PreferencesViewModel : ShellPreferencesBase
     [ObservableProperty] private bool _showTimeline;
     [ObservableProperty] private bool _compactProcesses;
 
-    public PreferencesViewModel(ISettingsStore settings, ThemeSelectionViewModel themes)
+    [ObservableProperty] private bool _backgroundDiagnostics;
+    private readonly Dictionary<string, List<Action>> _resets = new(StringComparer.Ordinal);
+
+    public PreferencesViewModel(ISettingsStore settings, ThemeSelectionViewModel themes, UpdatePreferences? updates = null)
         : base(settings, new ShellPreferencesKeys("headers", "notifications", ScaleKey))
     {
         Themes = themes;
-        var period = settings.GetInt("wpf.sampling.seconds", 1);
-        var retention = settings.GetInt("wpf.sampling.minutes", 15);
-        _periodSeconds = Periods.Contains(period) ? period : 1;
-        _retentionMinutes = Retentions.Contains(retention) ? retention : 15;
-        _pinned = LoadBool("wpf.window.pinned");
-        _collapsed = LoadBool("wpf.window.collapsed", true);
-        _rememberPosition = LoadBool("wpf.window.remember", true);
-        _miniCharts = LoadBool("wpf.monitor.miniCharts", true);
-        _showLeaders = LoadBool("wpf.monitor.leaders", true);
-        _showTimeline = LoadBool("wpf.monitor.timeline", true);
-        _compactProcesses = LoadBool("wpf.monitor.compactProcesses");
-        _showHints = LoadBool("wpf.monitor.hints", true);
+        Updates = updates;
+        _resets.Add("updates", [() => Updates?.Reset()]);
+        _resets.Add("appearance", [() => Themes.Select(DefaultTheme),
+            () => FontScale = FontScaleManager.DefaultScale, () => ShowPageHeader = true]);
+        Bind("sampling", "seconds", 1, nameof(PeriodSeconds), () => PeriodSeconds, v => PeriodSeconds = v, Periods);
+        Bind("sampling", "minutes", 15, nameof(RetentionMinutes), () => RetentionMinutes, v => RetentionMinutes = v, Retentions);
+        Bind("sampling", "diagnostics", false, nameof(BackgroundDiagnostics), () => BackgroundDiagnostics, v => BackgroundDiagnostics = v);
+        Bind("window", "pinned", false, nameof(Pinned), () => Pinned, v => Pinned = v);
+        Bind("window", "collapsed", true, nameof(Collapsed), () => Collapsed, v => Collapsed = v);
+        Bind("window", "remember", true, nameof(RememberPosition), () => RememberPosition, v => RememberPosition = v);
+        Bind("monitor", "miniCharts", true, nameof(MiniCharts), () => MiniCharts, v => MiniCharts = v);
+        Bind("monitor", "leaders", true, nameof(ShowLeaders), () => ShowLeaders, v => ShowLeaders = v);
+        Bind("monitor", "timeline", true, nameof(ShowTimeline), () => ShowTimeline, v => ShowTimeline = v);
+        Bind("monitor", "compactProcesses", false, nameof(CompactProcesses), () => CompactProcesses, v => CompactProcesses = v);
+        Bind("monitor", "hints", true, nameof(ShowHints), () => ShowHints, v => ShowHints = v);
+        if (!Sections.Items.Select(section => section.Key).ToHashSet(StringComparer.Ordinal).SetEquals(_resets.Keys))
+            throw new InvalidOperationException("Для каждого раздела настроек нужен план сброса.");
+
         Sections.Restore(settings.GetStringValue("wpf.settings.section"));
         Sections.PropertyChanged += (_, e) =>
         {
@@ -53,40 +64,35 @@ public sealed partial class PreferencesViewModel : ShellPreferencesBase
         };
     }
 
-    partial void OnPeriodSecondsChanged(int value) => Settings.SetInt("wpf.sampling.seconds", value);
-    partial void OnRetentionMinutesChanged(int value) => Settings.SetInt("wpf.sampling.minutes", value);
-    partial void OnPinnedChanged(bool value) => PersistBool("wpf.window.pinned", value);
-    partial void OnCollapsedChanged(bool value) => PersistBool("wpf.window.collapsed", value);
-    partial void OnRememberPositionChanged(bool value) => PersistBool("wpf.window.remember", value);
-    partial void OnMiniChartsChanged(bool value) => PersistBool("wpf.monitor.miniCharts", value);
-    partial void OnShowLeadersChanged(bool value) => PersistBool("wpf.monitor.leaders", value);
-    partial void OnShowTimelineChanged(bool value) => PersistBool("wpf.monitor.timeline", value);
-    partial void OnCompactProcessesChanged(bool value) => PersistBool("wpf.monitor.compactProcesses", value);
-    partial void OnShowHintsChanged(bool value) => PersistBool("wpf.monitor.hints", value);
+    private void Bind(string section, string name, bool fallback, string property, Func<bool> read, Action<bool> set)
+    {
+        string key = $"wpf.{section}.{name}";
+        set(LoadBool(key, fallback));
+        Register(section, property, () => PersistBool(key, read()), () => set(fallback));
+    }
+
+    private void Bind(string section, string name, int fallback, string property, Func<int> read, Action<int> set, IReadOnlyList<int> choices)
+    {
+        string key = $"wpf.{section}.{name}";
+        int saved = Settings.GetInt(key, fallback);
+        set(choices.Contains(saved) ? saved : fallback);
+        Register(section, property, () => Settings.SetInt(key, read()), () => set(fallback));
+    }
+
+    private void Register(string section, string property, Action save, Action reset)
+    {
+        if (!_resets.TryGetValue(section, out var fields))
+            _resets.Add(section, fields = []);
+        fields.Add(reset);
+        PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == property) save();
+        };
+    }
 
     [RelayCommand]
     private void ResetSection(string section)
     {
-        switch (section)
-        {
-            case "appearance":
-                Themes.Select(DefaultTheme);
-                FontScale = FontScaleManager.DefaultScale;
-                ShowPageHeader = true;
-                break;
-            case "window":
-                Pinned = false;
-                Collapsed = RememberPosition = true;
-                break;
-            case "sampling":
-                PeriodSeconds = 1;
-                RetentionMinutes = 15;
-                break;
-            case "monitor":
-                MiniCharts = ShowLeaders = ShowHints = ShowTimeline = true;
-                CompactProcesses = false;
-                break;
-            default: throw new ArgumentOutOfRangeException(nameof(section));
-        }
+        foreach (var reset in _resets[section]) reset();
     }
 }

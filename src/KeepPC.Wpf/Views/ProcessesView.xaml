@@ -24,10 +24,9 @@
  </UserControl.Resources>
  <DockPanel>
   <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
-   <TextBlock Text="Процессы" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center"/>
    <Button DockPanel.Dock="Right" Content="{Binding PauseLabel}" Command="{Binding PauseCommand}" Padding="10,4"/>
    <CheckBox DockPanel.Dock="Right" Content="По группам" IsChecked="{Binding Grouped}" VerticalAlignment="Center" Margin="12,0"/>
-   <Grid Margin="16,0,0,0">
+   <Grid>
    <TextBox x:Name="Query" Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center"
             AutomationProperties.Name="Поиск по имени или PID" ToolTip="Поиск по имени или PID"/>
    <TextBlock Margin="10,0" IsHitTestVisible="False" Text="Имя или PID">
@@ -57,7 +56,7 @@
         <Border x:Name="Header" Background="{DynamicResource Bg.Surface}" BorderBrush="{DynamicResource Border.Default}" BorderThickness="1,1,0,1" Padding="8,4">
          <Grid>
           <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"/>
-          <TextBlock Text="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" Foreground="{DynamicResource Accent.Text}" FontSize="16" HorizontalAlignment="Left" VerticalAlignment="Top"/>
+          <TextBlock Text="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" Foreground="{DynamicResource Accent.Text}" FontSize="{DynamicResource Font.Size.L}" HorizontalAlignment="Left" VerticalAlignment="Top"/>
          </Grid>
         </Border>
         <ControlTemplate.Triggers>
@@ -95,7 +94,7 @@
    <Button Grid.Column="0" Tag="{Binding NameArrow}" Command="{Binding SortCommand}" CommandParameter="Name"
            AutomationProperties.Name="Имя" HorizontalContentAlignment="Stretch" ToolTip="{Binding Totals.Devices, StringFormat={}Самый занятый диск и общий трафик. {0}}">
     <StackPanel>
-     <TextBlock Style="{StaticResource Total}" Text="{Binding DeviceSummary}" FontSize="12" Margin="15,0,0,0" TextTrimming="CharacterEllipsis"/>
+     <TextBlock Style="{StaticResource Total}" Text="{Binding DeviceSummary}" FontSize="{DynamicResource Font.Size.Caption}" Margin="15,0,0,0" TextTrimming="CharacterEllipsis"/>
      <TextBlock Text="Имя" TextAlignment="Left"/>
     </StackPanel>
    </Button>
@@ -149,7 +148,7 @@
        </ItemsControl.ItemTemplate>
       </ItemsControl>
       <DockPanel x:Name="Identity">
-       <Button x:Name="Expand" Width="24" MinHeight="22" Padding="0" FontSize="16" Content="{Binding Arrow}" AutomationProperties.Name="{Binding Name}"
+       <Button x:Name="Expand" Width="24" MinHeight="22" Padding="0" FontSize="{DynamicResource Font.Size.L}" Content="{Binding Arrow}" AutomationProperties.Name="{Binding Name}"
                Command="{Binding DataContext.ExpandCommand, RelativeSource={RelativeSource AncestorType=ListBox}}" CommandParameter="{Binding Group}"/>
        <Grid x:Name="IconBox" Height="18" Width="18" Margin="5,0,2,0">
         <Path x:Name="Fallback" Stroke="{DynamicResource Fg.Secondary}" Stretch="Uniform" Data="M1,3 H17 V15 H1 Z M1,6 H17" StrokeThickness="1.5" Visibility="Collapsed"/>

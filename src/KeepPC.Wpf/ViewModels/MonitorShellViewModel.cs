@@ -12,20 +12,20 @@ public sealed partial class MonitorShellViewModel : ShellViewModelBase
     public ProcessesViewModel Processes { get; }
     public PreferencesViewModel Preferences { get; }
     public ToastHostViewModel Toasts { get; }
+    public UpdateBannerModel? Banner { get; }
     public bool Pinned => Preferences.Pinned;
     public override IPageHeader? EffectivePageHeader => Preferences.ShowPageHeader ? CurrentPageHeader : null;
     public string PinLabel => Pinned ? "Открепить" : "Поверх окон";
     public bool IsMonitor => Selected?.Content == Dashboard;
     public string PageStatus => IsMonitor ? Dashboard.Status : Selected?.Title ?? "";
-    public string Footer => _writeFailed ? "Не удалось сохранить настройки" :
-        IsMonitor ? Dashboard.Footer : $"KeepPC   ·   {Selected?.Title}";
-    private bool _writeFailed;
+    public string Footer => IsMonitor ? Dashboard.Footer : $"KeepPC   ·   {Selected?.Title}";
     private bool _minimized;
 
     public MonitorShellViewModel(ModalHostViewModel modal, DashboardViewModel dashboard, ProcessesViewModel processes,
         PreferencesViewModel preferences, ToastHostViewModel toasts, DeferredPage<LogsViewModel> logs,
-        DeferredPage<DiagnosticsViewModel> diagnostics, AboutViewModel about) : base(modal)
+        DeferredPage<DiagnosticsViewModel> diagnostics, AboutViewModel about, UpdateBannerModel? banner = null) : base(modal)
     {
+        Banner = banner;
         Dashboard = dashboard;
         Processes = processes;
         Preferences = preferences;
@@ -93,12 +93,6 @@ public sealed partial class MonitorShellViewModel : ShellViewModelBase
 
     protected override IEnumerable<NavigationItem> GetExtraNavigationItems() => [_settings];
     protected override void NavigateToSettings() => Selected = _settings;
-
-    public void SettingsFailed()
-    {
-        _writeFailed = true;
-        OnPropertyChanged(nameof(Footer));
-    }
 
     [RelayCommand]
     private void TogglePin() => Preferences.Pinned = !Pinned;
