@@ -13,7 +13,11 @@
     <NuGetAudit>true</NuGetAudit>
     <NuGetAuditMode>all</NuGetAuditMode>
   </PropertyGroup>
-  <ItemGroup Condition="'$(MSBuildProjectName)' != 'KeepPC.Benchmarks'">
+  <ItemGroup Condition="'$(MSBuildProjectName)' != 'KeepPC.Analyzers'">
+    <ProjectReference Include="$(MSBuildThisFileDirectory)tools/KeepPC.Analyzers/KeepPC.Analyzers.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(MSBuildProjectName)' != 'KeepPC.Benchmarks' And '$(MSBuildProjectName)' != 'KeepPC.Analyzers'">
     <PackageReference Include="Meziantou.Analyzer" PrivateAssets="all" />
     <PackageReference Include="Roslynator.Analyzers" PrivateAssets="all" />
     <PackageReference Include="IDisposableAnalyzers" PrivateAssets="all" />

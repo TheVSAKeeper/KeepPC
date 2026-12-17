@@ -4,6 +4,8 @@
     <TargetFramework>net11.0-windows</TargetFramework>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Update="../../tools/KeepPC.Analyzers/KeepPC.Analyzers.csproj" ReferenceOutputAssembly="true" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" PrivateAssets="all" />
     <PackageReference Include="KeepShell.Testing" />
     <ProjectReference Include="../../src/KeepPC.Wpf/KeepPC.Wpf.csproj" />
     <PackageReference Include="TUnit" />

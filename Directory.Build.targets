@@ -6,6 +6,7 @@
           Condition="'$(MSBuildProjectName)' == 'KeepPC.Core' Or '$(MSBuildProjectName)' == 'KeepPC.Windows' Or '$(MSBuildProjectName)' == 'KeepPC.Monitor' Or '$(MSBuildProjectName)' == 'KeepPC.Cli' Or '$(MSBuildProjectName)' == 'KeepPC.Wpf'">
     <ItemGroup>
       <_Unexpected Include="@(ProjectReference)" />
+      <_Allowed Include="$(MSBuildThisFileDirectory)tools/KeepPC.Analyzers/KeepPC.Analyzers.csproj" />
       <_Allowed Include="$(MSBuildThisFileDirectory)src/KeepPC.Core/KeepPC.Core.csproj" Condition="'$(MSBuildProjectName)' != 'KeepPC.Core'" />
       <_Allowed Include="$(MSBuildThisFileDirectory)src/KeepPC.Windows/KeepPC.Windows.csproj" Condition="'$(MSBuildProjectName)' == 'KeepPC.Monitor' Or '$(MSBuildProjectName)' == 'KeepPC.Cli'" />
       <_Allowed Include="$(MSBuildThisFileDirectory)src/KeepPC.Monitor/KeepPC.Monitor.csproj" Condition="'$(MSBuildProjectName)' == 'KeepPC.Cli' Or '$(MSBuildProjectName)' == 'KeepPC.Wpf'" />
