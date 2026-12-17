@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0-windows</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../KeepPC.Windows/KeepPC.Windows.csproj" />
+    <ProjectReference Include="../KeepPC.Core/KeepPC.Core.csproj" />
+    <InternalsVisibleTo Include="KeepPC.Tests" />
+  </ItemGroup>
+</Project>

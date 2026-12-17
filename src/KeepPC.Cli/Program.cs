@@ -30,6 +30,10 @@ public static class Program
         {
             switch (command)
             {
+                case "monitor":
+                case "history":
+                case "explain":
+                    return MonitorCommand.RunAsync(args).GetAwaiter().GetResult();
                 case "snapshot":
                     {
                         var report = SystemCollector.CollectSnapshot(seconds);
@@ -179,6 +183,9 @@ public static class Program
 
             Commands:
               boot-check [--after <timestamp> --save <path>]    Post-logon diagnostics, JSON; saves first qualifying full boot
+              monitor [--seconds 5] [--minutes 15] [--samples N] [--json]    Collect in memory until Ctrl+C or N samples
+              history [--last 5m] [--pid N] [--top 3] [--json]      Read intervals from the current session
+              explain [--last 5m] [--pid N] [--top 3] [--json]      Inspect CPU, physical disk and process I/O peaks
               snapshot [--seconds 3] [--json] [--save <file>]   Full system snapshot + anomaly list
               disk     [--seconds 3] [--json]                   Disks, I/O, SearchIndexer, nvlog, .evtx sizes
               space    [path] [--top 12] [--json]               Parallel folder size breakdown (default C:\)

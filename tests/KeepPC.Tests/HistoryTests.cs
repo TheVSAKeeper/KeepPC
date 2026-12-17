@@ -1,0 +1,130 @@
+using KeepPC.Cli;
+using KeepPC.Core;
+using KeepPC.Monitor;
+
+namespace KeepPC.Tests;
+
+public sealed class HistoryTests
+{
+    private sealed class Clock : TimeProvider
+    {
+        public long Seconds { get; set; }
+        public override long TimestampFrequency => 1;
+        public override long GetTimestamp() => Seconds;
+    }
+
+    private static LiveSample Sample(double? cpu, int pid) =>
+        new(DateTimeOffset.UnixEpoch, TimeSpan.FromSeconds(1), new(cpu, null, null, 8),
+            new(32, 12, 20, 40, 12, null, null), [],
+            [new ProcessLiveEntry(pid, 0, "test", "", true, cpu ?? 0, 10, 20, 2, 1, 0, 0, 0, 0)
+                { HasCpuRate = cpu.HasValue, HasReadRate = true, HasWriteRate = false }], null, null);
+
+    [Test]
+    public async Task HistoryUsesMonotonicAgeAndKeepsReaderSnapshots()
+    {
+        var clock = new Clock();
+        var history = new SampleHistory(TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(3), clock);
+        var all = new HistoryQuery(0, 1, 0);
+        history.Append(Sample(80, 7));
+        clock.Seconds = 2;
+        history.Append(Sample(null, 8));
+        var both = history.Read(all);
+        await Assert.That(both.Samples.Count).IsEqualTo(2);
+        var latest = history.Read(new HistoryQuery(1, 1, 0)).Samples.Single();
+        await Assert.That(latest.TopCpu.Count + latest.TopIo.Count).IsEqualTo(0);
+        await Assert.That(latest.TopMemory.Single().Pid).IsEqualTo(8);
+        await Assert.That(history.Read(new HistoryQuery(0, 1, 7)).Samples.Last().TopMemory.Count).IsEqualTo(0);
+        clock.Seconds = 3;
+        await Assert.That(history.Read(all).Samples.Single().Sequence).IsEqualTo(2L);
+        clock.Seconds = 5;
+        await Assert.That(history.Read(all).Samples.Count).IsEqualTo(0);
+        await Assert.That(both.Samples.Count).IsEqualTo(2);
+    }
+
+    [Test]
+    public async Task PeakKeepsEarlierProcessAfterExit()
+    {
+        var history = new SampleHistory(TimeSpan.FromSeconds(1), TimeSpan.FromMinutes(1), new Clock());
+        history.Append(Sample(1, 100));
+        history.Append(Sample(92, 200));
+        history.Append(Sample(2, 300));
+        var peaks = history.Read(new HistoryQuery(0, 1, 0)).Peaks();
+        await Assert.That(peaks.Samples.Any(p => p.TopCpu.Single().Pid == 200)).IsTrue();
+        await Assert.That(peaks.Samples.Single(p => p.Sequence == 2).PeakMetrics.Contains("CPU")).IsTrue();
+        await Assert.That(peaks.Samples.Any(p => p.TopCpu.Single().Pid == 300)).IsFalse();
+    }
+
+    [Test]
+    [Arguments("5m", 300)]
+    [Arguments("1h", 3600)]
+    [Arguments("30s", 30)]
+    public async Task Period(string value, int expected)
+    {
+        await Assert.That(MonitorCommand.ParseDuration(value)).IsEqualTo(expected);
+    }
+
+    [Test]
+    public async Task RecordedIntervalRoundTripsThroughPipe()
+    {
+        var host = new MonitorSession($"KeepPC-tests-{Guid.NewGuid():N}");
+        var history = new SampleHistory(TimeSpan.FromSeconds(1), TimeSpan.FromMinutes(1), new Clock());
+        history.Append(Sample(42, 100));
+        var query = new HistoryQuery(0, 1, 100);
+        using var stop = new CancellationTokenSource();
+        var server = host.ServeAsync(history, stop.Token);
+        try
+        {
+            var report = await host.ReadAsync(query, stop.Token);
+            var point = report.Samples.Single();
+            await Assert.That(point.TopCpu.Single().CpuPct).IsEqualTo(42d);
+            await Assert.That(point.Cpu.ProcessorUtilityPct).IsNull();
+            await Assert.That(report.LastSequence).IsEqualTo(1L);
+            await Assert.That(report.SessionId).IsEqualTo(history.Read(query).SessionId);
+        }
+        finally
+        {
+            stop.Cancel();
+            try { await server; }
+            catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
+        }
+    }
+
+    [Test]
+    public async Task TwoReadersAndRestart()
+    {
+        var host = new MonitorSession($"KeepPC-tests-{Guid.NewGuid():N}");
+        var query = new HistoryQuery(0, 1, 0);
+        var period = TimeSpan.FromHours(1);
+        using var stop = new CancellationTokenSource();
+        var run = host.RunAsync(period, period, null, stop.Token);
+        Guid first;
+        try
+        {
+            var results = await Task.WhenAll(host.ReadAsync(query, stop.Token), host.ReadAsync(query, stop.Token));
+            first = results[0].SessionId;
+            await Assert.That(results[1].SessionId).IsEqualTo(first);
+            await Assert.That(results[0].LastSequence).IsEqualTo(0L);
+            await Assert.That(() => host.RunAsync(period, period, null, stop.Token)).Throws<InvalidOperationException>();
+        }
+        finally
+        {
+            stop.Cancel();
+            await run;
+        }
+
+        await Assert.That(() => host.ReadAsync(query, CancellationToken.None)).Throws<InvalidOperationException>();
+        using var next = new CancellationTokenSource();
+        var restarted = host.RunAsync(period, period, null, next.Token);
+        try
+        {
+            var result = await host.ReadAsync(query, next.Token);
+            await Assert.That(result.SessionId).IsNotEqualTo(first);
+            await Assert.That(result.Samples.Count).IsEqualTo(0);
+        }
+        finally
+        {
+            next.Cancel();
+            await restarted;
+        }
+    }
+}

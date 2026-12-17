@@ -1,0 +1,118 @@
+using System.Diagnostics;
+using KeepPC.Cli.Formatting;
+using KeepPC.Monitor;
+
+namespace KeepPC.Cli;
+
+internal static class MonitorCommand
+{
+    internal static async Task<int> RunAsync(string[] args)
+    {
+        var command = args[0].ToLowerInvariant();
+        bool collect = command == "monitor";
+        bool json = false;
+        int seconds = 5, minutes = 15, top = 3, pid = 0, last = 0;
+        int? count = null;
+        for (int i = 1; i < args.Length; i++)
+        {
+            var flag = args[i];
+            if (flag is "--json" or "-j")
+            {
+                json = true;
+                continue;
+            }
+
+            if (++i == args.Length) throw new ArgumentException($"Отсутствует значение {flag}.");
+            var value = args[i];
+            if (!collect && flag == "--last")
+            {
+                last = ParseDuration(value);
+                continue;
+            }
+            if (!int.TryParse(value, out var number) || number <= 0)
+                throw new ArgumentException($"Для {flag} требуется положительное целое число.");
+            switch (flag)
+            {
+                case "--seconds" when collect: seconds = number; break;
+                case "--minutes" when collect: minutes = number; break;
+                case "--samples" when collect: count = number; break;
+                case "--pid" when !collect: pid = number; break;
+                case "--top" when !collect: top = number; break;
+                default: throw new ArgumentException($"Неизвестный параметр {flag}.");
+            }
+        }
+
+        using var stop = new CancellationTokenSource();
+        void Cancel(object? sender, ConsoleCancelEventArgs e)
+        {
+            e.Cancel = true;
+            stop.Cancel();
+        }
+
+        Console.CancelKeyPress += Cancel;
+        try
+        {
+            var session = new MonitorSession();
+            if (collect)
+            {
+                using var process = Process.GetCurrentProcess();
+                var start = Stopwatch.GetTimestamp();
+                var initialCpu = process.TotalProcessorTime;
+                var completed = await session.RunAsync(TimeSpan.FromSeconds(seconds), TimeSpan.FromMinutes(minutes), count, stop.Token);
+                var elapsed = Stopwatch.GetElapsedTime(start);
+                process.Refresh();
+                var cpuTime = process.TotalProcessorTime - initialCpu;
+                if (json)
+                {
+                    Console.WriteLine(ConsoleFormatter.ToJson(new
+                    {
+                        Samples = completed,
+                        Elapsed = elapsed,
+                        CpuTime = cpuTime,
+                        AverageCpuPct = Math.Round(100 * cpuTime.TotalSeconds / elapsed.TotalSeconds / Environment.ProcessorCount, 4),
+                        PrivateMemoryMb = Math.Round(process.PrivateMemorySize64 / 1048576d, 1),
+                        PeakWorkingSetMb = Math.Round(process.PeakWorkingSet64 / 1048576d, 1)
+                    }));
+                }
+                return 0;
+            }
+
+            var report = await session.ReadAsync(new HistoryQuery(last, top, pid), stop.Token);
+            var view = command == "explain" ? report.Peaks() : report;
+            if (json)
+            {
+                Console.WriteLine(ConsoleFormatter.ToJson(view));
+                return 0;
+            }
+
+            if (view.Samples.Count == 0)
+                Console.WriteLine(view.LastSequence == 0 ? "Ожидается первый интервал." : "За указанный период данных нет.");
+            foreach (var point in view.Samples)
+            {
+                if (point.PeakMetrics.Count > 0) Console.WriteLine($"Пик {string.Join(", ", point.PeakMetrics)}");
+                Console.WriteLine($"{point.CapturedAtUtc:O}  CPU {point.Cpu.ProcessorTimePct?.ToString("F1") ?? "н/д"}%  RAM {point.Memory.UsedGb:F1} GB");
+                foreach (var cpu in point.TopCpu) Console.WriteLine($"  CPU {cpu.Name} ({cpu.Pid}) {cpu.CpuPct:F1}%");
+                foreach (var io in point.TopIo) Console.WriteLine($"  I/O {io.Name} ({io.Pid}) R={io.ReadKbPerSec:F1} W={io.WriteKbPerSec:F1} KB/s");
+                foreach (var memory in point.TopMemory) Console.WriteLine($"  Private {memory.Name} ({memory.Pid}) {memory.PrivateMemoryMb:F1} MB");
+                foreach (var disk in point.PhysicalDisks)
+                    Console.WriteLine($"  {disk.Name} R={disk.ReadMbPerSec?.ToString("F2") ?? "н/д"} W={disk.WriteMbPerSec?.ToString("F2") ?? "н/д"} MB/s");
+                foreach (var anomaly in point.Anomalies) Console.WriteLine($"  {anomaly.Summary}");
+            }
+            return 0;
+        }
+        finally
+        {
+            Console.CancelKeyPress -= Cancel;
+        }
+    }
+
+    internal static int ParseDuration(string value)
+    {
+        if (value.Length >= 2 && int.TryParse(value[..^1], out int amount) && amount > 0)
+        {
+            var factor = value[^1] switch { 's' => 1, 'm' => 60, 'h' => 3600, _ => 0 };
+            if (factor > 0 && amount <= int.MaxValue / factor) return amount * factor;
+        }
+        throw new ArgumentException("Укажите период в секундах, минутах или часах, например --last 5m.");
+    }
+}

@@ -8,6 +8,7 @@
   <ItemGroup>
     <ProjectReference Include="../KeepPC.Core/KeepPC.Core.csproj" />
     <ProjectReference Include="../KeepPC.Windows/KeepPC.Windows.csproj" />
+    <ProjectReference Include="../KeepPC.Monitor/KeepPC.Monitor.csproj" />
     <InternalsVisibleTo Include="KeepPC.Tests" />
     <Using Include="KeepPC.Core" />
   </ItemGroup>
