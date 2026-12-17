@@ -4,10 +4,7 @@
   <Application.Resources>
     <ResourceDictionary>
       <ResourceDictionary.MergedDictionaries>
-        <ResourceDictionary Source="/KeepShell;component/Resources/Themes/Dark.xaml"/>
-        <ResourceDictionary Source="/KeepShell;component/Resources/Themes/Tokens.xaml"/>
-        <ResourceDictionary Source="/KeepShell;component/Resources/Converters.xaml"/>
-        <ResourceDictionary Source="/KeepShell;component/Resources/Styles/Controls.xaml"/>
+        <ResourceDictionary Source="pack://application:,,,/KeepPC.Desktop;component/Resources/AppResources.xaml"/>
       </ResourceDictionary.MergedDictionaries>
     </ResourceDictionary>
   </Application.Resources>

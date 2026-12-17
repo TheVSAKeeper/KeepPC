@@ -1,0 +1,44 @@
+using System.IO;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.Windows;
+using KeepPC.Monitor;
+using KeepPC.Wpf.ViewModels;
+using KeepShell.Automation;
+
+namespace KeepPC.Wpf;
+
+internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel shell, string input) : IGalleryHost
+{
+    private readonly HistoryReport _report = JsonSerializer.Deserialize<HistoryReport>(File.ReadAllText(input),
+        new JsonSerializerOptions { Converters = { new JsonStringEnumConverter() } })
+        ?? throw new InvalidDataException("Нет данных истории.");
+
+    public string AppName => "KeepPC";
+    public string AppVersion => typeof(App).Assembly.GetName().Version!.ToString();
+    public Window Window => window;
+    public IReadOnlyList<GalleryCase> Cases { get; } =
+    [
+        new("monitor", "waiting"), new("monitor", "overview"), new("monitor", "network"),
+        new("monitor", "offline"), new("settings", "settings")
+    ];
+
+    public async Task<GalleryShot> CaptureAsync(GalleryCase item, GalleryContext context)
+    {
+        shell.NavigateByKey("monitor");
+        var dashboard = shell.Dashboard;
+        dashboard.Reset();
+        if (item.Name != "waiting") dashboard.Display(_report);
+        switch (item.Name)
+        {
+            case "network":
+                dashboard.Selected = dashboard.Rows.FirstOrDefault(r => r.Metric.Send != null) ?? dashboard.Selected;
+                dashboard.Seek(dashboard.LastIndex / 2);
+                break;
+            case "offline": dashboard.ShowError("Нет связи со сборщиком. Повторяем подключение…"); break;
+            case "settings": shell.NavigateByKey("settings"); break;
+        }
+        await context.SettleAsync();
+        return context.Save(item.Name);
+    }
+}

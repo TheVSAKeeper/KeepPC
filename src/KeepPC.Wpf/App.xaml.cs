@@ -1,69 +1,108 @@
-using System.IO;
 using System.Diagnostics;
+using System.IO;
 using System.Text.Json;
 using System.Windows;
-using System.Windows.Media;
-using System.Windows.Media.Imaging;
 using KeepPC.Monitor;
+using KeepPC.Wpf.ViewModels;
+using KeepShell.Automation;
 using KeepShell.Bootstrap;
+using KeepShell.Services.Platform;
+using KeepShell.ViewModels;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace KeepPC.Wpf;
 
 public partial class App : Application
 {
-    protected override void OnStartup(StartupEventArgs e)
+    private KeepShellLogging? _logging;
+    private ServiceProvider? _services;
+    private ISettingsStore? _settings;
+
+    public static ServiceProvider ConfigureServices(ISettingsStore settings, KeepShellLogging? logging = null)
     {
-        base.OnStartup(e);
-        ThemeManager.Register(ThemeManager.DefaultDark);
-        ThemeManager.Apply(ThemeManager.DefaultDark.Key);
-        if (e.Args is ["--gallery", var input, var output])
+        var services = new ServiceCollection();
+        services.AddKeepShell();
+        services.AddSingleton(settings);
+        if (logging != null) services.AddKeepShellLogging(logging);
+        else services.AddLogging();
+        services.AddSingleton<ThemeSelectionViewModel>();
+        services.AddSingleton<PreferencesViewModel>();
+        services.AddSingleton<DashboardViewModel>();
+        services.AddSingleton<MonitorShellViewModel>();
+        services.AddSingleton<AgentCommand>();
+        services.AddSingleton<MonitorSession>();
+        services.AddSingleton<MonitorFeed>();
+        services.AddSingleton<MainWindow>();
+        return services.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });
+    }
+
+    protected override async void OnStartup(StartupEventArgs e)
+    {
+        ShutdownMode = ShutdownMode.OnExplicitShutdown;
+        try
         {
-            ShutdownMode = ShutdownMode.OnExplicitShutdown;
-            try
-            {
-                var history = JsonSerializer.Deserialize<HistoryReport>(File.ReadAllText(input),
-                    new JsonSerializerOptions { Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() } })!;
-                Directory.CreateDirectory(output);
-                var view = new MainWindow(preview: true);
-                void Save(string name, int width, int height, double scale = 1)
+            base.OnStartup(e);
+            var directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "KeepPC");
+            _logging = KeepShellLogging.Bootstrap(new() { LogsDirectory = Path.Combine(directory, "logs"), FileNamePrefix = "keeppc-" });
+            GalleryArguments? gallery = null;
+            int seconds = 0;
+            if (e.Args is ["--gallery", var input, var output, ..])
+                gallery = GalleryArguments.Parse(e.Args.Skip(3), new GalleryDefaults
                 {
-                    var panel = (FrameworkElement)view.Content;
-                    panel.Measure(new Size(width, height));
-                    panel.Arrange(new Rect(0, 0, width, height));
-                    panel.UpdateLayout();
-                    var frame = new RenderTargetBitmap((int)(width * scale), (int)(height * scale),
-                        96 * scale, 96 * scale, PixelFormats.Pbgra32);
-                    frame.Render(panel);
-                    var png = new PngBitmapEncoder();
-                    png.Frames.Add(BitmapFrame.Create(frame));
-                    using var file = File.Create(Path.Combine(output, name + ".png"));
-                    png.Save(file);
-                }
-                Save("waiting", 650, 780);
-                view.Display(history);
-                Save("overview", 650, 780);
-                view.PreviewNetwork();
-                Save("network", 530, 620, 1.25);
-                view.ShowError("Нет связи со сборщиком. Повторное подключение…");
-                Save("offline", 650, 780);
-                Shutdown(0);
-            }
-            catch (Exception ex)
+                    Directory = output,
+                    Themes = ["dark", "light"],
+                    Width = 670,
+                    Height = 830
+                }, (pages, _) => pages);
+            else if (e.Args is ["--measure", var duration, _] && (!int.TryParse(duration, out seconds) || seconds <= 0))
+                throw new ArgumentException("Укажите длительность замера в секундах.");
+
+            _settings = new SettingsStore(gallery != null || seconds > 0
+                ? Path.Combine(Path.GetTempPath(), Path.GetRandomFileName())
+                : Path.Combine(directory, "monitor.toml"));
+            ThemeManager.Register(ThemeManager.DefaultLight);
+            ThemeManager.Register(ThemeManager.DefaultDark);
+            ThemeManager.RegisterModules(typeof(App).Assembly);
+            ThemeManager.Apply(_settings.GetStringValue(ThemeManager.SettingsKeyName) ?? ThemeManager.DefaultDark.Key);
+            FontScaleManager.Initialize(gallery?.FontScale ?? _settings.GetDouble(PreferencesViewModel.ScaleKey, FontScaleManager.DefaultScale));
+            ViewLocator.InstallIntoApplication();
+            _services = ConfigureServices(_settings, _logging);
+            _settings.WriteFailed += OnWriteFailed;
+            var window = _services.GetRequiredService<MainWindow>();
+            MainWindow = window;
+            if (gallery != null)
             {
-                Console.Error.WriteLine(ex);
-                Shutdown(1);
+                var host = new MonitorGallery(window, _services.GetRequiredService<MonitorShellViewModel>(), e.Args[1]);
+                Shutdown(await GalleryRunner.RunAsync(host, gallery));
+                return;
             }
-            return;
+            ShutdownMode = ShutdownMode.OnMainWindowClose;
+            window.Start(remember: seconds == 0);
+            if (seconds > 0) await MeasureAsync(window, seconds, e.Args[2]);
         }
-        if (e.Args is ["--measure", var duration, var outputFile] &&
-            int.TryParse(duration, out int seconds) && seconds > 0)
+        catch (Exception ex)
         {
-            var window = new MainWindow(smoke: true);
-            window.Show();
-            _ = MeasureAsync(window, seconds, outputFile);
-            return;
+            _logging?.CreateLogger<App>().LogError(ex, "Ошибка запуска KeepPC");
+            Console.Error.WriteLine(ex);
+            if (e.Args.Length == 0) MessageBox.Show("Не удалось открыть монитор. Подробности в журнале KeepPC.", "KeepPC");
+            Shutdown(1);
         }
-        new MainWindow().Show();
+    }
+
+    private void OnWriteFailed(object? sender, SettingsWriteFailedEventArgs e)
+    {
+        _logging?.CreateLogger<App>().LogWarning(e.Exception, "Не удалось записать настройки");
+        _services?.GetRequiredService<IUiDispatcher>().Invoke(_services.GetRequiredService<MonitorShellViewModel>().SettingsFailed);
+    }
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        _settings?.Close();
+        if (_settings != null) _settings.WriteFailed -= OnWriteFailed;
+        _services?.Dispose();
+        _logging?.Dispose();
+        base.OnExit(e);
     }
 
     private async Task MeasureAsync(MainWindow window, int seconds, string file)

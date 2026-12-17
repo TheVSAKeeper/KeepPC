@@ -1,31 +1,34 @@
 using System.Windows;
+using System.Windows.Controls;
+using KeepPC.Wpf.ViewModels;
 using System.Windows.Media;
 
 namespace KeepPC.Wpf;
 
-public sealed class TraceGraph : FrameworkElement
+public sealed class TraceGraph : Control
 {
-    private static readonly Pen GridLine = new(new SolidColorBrush(Color.FromRgb(41, 52, 68)), 1);
-    private IReadOnlyList<double?> _data = [];
-    private IReadOnlyList<double?> _secondary = [];
-    private Brush _color = Brushes.SkyBlue;
-    private double _max = 100;
-    private int _cursor = -1;
-    public bool Detail { get; set; }
+    public static readonly DependencyProperty SeriesProperty = DependencyProperty.Register(
+        nameof(Series), typeof(ChartSeries), typeof(TraceGraph),
+        new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender, OnSeriesChanged));
 
-    public void Set(IReadOnlyList<double?> values, Brush color, double max, int cursor = -1,
-        IReadOnlyList<double?>? secondary = null)
+    public ChartSeries? Series
     {
-        _data = values;
-        _secondary = secondary ?? [];
-        _max = max;
-        _color = color;
-        _cursor = cursor;
-        InvalidateVisual();
+        get => (ChartSeries?)GetValue(SeriesProperty);
+        set => SetValue(SeriesProperty, value);
     }
+
+    private static void OnSeriesChanged(DependencyObject target, DependencyPropertyChangedEventArgs e)
+    {
+        if (e.NewValue is ChartSeries data)
+            ((TraceGraph)target).SetResourceReference(ForegroundProperty, data.BrushKey);
+    }
+
+    public bool Detail { get; set; }
 
     protected override void OnRender(DrawingContext dc)
     {
+        if (Series is not { } graph) return;
+        var gridLine = new Pen((Brush)FindResource("Border.Default"), 1);
         double w = ActualWidth, h = ActualHeight;
         if (w < 1 || h < 1) return;
         dc.DrawRectangle(Brushes.Transparent, null, new Rect(0, 0, w, h));
@@ -34,13 +37,13 @@ public sealed class TraceGraph : FrameworkElement
             for (int i = 0; i <= 6; i++)
             {
                 double x = w * i / 6, y = h * i / 6;
-                dc.DrawLine(GridLine, new(x, 0), new(x, h));
-                dc.DrawLine(GridLine, new(0, y), new(w, y));
+                dc.DrawLine(gridLine, new(x, 0), new(x, h));
+                dc.DrawLine(gridLine, new(0, y), new(w, y));
             }
         }
 
-        double X(int i) => _data.Count <= 1 ? w : i * w / (_data.Count - 1);
-        double Y(double value) => (h - 3) * (1 - Math.Clamp(value / _max, 0, 1)) + 1.5;
+        double X(int i) => graph.Values.Count <= 1 ? w : i * w / (graph.Values.Count - 1);
+        double Y(double value) => (h - 3) * (1 - Math.Clamp(value / graph.Maximum, 0, 1)) + 1.5;
         void Draw(IReadOnlyList<double?> series, Brush color, bool secondary)
         {
             var pen = new Pen(color, Detail ? 2 : 1.4) { LineJoin = PenLineJoin.Round };
@@ -65,13 +68,13 @@ public sealed class TraceGraph : FrameworkElement
                 if (i - start == 1) dc.DrawEllipse(color, null, new(X(start), Y(first)), 2, 2);
             }
         }
-        Draw(_data, _color, false);
-        Draw(_secondary, Brushes.Gold, true);
-        if (Detail && _cursor >= 0 && _cursor < _data.Count)
+        Draw(graph.Values, Foreground, false);
+        Draw(graph.Secondary, (Brush)FindResource("State.InfoText"), true);
+        if (Detail && graph.Cursor >= 0 && graph.Cursor < graph.Values.Count)
         {
-            double x = X(_cursor);
-            dc.DrawLine(new Pen(Brushes.LightSlateGray, 1), new(x, 0), new(x, h));
-            if (_data[_cursor] is double v) dc.DrawEllipse(_color, new Pen(Brushes.White, 1), new(x, Y(v)), 4, 4);
+            double x = X(graph.Cursor);
+            dc.DrawLine(new Pen((Brush)FindResource("Fg.Muted"), 1), new(x, 0), new(x, h));
+            if (graph.Values[graph.Cursor] is double v) dc.DrawEllipse(Foreground, new Pen((Brush)FindResource("Fg.Primary"), 1), new(x, Y(v)), 4, 4);
         }
     }
 }
