@@ -3,6 +3,7 @@
     <OutputType>WinExe</OutputType>
     <TargetFramework>net11.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
+    <ApplicationIcon>Resources/KeepPC.ico</ApplicationIcon>
     <AssemblyName>KeepPC.Desktop</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
