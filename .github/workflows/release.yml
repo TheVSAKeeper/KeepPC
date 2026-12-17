@@ -80,6 +80,13 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           ./.github/release-notes.ps1 -Repository $env:GITHUB_REPOSITORY
           Get-Content bin/release-body.md >> $env:GITHUB_STEP_SUMMARY
+      - name: Test updates from both packaged editions
+        shell: pwsh
+        env:
+          RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          $env:KEEPPC_RELEASE_DIR = "$PWD/bin/releases/v$env:RELEASE_VERSION"
+          dotnet test --solution KeepPC.slnx -c Release --minimum-expected-tests 2 --no-progress
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
           name: release
@@ -106,7 +113,9 @@ jobs:
           fail_on_unmatched_files: true
           overwrite_files: ${{ inputs.force || false }}
           files: |
-            releases/v${{ needs.prepare.outputs.version }}/KeepPC-v${{ needs.prepare.outputs.version }}-win-x64-portable.exe
+            releases/v${{ needs.prepare.outputs.version }}/KeepPC-v${{ needs.prepare.outputs.version }}-win-x64-portable.zip
+            releases/v${{ needs.prepare.outputs.version }}/KeepPC-v${{ needs.prepare.outputs.version }}-win-x64.zip
+            releases/v${{ needs.prepare.outputs.version }}/KeepPC-v${{ needs.prepare.outputs.version }}-win-x64.exe
             releases/v${{ needs.prepare.outputs.version }}/keeppc.exe
             releases/v${{ needs.prepare.outputs.version }}/SHA256SUMS.txt
             releases/v${{ needs.prepare.outputs.version }}/update-manifest.json

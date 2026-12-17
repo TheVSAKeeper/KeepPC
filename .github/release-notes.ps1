@@ -9,24 +9,50 @@ $metadata = Get-ReleaseMetadata $root
 $version = $metadata.Version
 $tag = "v$version"
 $folder = "$root/bin/releases/$tag"
-$asset = "KeepPC-$tag-win-x64-portable.exe"
+$stem = "KeepPC-$tag-win-x64"
 $manifest = Get-Content -Raw -LiteralPath "$folder/update-manifest.json" | ConvertFrom-Json
 $sums = Get-Content -LiteralPath "$folder/SHA256SUMS.txt"
-if ($manifest.version -ne $version -or $manifest.variants.Count -ne 1 -or
+if ($manifest.version -ne $version -or $manifest.variants.Count -ne 2 -or
     $manifest.components.Count -ne 1 -or $manifest.components[0].version -ne $version -or
-    $manifest.variants[0].asset -cne $asset -or $manifest.components[0].asset -cne 'keeppc.exe' -or
-    $manifest.variants[0].arch -ne 'x64' -or !$manifest.variants[0].selfContained) {
+    $manifest.components[0].asset -cne 'keeppc.exe' -or $manifest.components[0].id -cne 'cli' -or
+    $manifest.installer.asset -cne "$stem.exe" -or $sums.Count -ne 4) {
   throw "Incorrect manifest for $tag."
 }
-foreach ($item in @($manifest.variants[0], $manifest.components[0])) {
+foreach ($portable in $true, $false) {
+  $variant = @($manifest.variants | Where-Object { $_.selfContained -is [bool] -and $_.selfContained -eq $portable })
+  $name = if ($portable) { "$stem-portable.zip" } else { "$stem.zip" }
+  if ($variant.Count -ne 1 -or $variant[0].asset -cne $name -or $variant[0].arch -cne 'x64' -or
+      $variant[0].kind -ne 'directory' -or $variant[0].runtimeMajor -ne 11) { throw "Invalid variant: $name" }
+}
+foreach ($item in ($manifest.variants + $manifest.components + $manifest.installer)) {
   $file = Get-Item -LiteralPath (Join-Path $folder $item.asset)
   $hash = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash
-  if ($item.sha256 -ne $hash -or "$hash  $($item.asset)" -notin $sums -or
-      $item.size -ne $file.Length -or ([version]$file.VersionInfo.FileVersion).ToString(3) -ne $version) {
+  if ($item.sha256 -ne $hash -or "$hash  $($item.asset)" -notin $sums -or $item.size -ne $file.Length) {
     throw "Invalid release file $($file.Name)."
   }
+  if ($file.Extension -eq '.exe' -and ([version]$file.VersionInfo.FileVersion).ToString(3) -ne $version) {
+    throw "Invalid version for $($file.Name)."
+  }
 }
-
+foreach ($variant in $manifest.variants) {
+  $temp = [IO.Directory]::CreateTempSubdirectory('keeppc-verify-')
+  try {
+    $archive = [IO.Compression.ZipFile]::OpenRead("$folder/$($variant.asset)")
+    try {
+      if ($archive.Entries.Count -ne 2) { throw 'Expected two components.' }
+      foreach ($name in 'KeepPC.Desktop.exe', 'keeppc.exe') {
+        [IO.Compression.ZipFileExtensions]::ExtractToFile($archive.GetEntry($name), "$($temp.FullName)/$name")
+      }
+    } finally { $archive.Dispose() }
+    $cli = "$($temp.FullName)/keeppc.exe"
+    if ((Get-FileHash -LiteralPath $cli).Hash -ne $manifest.components[0].sha256) { throw 'Wrong CLI in ZIP.' }
+    $desktop = Get-Item -LiteralPath "$($temp.FullName)/KeepPC.Desktop.exe"
+    if (($desktop.VersionInfo.FileDescription -eq 'KeepPC Desktop (.NET 11)') -eq $variant.selfContained) { throw 'Wrong runtime.' }
+    if (!$variant.selfContained -and (Get-FileHash -LiteralPath $desktop.FullName).Hash -ne $manifest.installer.sha256) { throw 'Wrong desktop in ZIP.' }
+    $status = & $cli update status --json | ConvertFrom-Json
+    if ($LASTEXITCODE -or $status.desktop -ne $version -or $status.cli -ne $version) { throw 'Incompatible components.' }
+  } finally { $temp.Delete($true) }
+}
 
 $url = "https://github.com/$Repository"
 $template = Get-Content -Raw -LiteralPath "$PSScriptRoot/release-body.md"

@@ -23,7 +23,8 @@ internal static class UpdateCommand
             : ProductInstallation.VersionOf(path)!;
         var current = desktop != null && desktop > cli ? desktop : cli;
         var services = new ServiceCollection();
-        installation.Register(services, new UpdateEnvironment(UpdateKind.SingleFile, true, current, executablePath: path));
+        installation.Register(services, new UpdateEnvironment(desktop == null ? UpdateKind.SingleFile : UpdateKind.Directory,
+            installation.SelfContained, current, executablePath: path));
         using var provider = services.BuildServiceProvider();
         var installer = provider.GetRequiredService<ComponentInstaller>();
         var pending = installer.ReadPending();
@@ -42,7 +43,7 @@ internal static class UpdateCommand
             var candidate = await checker.CheckAsync(null, CancellationToken.None).ConfigureAwait(false);
             result = result with { Available = candidate?.Version.ToString(3), State = candidate == null ? "no-update" : "available" };
             if (candidate == null || args[1] == "check") return Print(result, json);
-            pending = await installer.PrepareAsync(candidate, null, CancellationToken.None).ConfigureAwait(false);
+            pending = await provider.GetRequiredService<IUpdateInstaller>().PrepareAsync(candidate, null, CancellationToken.None).ConfigureAwait(false);
         }
 
         if (!installer.Apply())

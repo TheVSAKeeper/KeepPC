@@ -8,7 +8,11 @@ public sealed record ProductInstallation(string? Desktop, string? Cli)
 {
     public const string Repository = "TheVSAKeeper/KeepPC";
     public const string CliAsset = "keeppc.exe";
-    private const string DesktopFile = "KeepPC.Desktop.exe";
+    internal const string DesktopFile = "KeepPC.Desktop.exe";
+
+    // The NativeAOT CLI reads the desktop version resource even after the EXE is renamed.
+    public bool SelfContained => Desktop == null ||
+        FileVersionInfo.GetVersionInfo(Desktop).FileDescription != "KeepPC Desktop (.NET 11)";
 
     public static ProductInstallation FromDesktop(string path)
     {
@@ -45,26 +49,32 @@ public sealed record ProductInstallation(string? Desktop, string? Cli)
         return new Version(info.FileMajorPart, info.FileMinorPart, info.FileBuildPart);
     }
 
-    public static UpdateOptions Options(bool desktop = true, bool cli = true) => new()
+    public static UpdateOptions Options(bool desktop = true) => new()
     {
         RepositorySlug = Repository,
         UserAgent = "KeepPC",
+        AllowFrameworkDependentUpdate = true,
         Check = new()
         {
             ExactAssetName = desktop ? null : CliAsset,
-            CompanionAssets = desktop && cli ? [CliAsset] : [],
-            AssetNaming = new() { ProductPrefix = "KeepPC-v", IncludeArchitecture = true, Extensions = [".exe"] },
             ChecksumsAssetName = "SHA256SUMS.txt"
         }
     };
 
     public void Register(IServiceCollection services, IUpdateEnvironment environment)
     {
-        var options = Options(Desktop != null, Cli != null);
+        var options = Options(Desktop != null);
         services.AddKeepShellUpdates(environment, options);
-        services.AddSingleton(provider => new ComponentInstaller(provider.GetRequiredService<UpdateDownloader>(),
-            Desktop ?? Cli!, environment.CurrentVersion,
-            Desktop != null && Cli != null ? [new UpdateComponent(CliAsset, Cli)] : []));
-        services.AddSingleton<IUpdateInstaller>(provider => provider.GetRequiredService<ComponentInstaller>());
+        services.AddSingleton(provider => Components(provider.GetRequiredService<UpdateDownloader>(), environment.CurrentVersion));
+        services.AddSingleton<IUpdateInstaller>(provider =>
+        {
+            var components = provider.GetRequiredService<ComponentInstaller>();
+            return Desktop == null ? components : new PackageInstaller(this, components,
+                provider.GetRequiredService<UpdateDownloader>(), environment.CurrentVersion);
+        });
     }
+
+    internal ComponentInstaller Components(UpdateDownloader downloader, Version current) =>
+        new(downloader, Desktop ?? Cli!, current,
+            Desktop != null && Cli != null ? [new UpdateComponent(CliAsset, Cli)] : []);
 }

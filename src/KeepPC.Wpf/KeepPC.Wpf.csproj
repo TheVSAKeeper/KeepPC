@@ -8,16 +8,19 @@
   </PropertyGroup>
   <PropertyGroup Condition="'$(KeepPCRelease)' == 'true'">
     <PublishSingleFile>true</PublishSingleFile>
-    <SelfContained>true</SelfContained>
-    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <SelfContained Condition="'$(KeepPCEmbeddedCli)' == ''">true</SelfContained>
+    <SelfContained Condition="'$(KeepPCEmbeddedCli)' != ''">false</SelfContained>
+    <AssemblyTitle Condition="'$(KeepPCEmbeddedCli)' != ''">KeepPC Desktop (.NET 11)</AssemblyTitle>
+    <EnableCompressionInSingleFile Condition="'$(SelfContained)' == 'true'">true</EnableCompressionInSingleFile>
     <!-- WPF loads the mixed-mode DirectWriteForwarder.dll from disk. -->
     <NoWarn>$(NoWarn);NETSDK1244</NoWarn>
     <IncludeAllContentForSelfExtract>true</IncludeAllContentForSelfExtract>
     <NuGetLockFilePath>packages.desktop.lock.json</NuGetLockFilePath>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="$(KeepPCEmbeddedCli)" LogicalName="keeppc.exe" Condition="'$(KeepPCEmbeddedCli)' != ''"/>
     <AssemblyMetadata Include="KeepShellThreePartReleaseVersions" Value="true" />
-    <AssemblyMetadata Include="KeepShellUpdateKind" Value="SingleFile" Condition="'$(PublishSingleFile)' == 'true'" />
+    <AssemblyMetadata Include="KeepShellUpdateKind" Value="Directory" Condition="'$(PublishSingleFile)' == 'true'" />
     <AssemblyMetadata Include="KeepShellSelfContained" Value="$(SelfContained)" />
     <PackageReference Include="KeepShell.Updates" />
     <PackageReference Include="KeepShell.Updates.Wpf" />

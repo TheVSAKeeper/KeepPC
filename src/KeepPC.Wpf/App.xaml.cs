@@ -77,6 +77,21 @@ public partial class App : Application
             base.OnStartup(e);
             var directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "KeepPC");
             _logging = KeepShellLogging.Bootstrap(new() { LogsDirectory = Path.Combine(directory, "logs"), FileNamePrefix = "keeppc-" });
+            using (var cli = typeof(App).Assembly.GetManifestResourceStream(ProductInstallation.CliAsset))
+            {
+                if (cli != null)
+                {
+                    try { BundledCli.Install(Environment.ProcessPath!, cli); }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                        _logging.CreateLogger<App>().LogError(ex, "Не удалось распаковать CLI");
+                        if (e.Args.Length == 0)
+                            MessageBox.Show("Не удалось сохранить keeppc.exe. Перенесите KeepPC в отдельную папку с правом записи и запустите снова.", "KeepPC");
+                        Shutdown(1);
+                        return;
+                    }
+                }
+            }
             ThemeManager.Register(ThemeManager.DefaultLight);
             ThemeManager.Register(ThemeManager.DefaultDark);
             ThemeManager.RegisterModules(typeof(App).Assembly);
@@ -125,8 +140,7 @@ public partial class App : Application
             if (seconds == 0)
             {
                 var environment = _services.GetRequiredService<IUpdateEnvironment>();
-                UpdateWindowFinalizer.OnFirstRender(window, environment, _logging.CreateLogger<App>());
-                if (environment.Kind == UpdateKind.SingleFile)
+                if (environment.Kind == UpdateKind.Directory)
                 {
                     _installer = _services.GetRequiredService<ComponentInstaller>();
                     try { _session = _installer.OpenSession(); }

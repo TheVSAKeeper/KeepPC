@@ -1,15 +1,19 @@
 ## Скачать
 
-| Компонент | Windows x64 | Для чего нужен |
-| --- | --- | --- |
-| **KeepPC** · WPF | [![Portable EXE](https://img.shields.io/badge/Portable_EXE-8957e5)](__REPO__/releases/download/v__VERSION__/KeepPC-v__VERSION__-win-x64-portable.exe) | Графики, процессы и история |
-| **keeppc** · NativeAOT | [![CLI EXE](https://img.shields.io/badge/CLI_EXE-2ea44f)](__REPO__/releases/download/v__VERSION__/keeppc.exe) | PowerShell, JSON и диагностика для агентов |
+**Для большинства пользователей** подойдёт Portable ZIP. Распакуй архив в отдельную папку и запусти `KeepPC.Desktop.exe`. Окно и CLI уже внутри.
 
-Для совместной работы положи оба файла в одну папку с правом записи. Отдельная установка .NET не нужна.
+| Windows x64 | Скачать | Что входит |
+| --- | --- | --- |
+| **KeepPC Portable** | [![Portable ZIP](https://img.shields.io/badge/Portable_ZIP-8957e5)](__REPO__/releases/download/v__VERSION__/KeepPC-v__VERSION__-win-x64-portable.zip) | Окно, CLI и .NET 11 |
+| KeepPC · .NET 11 | [![EXE](https://img.shields.io/badge/EXE-2ea44f)](__REPO__/releases/download/v__VERSION__/KeepPC-v__VERSION__-win-x64.exe) | При первом запуске извлекает CLI рядом с собой |
+| KeepPC · .NET 11 | [![ZIP](https://img.shields.io/badge/ZIP-1f6feb)](__REPO__/releases/download/v__VERSION__/KeepPC-v__VERSION__-win-x64.zip) | Окно и CLI в архиве |
+| CLI · NativeAOT | [![CLI EXE](https://img.shields.io/badge/CLI_EXE-2ea44f)](__REPO__/releases/download/v__VERSION__/keeppc.exe) | Автономный инструмент для терминала и агентов |
+
+Для обычных EXE и ZIP нужен [.NET 11 Desktop Runtime x64](https://dotnet.microsoft.com/download/dotnet/11.0). Для EXE выбери папку с правом записи. Portable ZIP и отдельный CLI работают без установки .NET.
 
 [Контрольные суммы SHA-256](__REPO__/releases/download/v__VERSION__/SHA256SUMS.txt) · [Манифест](__REPO__/releases/download/v__VERSION__/update-manifest.json) · [Руководство](__REPO__/blob/v__VERSION__/GUIDE.md)
 
-Сверь вывод `Get-FileHash *.exe -Algorithm SHA256` с файлом сумм. Перед закрытием монитора сохрани нужную историю.
+Сверь вывод `Get-FileHash .\KeepPC* -Algorithm SHA256` с файлом сумм. Перед закрытием монитора сохрани нужную историю.
 
 ## Статистика
 
