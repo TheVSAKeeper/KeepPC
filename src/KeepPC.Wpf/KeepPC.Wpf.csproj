@@ -10,7 +10,9 @@
     <PublishSingleFile>true</PublishSingleFile>
     <SelfContained>true</SelfContained>
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
-    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <!-- WPF loads the mixed-mode DirectWriteForwarder.dll from disk. -->
+    <NoWarn>$(NoWarn);NETSDK1244</NoWarn>
+    <IncludeAllContentForSelfExtract>true</IncludeAllContentForSelfExtract>
     <NuGetLockFilePath>packages.desktop.lock.json</NuGetLockFilePath>
   </PropertyGroup>
   <ItemGroup>
