@@ -85,9 +85,13 @@
   <ks:ShellLayout.StatusBar>
    <Grid Background="{DynamicResource Bg.Surface}">
     <ks:ThemeChromeHost Part="StatusBarBackdrop"/>
-    <DockPanel Margin="14,8">
+    <DockPanel Margin="14,0,8,0" MinHeight="28">
      <Button DockPanel.Dock="Right" Visibility="{Binding IsMonitor, Converter={StaticResource BoolToVisibility}}" Command="{Binding Dashboard.CopyCommand}" IsEnabled="{Binding Dashboard.CanCopy}"
-             Content="Скопировать для агента" ToolTip="Команда CLI для выбранного замера" Style="{DynamicResource Monitor.Button}"/>
+             Style="{StaticResource Button.Icon}" Width="32" Height="28" MinHeight="28"
+             AutomationProperties.Name="Скопировать для агента" ToolTip="Скопировать команду для агента по выбранному замеру"
+             ToolTipService.ShowOnDisabled="True">
+      <ks:VectorIcon Glyph="{x:Static ks:IconKind.Copy}" Width="16" Height="16" VerticalAlignment="Center"/>
+     </Button>
      <TextBlock Style="{DynamicResource Monitor.Sub}" Text="{Binding Footer}" ToolTip="{Binding Footer}" Margin="0,0,8,0"/>
     </DockPanel>
    </Grid>

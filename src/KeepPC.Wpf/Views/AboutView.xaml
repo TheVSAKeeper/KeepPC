@@ -9,7 +9,7 @@
    <TextBlock Text="Монитор ресурсов Windows" FontWeight="SemiBold" Margin="0,24,0,8"/>
    <TextBlock TextWrapping="Wrap" Text="Выберите ресурс и нажмите на точку графика. Монитор остановит показ на этом замере, а сбор продолжится."/>
    <TextBlock Text="Как передать замер агенту" FontWeight="SemiBold" Margin="0,24,0,8"/>
-   <TextBlock TextWrapping="Wrap" Text="Нажмите «Скопировать для агента» и передайте команду агенту на этом ПК. Команда работает, пока сборщик хранит выбранный замер."/>
+   <TextBlock TextWrapping="Wrap" Text="На странице «Монитор» нажмите значок копирования справа внизу и передайте команду агенту на этом ПК. Команда работает, пока сборщик хранит выбранный замер."/>
    <TextBlock Text="Где хранятся данные" FontWeight="SemiBold" Margin="0,24,0,8"/>
    <TextBlock TextWrapping="Wrap" Text="История находится в памяти сборщика. При его остановке она очищается. Настройки и журналы приложения находятся в %LOCALAPPDATA%\KeepPC."/>
   </StackPanel>
