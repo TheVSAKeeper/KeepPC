@@ -19,6 +19,11 @@ public static class WindowsSampler
         pdh.Add("processors", @"\Processor Information(*)\% Processor Time");
         pdh.Add("cpu_util", @"\Processor Information(_Total)\% Processor Utility");
         pdh.Add("cpu_freq", @"\Processor Information(_Total)\Processor Frequency");
+        pdh.Add("pool_paged", @"\Memory\Pool Paged Bytes");
+        pdh.Add("pool_nonpaged", @"\Memory\Pool Nonpaged Bytes");
+        pdh.Add("cache", @"\Memory\Cache Bytes");
+        pdh.Add("disk_response", @"\PhysicalDisk(*)\Avg. Disk sec/Transfer");
+        pdh.Add("gpu_shared", @"\GPU Adapter Memory(*)\Shared Usage");
         pdh.Add("mem_mod", @"\Memory\Modified Page List Bytes");
         pdh.Add("mem_pgw", @"\Memory\Page Writes/sec");
         pdh.Add("disk_read", @"\PhysicalDisk(*)\Disk Read Bytes/sec");
@@ -69,6 +74,14 @@ public static class WindowsSampler
         var engines = pdh.ReadArray("gpu_engine");
         var devices = inventory.Describe(DeviceActivity.FromCounters(pdh.ReadArray("net_rx"), pdh.ReadArray("net_tx"),
             engines, pdh.ReadArray("gpu_memory")));
+        var shared = pdh.ReadArray("gpu_shared");
+        devices = devices with
+        {
+            Graphics = devices.Graphics.Select(g => g with
+            {
+                SharedMb = shared.TryGetValue(g.Id, out double bytes) ? Math.Round(bytes / Mb, 1) : null
+            }).ToArray()
+        };
         var gpu = ProcessGpu.Read(engines, devices);
         var liveProcs = new List<ProcessLiveEntry>(t2.Count);
         foreach (var (pid, now) in t2)
@@ -117,18 +130,28 @@ public static class WindowsSampler
             Math.Round(totalCommit, 1),
             Math.Round(totalCommit - freeCommit, 1),
             Diagnostics.Round(pdh.ReadScalar("mem_mod") / Mb, 0),
-            Diagnostics.Round(pdh.ReadScalar("mem_pgw"), 1));
+            Diagnostics.Round(pdh.ReadScalar("mem_pgw"), 1),
+            Diagnostics.Round(pdh.ReadScalar("pool_paged") / Mb, 1),
+            Diagnostics.Round(pdh.ReadScalar("pool_nonpaged") / Mb, 1),
+            Diagnostics.Round(pdh.ReadScalar("cache") / Mb, 1));
 
         var cpu = new CpuSummary(
             Diagnostics.Round(pdh.ReadScalar("cpu_time"), 1),
             Diagnostics.Round(pdh.ReadScalar("cpu_util"), 1),
             Diagnostics.Round(pdh.ReadScalar("cpu_freq"), 0),
             cores)
-        { Processors = CpuSummary.ReadProcessors(pdh.ReadArray("processors")) };
+        {
+            Processors = CpuSummary.ReadProcessors(pdh.ReadArray("processors")),
+            Topology = inventory.Topology,
+            Threads = liveProcs.Sum(p => p.Threads),
+            Handles = liveProcs.Sum(p => (long)p.Handles),
+            Uptime = TimeSpan.FromMilliseconds(Environment.TickCount64)
+        };
 
         var diskRead = pdh.ReadArray("disk_read");
         var diskWrite = pdh.ReadArray("disk_write");
         var diskQueue = pdh.ReadArray("disk_queue");
+        var response = pdh.ReadArray("disk_response");
         var diskActive = pdh.ReadArray("disk_active");
         var diskNames = diskRead.Keys.Concat(diskWrite.Keys).Concat(diskQueue.Keys).Concat(diskActive.Keys).Distinct(StringComparer.OrdinalIgnoreCase)
             .Where(n => !n.Equals("_Total", StringComparison.OrdinalIgnoreCase))
@@ -140,7 +163,8 @@ public static class WindowsSampler
             Diagnostics.Round(diskRead.TryGetValue(n, out var diskReadValue) ? diskReadValue / Mb : null, 2),
             Diagnostics.Round(diskWrite.TryGetValue(n, out var diskWriteValue) ? diskWriteValue / Mb : null, 2),
             Diagnostics.Round(diskQueue.TryGetValue(n, out var diskQueueValue) ? diskQueueValue : (double?)null, 1),
-            Diagnostics.Round(diskActive.TryGetValue(n, out var diskActiveValue) ? diskActiveValue : (double?)null, 0))).Select(inventory.Describe).ToList();
+            Diagnostics.Round(diskActive.TryGetValue(n, out var diskActiveValue) ? diskActiveValue : (double?)null, 0),
+            ResponseMs: response.TryGetValue(n, out var seconds) ? Math.Round(seconds * 1000, 2) : null)).Select(inventory.Describe).ToList();
 
         return new LiveSample(captured, elapsed, cpu, memory, physicalDisks.AsReadOnly(), liveProcs.AsReadOnly(), pdh.ReadScalar("search_wait"), pdh.ReadScalar("search_inprog"))
         {

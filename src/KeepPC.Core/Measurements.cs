@@ -10,8 +10,14 @@ public enum AnomalySeverity
 
 public sealed record AnomalyItem(AnomalySeverity Severity, string Category, string Summary);
 
+public sealed record CpuTopology(int Cores, int Sockets, long L1Bytes, long L2Bytes, long L3Bytes);
+
 public sealed record CpuSummary(double? ProcessorTimePct, double? ProcessorUtilityPct, double? FrequencyMhz, int LogicalProcessors)
 {
+    public CpuTopology? Topology { get; init; }
+    public int? Threads { get; init; }
+    public long? Handles { get; init; }
+    public TimeSpan? Uptime { get; init; }
     public IReadOnlyList<ProcessorLoad> Processors { get; init; } = [];
 
     public static ProcessorLoad[] ReadProcessors(IReadOnlyDictionary<string, double> counters)
@@ -30,12 +36,13 @@ public sealed record CpuSummary(double? ProcessorTimePct, double? ProcessorUtili
 
 public sealed record ProcessorLoad(int Group, int Number, double BusyPct);
 
-public sealed record MemorySummary(double TotalGb, double UsedGb, double FreeGb, double CommitTotalGb, double CommitUsedGb, double? ModifiedPageListMb, double? PageWritesPerSec);
+public sealed record MemorySummary(double TotalGb, double UsedGb, double FreeGb, double CommitTotalGb, double CommitUsedGb, double? ModifiedPageListMb, double? PageWritesPerSec,
+    double? PagedPoolMb = null, double? NonpagedPoolMb = null, double? CacheMb = null);
 
 public sealed record VolumeSummary(string Drive, string Label, double SizeGb, double FreeGb, double FreePct);
 
 public sealed record PhysicalDiskSummary(string Name, double? ReadMbPerSec, double? WriteMbPerSec, double? QueueLength, double? ActivePct,
-    string? MediaType = null, string? BusType = null);
+    string? MediaType = null, string? BusType = null, double? ResponseMs = null, long? CapacityBytes = null);
 
 public sealed record ProcessLiveEntry(
     int Pid,

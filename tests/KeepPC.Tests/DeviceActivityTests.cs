@@ -35,6 +35,8 @@ public sealed class DeviceActivityTests
                 ["malformed"] = 99
             }, new Dictionary<string, double> { ["luid_A_phys_0"] = 1048576, ["luid_B_phys_0"] = 0 });
         await Assert.That(activity.Graphics[0].BusyPct).IsEqualTo(55d);
+        await Assert.That(activity.Graphics[0].Engines!["3D"]).IsEqualTo(55d);
+        await Assert.That(activity.Graphics[0].Engines!["Copy"]).IsEqualTo(40d);
         await Assert.That(activity.Graphics[0].DedicatedMb).IsEqualTo(1d);
         await Assert.That(activity.Graphics[1].BusyPct).IsNull();
         await Assert.That(activity.Network.Single().ReceiveBps).IsEqualTo(960d);

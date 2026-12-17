@@ -7,9 +7,44 @@ namespace KeepPC.Windows;
 
 internal sealed class DeviceInventory : IDisposable
 {
-    private readonly Dictionary<string, (string? Media, string? Bus)> _disks = [];
+    private readonly Dictionary<string, (string? Media, string? Bus, long? Capacity)> _disks = [];
     private readonly Dictionary<string, GraphicsAdapter> _graphics = [];
-    private Dictionary<string, bool>? _connections;
+    private Dictionary<string, NetworkActivity>? _connections;
+
+    public CpuTopology? Topology { get; } = ReadTopology();
+
+    private static CpuTopology? ReadTopology()
+    {
+        const int All = 0xffff, Core = 0, Cache = 2, Package = 3;
+        int length = 0;
+        GetLogicalProcessorInformationEx(All, null, ref length);
+        if (length <= 0) return null;
+        var buffer = new byte[length];
+        if (!GetLogicalProcessorInformationEx(All, buffer, ref length)) return null;
+        int cores = 0, sockets = 0;
+        Span<long> caches = stackalloc long[4];
+        caches.Clear();
+        var remaining = buffer.AsSpan(0, length);
+        while (remaining.Length >= 8)
+        {
+            int size = BitConverter.ToInt32(remaining[4..]);
+            if (size < 8 || size > remaining.Length) return null;
+            switch (BitConverter.ToInt32(remaining))
+            {
+                case Core: cores++; break;
+                case Package: sockets++; break;
+                // CACHE_RELATIONSHIP follows the eight-byte relationship header.
+                case Cache when size >= 16 && remaining[8] is >= 1 and <= 3:
+                    caches[remaining[8]] += BitConverter.ToUInt32(remaining[12..]);
+                    break;
+            }
+            remaining = remaining[size..];
+        }
+        return cores == 0 ? null : new(cores, sockets, caches[1], caches[2], caches[3]);
+    }
+
+    [DllImport("kernel32.dll")]
+    private static extern bool GetLogicalProcessorInformationEx(int relationship, [Out] byte[]? buffer, ref int length);
 
     public DeviceInventory() => NetworkChange.NetworkAddressChanged += OnNetworkChange;
 
@@ -21,15 +56,25 @@ internal sealed class DeviceInventory : IDisposable
         foreach (var adapter in _graphics.Values) adapter.Dispose();
     }
 
-    private static Dictionary<string, bool> Connections()
+    private static Dictionary<string, NetworkActivity> Connections()
     {
-        var result = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+        var result = new Dictionary<string, NetworkActivity>(StringComparer.OrdinalIgnoreCase);
         try
         {
             foreach (var adapter in NetworkInterface.GetAllNetworkInterfaces())
             {
                 var key = adapter.Description.Replace('(', '[').Replace(')', ']').Replace('/', '_').Replace('\\', '_').Replace('#', '_');
-                result[key] = result.GetValueOrDefault(key) || adapter.OperationalStatus == OperationalStatus.Up;
+                if (result.GetValueOrDefault(key)?.Connected == true) continue;
+                bool up = adapter.OperationalStatus == OperationalStatus.Up;
+                result[key] = new(key, null, null, up);
+                try
+                {
+                    var address = adapter.GetIPProperties().UnicastAddresses.FirstOrDefault(a =>
+                        a.Address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork);
+                    result[key] = new(key, null, null, up, adapter.Speed > 0 ? adapter.Speed : null,
+                        adapter.NetworkInterfaceType.ToString(), address?.Address.ToString());
+                }
+                catch (NetworkInformationException) { }
             }
         }
         catch (NetworkInformationException) { }
@@ -44,10 +89,8 @@ internal sealed class DeviceInventory : IDisposable
             _graphics[id].Dispose();
             _graphics.Remove(id);
         }
-        return new(counters.Network.Select(n => n with
-        {
-            Connected = connections.TryGetValue(n.Name, out var up) ? up : null
-        }).ToArray(), counters.Graphics.Select(g =>
+        return new(counters.Network.Select(n => connections.TryGetValue(n.Name, out var link)
+            ? link with { ReceiveBps = n.ReceiveBps, SendBps = n.SendBps } : n).ToArray(), counters.Graphics.Select(g =>
         {
             if (!_graphics.TryGetValue(g.Id, out var adapter))
                 _graphics[g.Id] = adapter = new GraphicsAdapter(g.Id);
@@ -64,10 +107,10 @@ internal sealed class DeviceInventory : IDisposable
     {
         if (!_disks.TryGetValue(disk.Name, out var info))
             _disks[disk.Name] = info = ReadDisk(disk.Name);
-        return disk with { MediaType = info.Media, BusType = info.Bus };
+        return disk with { MediaType = info.Media, BusType = info.Bus, CapacityBytes = info.Capacity };
     }
 
-    private static (string?, string?) ReadDisk(string name)
+    private static (string?, string?, long?) ReadDisk(string name)
     {
         if (!uint.TryParse(name.Split(' ')[0], out var number)) return default;
         using var handle = CreateFileW($@"\\.\PhysicalDrive{number}", 0, FileShare.ReadWrite, 0, FileMode.Open, 0, 0);
@@ -90,7 +133,10 @@ internal sealed class DeviceInventory : IDisposable
             _ => null
         } : null;
         var media = Query(7, 9) ? (buffer[8] != 0 ? "HDD" : "SSD") : null;
-        return (media, bus);
+        // IOCTL_DISK_GET_DRIVE_GEOMETRY_EX returns DiskSize after DISK_GEOMETRY.
+        long? capacity = DeviceIoControl(handle, 0x700a0, [], 0, buffer, buffer.Length, out uint size, 0) && size >= 32
+            ? BitConverter.ToInt64(buffer, 24) : null;
+        return (media, bus, capacity);
     }
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
