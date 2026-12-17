@@ -238,6 +238,46 @@ public sealed class ShellTests
     }
 
     [Test]
+    public async Task ShiftFreezesDisplayButKeepsSamplesAndManualSelection()
+    {
+        PackScheme.Ensure();
+        using var services = App.ConfigureServices(new MemorySettings());
+        var shell = (MonitorShellViewModel)services.GetService(typeof(MonitorShellViewModel))!;
+        var dashboard = shell.Dashboard;
+        var id = Guid.NewGuid();
+        dashboard.Display(Report(id, 1, 2));
+        shell.ShiftHeld = true;
+        dashboard.Display(Report(id, 1, 2, 3));
+        await Assert.That(dashboard.Current).IsEqualTo("2 %");
+        shell.ShiftHeld = false;
+        await Assert.That(dashboard.Current).IsEqualTo("3 %");
+        shell.ShiftHeld = true;
+        dashboard.Seek(0);
+        shell.ShiftHeld = false;
+        await Assert.That(dashboard.Paused).IsTrue();
+        await Assert.That(dashboard.Current).IsEqualTo("1 %");
+    }
+
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task ShiftAcrossProcessPagesRestoresPreviousPause(bool manual)
+    {
+        PackScheme.Ensure();
+        using var services = App.ConfigureServices(new MemorySettings());
+        var shell = (MonitorShellViewModel)services.GetService(typeof(MonitorShellViewModel))!;
+        shell.NavigateByKey("processes");
+        if (manual) shell.Processes.PauseCommand.Execute(null);
+        shell.ShiftHeld = true;
+        await Assert.That(shell.Processes.NeedsSample).IsFalse();
+        shell.OpenComparisonCommand.Execute(null);
+        await Assert.That(shell.Processes.Paused).IsTrue();
+        shell.ShiftHeld = false;
+        await Assert.That(shell.Processes.NeedsSample).IsEqualTo(!manual);
+        await Assert.That(shell.Processes.Paused).IsEqualTo(manual);
+    }
+
+    [Test]
     public async Task LastPageRestoresProcessSampling()
     {
         PackScheme.Ensure();

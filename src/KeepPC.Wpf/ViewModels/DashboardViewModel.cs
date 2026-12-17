@@ -96,6 +96,7 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
     private int _sort;
     private int _cursor;
     private bool _paused;
+    private bool _shiftPause;
     private readonly Dictionary<string, bool> _visibility = [];
     public string ModeLabel => Selected?.Mode.Title ?? "Общий";
     public IReadOnlyList<ResourceCard> Cards { get; private set; } = [];
@@ -183,8 +184,8 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
     public string Current => Selected != null && Point != null ? Selected.Mode.Format(Selected.Mode.Read(Point)) : "—";
     public int LastIndex => Math.Max(0, _shown.Length - 1);
     public bool Ready => Point != null && _error == null;
-    public bool Paused => _paused;
-    public string PauseLabel => Paused ? "Продолжить" : "Пауза";
+    public bool Paused => _paused || _shiftPause;
+    public string PauseLabel => _paused ? "Продолжить" : _shiftPause ? "Оставить на паузе" : "Пауза (удерживайте Shift для временной паузы)";
     public string RangeLabel => _seconds == 60 ? "60 с" : $"{_seconds / 60} мин";
     public string SortLabel => _sort switch { 0 => "По ЦП", 1 => "По памяти", _ => "По вводу-выводу" };
     public string Status => _error != null ? "Нет связи" : !Ready ? "Подключение…" :
@@ -223,6 +224,14 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
         _cursor = index;
         _feedback = null;
         UpdateDetail();
+    }
+
+    internal void SetShiftPause(bool held)
+    {
+        if (_shiftPause == held) return;
+        _shiftPause = held;
+        if (!Paused && !_hidden && _points.Count > 0 && _error == null) Refresh();
+        else NotifyStatus();
     }
 
     public void SetHidden(bool hidden)
@@ -264,7 +273,7 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
         while (_points.Count > 0 && _points[0].CapturedAtUtc < report.OldestAvailableUtc) _points.RemoveAt(0);
         if (report.Samples.Count > 0) _error = null;
         OnPropertyChanged(nameof(Report));
-        if (_hidden || _paused)
+        if (_hidden || Paused)
         {
             NotifyStatus();
             return;
@@ -393,7 +402,7 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
         _seconds = ranges.FirstOrDefault(range => range > _seconds && range <= _report!.Retention.TotalSeconds, 60);
         settings?.SetInt("wpf.monitor.range", _seconds);
         _paused = false;
-        Refresh();
+        if (!Paused) Refresh(); else NotifyStatus();
     }
 
     [RelayCommand]

@@ -77,6 +77,23 @@ public sealed partial class MonitorShellViewModel : ShellViewModelBase
         Selected = Sections.Append(_settings).FirstOrDefault(item => item.Key == key) ?? Sections[0];
     }
 
+    public bool ShiftHeld
+    {
+        get;
+        set
+        {
+            if (field == value) return;
+            field = value;
+            UpdateShiftPause();
+        }
+    }
+
+    private void UpdateShiftPause()
+    {
+        Dashboard.SetShiftPause(ShiftHeld && IsMonitor);
+        Processes.SetShiftPause(ShiftHeld && IsProcessPage);
+    }
+
     public bool Minimized
     {
         set
@@ -100,6 +117,7 @@ public sealed partial class MonitorShellViewModel : ShellViewModelBase
         Processes.Comparing = IsComparison;
         Processes.Active = !_minimized && IsProcessPage;
         Dashboard.SetHidden(_minimized || !IsMonitor);
+        UpdateShiftPause();
         OnPropertyChanged(nameof(IsMonitor));
         OnPropertyChanged(nameof(IsProcesses));
         OnPropertyChanged(nameof(IsComparison));

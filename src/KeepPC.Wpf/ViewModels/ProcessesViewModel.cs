@@ -39,6 +39,7 @@ public sealed partial class ProcessesViewModel : ObservableObject
     private string _search = "";
     private bool _grouped = true;
     private bool _paused;
+    private bool _shiftPause;
     private string _time = "Ожидание замера…";
 
     private readonly ProcessSelection _selection;
@@ -93,11 +94,11 @@ public sealed partial class ProcessesViewModel : ObservableObject
     }
 
     public bool Active { get; set; }
-    public bool NeedsSample => Active && !_paused;
+    public bool NeedsSample => Active && !Paused;
     public ObservableCollection<ProcessRow> Rows { get; } = [];
     public string Status { get; private set; } = "Ожидание замера…";
-    public bool Paused => _paused;
-    public string PauseLabel => _paused ? "Продолжить" : "Пауза";
+    public bool Paused => _paused || _shiftPause;
+    public string PauseLabel => _paused ? "Продолжить" : _shiftPause ? "Оставить на паузе" : "Пауза (удерживайте Shift для временной паузы)";
     public string Search { get => _search; set { if (SetProperty(ref _search, value)) Refresh(); } }
     public bool Grouped { get => _grouped; set { if (SetProperty(ref _grouped, value)) { SaveSort(); Refresh(); } } }
     public ListSortDirection? NameDirection => Direction("Name");
@@ -108,7 +109,7 @@ public sealed partial class ProcessesViewModel : ObservableObject
     public void Display(IReadOnlyList<ProcessLiveEntry> entries, HistoryPoint point, IReadOnlySet<int> windows,
         IReadOnlyDictionary<int, ProcessDetail>? details = null)
     {
-        if (_paused) return;
+        if (Paused) return;
         _details = details ?? new Dictionary<int, ProcessDetail>();
         _point = point;
         Totals = ProcessTotals.From(point, entries);
@@ -133,6 +134,18 @@ public sealed partial class ProcessesViewModel : ObservableObject
     private void Pause()
     {
         _paused = !_paused;
+        RefreshPause();
+    }
+
+    internal void SetShiftPause(bool held)
+    {
+        if (_shiftPause == held) return;
+        _shiftPause = held;
+        RefreshPause();
+    }
+
+    private void RefreshPause()
+    {
         OnPropertyChanged(nameof(Paused));
         OnPropertyChanged(nameof(PauseLabel));
         Refresh();
@@ -162,7 +175,7 @@ public sealed partial class ProcessesViewModel : ObservableObject
         if (Comparing)
         {
             if (_point != null) Comparison.Observe(_selection.Selected(_entries), _point, _details);
-            Status = $"{(_paused ? "Пауза   ·   " : "")}{_time}   ·   Выбрано процессов: {_selection.Count}";
+            Status = $"{(Paused ? "Пауза   ·   " : "")}{_time}   ·   Выбрано процессов: {_selection.Count}";
             OnPropertyChanged(nameof(Status));
             return;
         }
@@ -222,7 +235,7 @@ public sealed partial class ProcessesViewModel : ObservableObject
         }
         Status = PinnedOnly && _selection.PinCount == 0
             ? "Снимите фильтр и выберите «Закрепить» в меню строки"
-            : $"{(_paused ? "Пауза   ·   " : "")}{_time}   ·   Найдено {found} из {_entries.Count}";
+            : $"{(Paused ? "Пауза   ·   " : "")}{_time}   ·   Найдено {found} из {_entries.Count}";
         OnPropertyChanged(nameof(Status));
     }
 
