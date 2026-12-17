@@ -18,7 +18,7 @@ public static class WindowsSampler
         pdh.Add("cpu_time", @"\Processor Information(_Total)\% Processor Time");
         pdh.Add("processors", @"\Processor Information(*)\% Processor Time");
         pdh.Add("cpu_util", @"\Processor Information(_Total)\% Processor Utility");
-        pdh.Add("cpu_freq", @"\Processor Information(_Total)\Processor Frequency");
+        pdh.Add("cpu_performance", @"\Processor Information(_Total)\% Processor Performance");
         pdh.Add("pool_paged", @"\Memory\Pool Paged Bytes");
         pdh.Add("pool_nonpaged", @"\Memory\Pool Nonpaged Bytes");
         pdh.Add("cache", @"\Memory\Cache Bytes");
@@ -138,7 +138,7 @@ public static class WindowsSampler
         var cpu = new CpuSummary(
             Diagnostics.Round(pdh.ReadScalar("cpu_time"), 1),
             Diagnostics.Round(pdh.ReadScalar("cpu_util"), 1),
-            Diagnostics.Round(pdh.ReadScalar("cpu_freq"), 0),
+            CpuSummary.EstimateFrequencyMhz(inventory.NominalMhz, pdh.ReadScalar("cpu_performance", allowAbove100: true)),
             cores)
         {
             Processors = CpuSummary.ReadProcessors(pdh.ReadArray("processors")),

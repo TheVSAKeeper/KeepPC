@@ -12,6 +12,36 @@ internal sealed class DeviceInventory : IDisposable
     private Dictionary<string, NetworkActivity>? _connections;
 
     public CpuTopology? Topology { get; } = ReadTopology();
+    public int? NominalMhz { get; } = ReadNominalMhz();
+
+    // https://learn.microsoft.com/windows/win32/power/processor-power-information-str
+    [StructLayout(LayoutKind.Sequential)]
+    private struct ProcessorPowerInformation
+    {
+        public uint Number, MaxMhz, CurrentMhz, MhzLimit, MaxIdleState, CurrentIdleState;
+    }
+
+    [DllImport("kernel32.dll")]
+    private static extern uint GetActiveProcessorCount(ushort group);
+
+    [DllImport("powrprof.dll")]
+    private static extern int CallNtPowerInformation(int level, nint input, uint inputSize,
+        [Out] ProcessorPowerInformation[] output, uint outputSize);
+
+    private static int? ReadNominalMhz()
+    {
+        const int ProcessorInformation = 11;
+        var count = GetActiveProcessorCount(ushort.MaxValue);
+        if (count == 0) return null;
+        var data = new ProcessorPowerInformation[count];
+        var bytes = checked(count * (uint)Marshal.SizeOf<ProcessorPowerInformation>());
+        if (CallNtPowerInformation(ProcessorInformation, 0, 0, data, bytes) != 0) return null;
+
+        // A single aggregate performance ratio needs a common reference clock.
+        var reference = data[0].MaxMhz;
+        return reference is > 0 and <= int.MaxValue && data.All(cpu => cpu.MaxMhz == reference)
+            ? (int)reference : null;
+    }
 
     private static CpuTopology? ReadTopology()
     {

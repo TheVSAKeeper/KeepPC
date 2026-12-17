@@ -32,7 +32,8 @@ internal sealed class ResourceFields
         {
             case "Chart.Cpu":
                 Field("load", "Загрузка", metric.Read, "%", false, false);
-                Field("frequency", "Частота", p => p.Cpu.FrequencyMhz / 1000, "ГГц");
+                Field("frequency", "Частота", p => p.Cpu.FrequencyMhz / 1000, "ГГц",
+                    format: v => v.HasValue ? $"≈ {v:0.00} ГГц" : "—");
                 Field("utility", "ProcUtil", p => p.Cpu.ProcessorUtilityPct, "%", false);
                 Field("processes", "Процессы", p => p.ProcessCount, "");
                 Field("threads", "Потоки", p => p.Cpu.Threads, "");

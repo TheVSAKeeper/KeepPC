@@ -20,6 +20,11 @@ public sealed record CpuSummary(double? ProcessorTimePct, double? ProcessorUtili
     public TimeSpan? Uptime { get; init; }
     public IReadOnlyList<ProcessorLoad> Processors { get; init; } = [];
 
+    public static double? EstimateFrequencyMhz(int? nominalMhz, double? performancePct) =>
+        nominalMhz is > 0 && performancePct is >= 0 and < double.PositiveInfinity
+            ? Math.Round(nominalMhz.Value * (performancePct.Value / 100))
+            : null;
+
     public static ProcessorLoad[] ReadProcessors(IReadOnlyDictionary<string, double> counters)
     {
         var loads = new List<ProcessorLoad>();

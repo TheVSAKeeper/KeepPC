@@ -15,6 +15,7 @@ public static class Win32
     internal const uint ServiceStateAll = 0x00000003;
     internal const uint ScEnumProcessInfo = 0;
     internal const uint PdhFmtDouble = 0x00000200;
+    internal const uint PdhFmtNoCap100 = 0x00008000;
     internal const uint PdhMoreData = 0x800007D2;
 
     [StructLayout(LayoutKind.Sequential)]
@@ -402,14 +403,15 @@ internal sealed class PdhSampler : IDisposable
         _collected = _query != nint.Zero && Win32.PdhCollectQueryData(_query) == 0;
     }
 
-    internal double? ReadScalar(string key)
+    internal double? ReadScalar(string key, bool allowAbove100 = false)
     {
         if (!_collected || !_counters.TryGetValue(key, out var handle))
         {
             return null;
         }
 
-        var status = Win32.PdhGetFormattedCounterValue(handle, Win32.PdhFmtDouble, out _, out var value);
+        var format = Win32.PdhFmtDouble | (allowAbove100 ? Win32.PdhFmtNoCap100 : 0u);
+        var status = Win32.PdhGetFormattedCounterValue(handle, format, out _, out var value);
         return status == 0 && value.CStatus is 0 or 1 ? value.DoubleValue : null;
     }
 

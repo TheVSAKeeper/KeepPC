@@ -12,7 +12,7 @@ public static class ConsoleFormatter
     {
         var sb = new StringBuilder();
         sb.AppendLine($"Snapshot {r.CapturedAtLocal:yyyy-MM-dd HH:mm:ss} ({r.SampleSeconds}s) | Procs: {r.ProcessCount}");
-        sb.AppendLine($"CPU: ProcTime={r.Cpu.ProcessorTimePct?.ToString("F1") ?? "n/a"}% | ProcUtil={r.Cpu.ProcessorUtilityPct?.ToString("F1") ?? "n/a"}% | Freq={r.Cpu.FrequencyMhz?.ToString("F0") ?? "n/a"} MHz ({r.Cpu.LogicalProcessors} thr)");
+        sb.AppendLine($"CPU: ProcTime={r.Cpu.ProcessorTimePct?.ToString("F1") ?? "n/a"}% | ProcUtil={r.Cpu.ProcessorUtilityPct?.ToString("F1") ?? "n/a"}% | EstFreq={r.Cpu.FrequencyMhz?.ToString("F0") ?? "n/a"} MHz ({r.Cpu.LogicalProcessors} thr)");
         sb.AppendLine($"RAM: {r.Memory.UsedGb:F1}/{r.Memory.TotalGb:F1} GB (Free {r.Memory.FreeGb:F1} GB) | Commit: {r.Memory.CommitUsedGb:F1}/{r.Memory.CommitTotalGb:F1} GB | ModList: {r.Memory.ModifiedPageListMb?.ToString("F0") ?? "n/a"} MB | PageWrites/s: {r.Memory.PageWritesPerSec?.ToString("F0") ?? "n/a"}");
         if (r.Gpu is not null)
         {
@@ -85,7 +85,7 @@ public static class ConsoleFormatter
     {
         var sb = new StringBuilder();
         sb.AppendLine($"Hardware {r.CapturedAtLocal:yyyy-MM-dd HH:mm:ss}");
-        sb.AppendLine($"CPU: ProcTime={r.Cpu.ProcessorTimePct?.ToString("F1") ?? "n/a"}% | ProcUtil={r.Cpu.ProcessorUtilityPct?.ToString("F1") ?? "n/a"}% | Freq={r.Cpu.FrequencyMhz?.ToString("F0") ?? "n/a"} MHz");
+        sb.AppendLine($"CPU: ProcTime={r.Cpu.ProcessorTimePct?.ToString("F1") ?? "n/a"}% | ProcUtil={r.Cpu.ProcessorUtilityPct?.ToString("F1") ?? "n/a"}% | EstFreq={r.Cpu.FrequencyMhz?.ToString("F0") ?? "n/a"} MHz");
         sb.AppendLine($"Power: {r.ActivePowerScheme}");
         if (r.Gpu is not null)
         {

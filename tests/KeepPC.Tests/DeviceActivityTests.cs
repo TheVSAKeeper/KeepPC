@@ -5,6 +5,20 @@ namespace KeepPC.Tests;
 public sealed class DeviceActivityTests
 {
     [Test]
+    [Arguments(4200, 120d, 5040d)]
+    [Arguments(4200, 75d, 3150d)]
+    [Arguments(4200, 0d, 0d)]
+    [Arguments(4200, null, null)]
+    [Arguments(null, 100d, null)]
+    [Arguments(0, 100d, null)]
+    [Arguments(4200, double.NaN, null)]
+    [Arguments(4200, -1d, null)]
+    public async Task FrequencyTracksPerformanceIncludingBoost(int? nominal, double? performance, double? expected)
+    {
+        await Assert.That(CpuSummary.EstimateFrequencyMhz(nominal, performance)).IsEqualTo(expected);
+    }
+
+    [Test]
     public async Task LogicalProcessorsExcludeTotalsAndKeepGroupIdentity()
     {
         var loads = CpuSummary.ReadProcessors(new Dictionary<string, double>
