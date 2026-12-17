@@ -3,6 +3,7 @@ Push-Location -LiteralPath $PSScriptRoot
 try {
   $dotnet = Join-Path $env:ProgramFiles 'dotnet/dotnet.exe'
   if (!(Test-Path -LiteralPath $dotnet)) { $dotnet = (Get-Command dotnet.exe).Source }
+  & (Join-Path $PSScriptRoot 'tools/test-local-install.ps1')
   & $dotnet restore KeepPC.slnx --locked-mode
   if ($LASTEXITCODE) { exit $LASTEXITCODE }
   & $dotnet build KeepPC.slnx -c Release -warnaserror --no-restore
