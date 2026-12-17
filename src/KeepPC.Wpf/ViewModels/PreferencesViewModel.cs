@@ -9,7 +9,7 @@ namespace KeepPC.Wpf.ViewModels;
 public sealed partial class PreferencesViewModel : ShellPreferencesBase
 {
     public const string ScaleKey = "fontScale";
-    public const string DefaultTheme = "tarkov";
+    public const string DefaultTheme = KeepPC.Wpf.Themes.KeepPcTheme.Key;
     public ThemeSelectionViewModel Themes { get; }
     public SettingsSectionList Sections { get; } = new(
         new("appearance", "Вид", PackIconLucideKind.Palette, "тема цвет шрифт масштаб заголовки"),

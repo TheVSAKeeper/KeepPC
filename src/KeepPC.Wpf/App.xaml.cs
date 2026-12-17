@@ -68,13 +68,14 @@ public partial class App : Application
             ThemeManager.Register(ThemeManager.DefaultLight);
             ThemeManager.Register(ThemeManager.DefaultDark);
             ThemeManager.RegisterModules(typeof(App).Assembly);
+            ThemeManager.Changed += Themes.ChartPalette.Apply;
             GalleryArguments? gallery = null;
             int seconds = 0;
             if (e.Args is ["--gallery", _, var output, ..])
                 gallery = GalleryArguments.Parse(e.Args.Skip(3), new GalleryDefaults
                 {
                     Directory = output,
-                    Themes = [PreferencesViewModel.DefaultTheme, "dark", "light", "vice-city", "sublime", "minecraft"],
+                    Themes = ThemeManager.Themes.Select(theme => theme.Key).ToArray(),
                     Width = 670,
                     Height = 830
                 }, (pages, _) => pages);
@@ -126,6 +127,7 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        ThemeManager.Changed -= Themes.ChartPalette.Apply;
         _settings?.Close();
         if (_settings != null) _settings.WriteFailed -= OnWriteFailed;
         _services?.Dispose();

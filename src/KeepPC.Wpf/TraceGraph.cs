@@ -28,7 +28,7 @@ public sealed class TraceGraph : Control
     protected override void OnRender(DrawingContext dc)
     {
         if (Series is not { } graph) return;
-        var gridLine = new Pen((Brush)FindResource("Border.Default"), 1);
+        var gridLine = new Pen((Brush)FindResource("Chart.Grid"), 1);
         double w = ActualWidth, h = ActualHeight;
         if (w < 1 || h < 1) return;
         dc.DrawRectangle(Brushes.Transparent, null, new Rect(0, 0, w, h));
@@ -69,11 +69,11 @@ public sealed class TraceGraph : Control
             }
         }
         Draw(graph.Values, Foreground, false);
-        Draw(graph.Secondary, (Brush)FindResource("State.InfoText"), true);
+        Draw(graph.Secondary, (Brush)FindResource("Chart.Send"), true);
         if (Detail && graph.Cursor >= 0 && graph.Cursor < graph.Values.Count)
         {
             double x = X(graph.Cursor);
-            dc.DrawLine(new Pen((Brush)FindResource("Fg.Muted"), 1), new(x, 0), new(x, h));
+            dc.DrawLine(new Pen((Brush)FindResource("Chart.Cursor"), 1), new(x, 0), new(x, h));
             if (graph.Values[graph.Cursor] is double v) dc.DrawEllipse(Foreground, new Pen((Brush)FindResource("Fg.Primary"), 1), new(x, Y(v)), 4, 4);
         }
     }

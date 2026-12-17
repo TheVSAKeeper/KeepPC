@@ -21,10 +21,10 @@ internal sealed record Metric(string Key, string Title, string BrushKey, Func<Hi
 
     internal static IEnumerable<Metric> Available(HistoryPoint latest)
     {
-        yield return new("cpu", "Процессор", "State.InfoText", p => p.Cpu.ProcessorTimePct,
+        yield return new("cpu", "Процессор", "Chart.Cpu", p => p.Cpu.ProcessorTimePct,
             p => $"Частота   {Number(p.Cpu.FrequencyMhz)} МГц      ProcUtil   {Number(p.Cpu.ProcessorUtilityPct)} %",
             p => $"{p.Cpu.LogicalProcessors} логических процессоров   ·   {p.ProcessCount} процессов");
-        yield return new("ram", "Память", "Accent.Text", p => p.Memory.TotalGb > 0 ? 100 * p.Memory.UsedGb / p.Memory.TotalGb : null,
+        yield return new("ram", "Память", "Chart.Memory", p => p.Memory.TotalGb > 0 ? 100 * p.Memory.UsedGb / p.Memory.TotalGb : null,
             p => $"Доступно   {p.Memory.FreeGb:0.#} ГБ      Выделено   {p.Memory.CommitUsedGb:0.#} из {p.Memory.CommitTotalGb:0.#} ГБ",
             p => $"Занято {p.Memory.UsedGb:0.#} из {p.Memory.TotalGb:0.#} ГБ", 1);
 
@@ -32,7 +32,7 @@ internal sealed record Metric(string Key, string Title, string BrushKey, Func<Hi
         foreach (var adapter in latest.Devices.Graphics)
         {
             var id = adapter.Id;
-            yield return new(id, $"Графика {index++}", "State.SuccessText",
+            yield return new(id, $"Графика {index++}", "Chart.Graphics",
                 p => p.Devices.Graphics.FirstOrDefault(g => g.Id == id)?.BusyPct,
                 p => $"Выделенная видеопамять   {Number(p.Devices.Graphics.FirstOrDefault(g => g.Id == id)?.DedicatedMb)} МБ",
                 _ => "Загрузка самого занятого блока GPU");
@@ -41,7 +41,7 @@ internal sealed record Metric(string Key, string Title, string BrushKey, Func<Hi
         foreach (var disk in latest.PhysicalDisks)
         {
             var name = disk.Name;
-            yield return new("disk" + name, "Диск " + name, "State.WarningText",
+            yield return new("disk" + name, "Диск " + name, "Chart.Disk",
                 p => p.PhysicalDisks.FirstOrDefault(d => d.Name == name)?.ActivePct,
                 p =>
                 {
@@ -54,7 +54,7 @@ internal sealed record Metric(string Key, string Title, string BrushKey, Func<Hi
         {
             string name = net.Name;
             string title = name.Contains("Ethernet") ? "Ethernet" : name.Contains("Wi-Fi") ? "Wi-Fi" : name;
-            yield return new("net" + name, title, "State.ErrorText",
+            yield return new("net" + name, title, "Chart.Receive",
                 p => p.Devices.Network.FirstOrDefault(n => n.Name == name)?.ReceiveBps,
                 p => $"Приём   {Speed(p.Devices.Network.FirstOrDefault(n => n.Name == name)?.ReceiveBps)}     Отправка   {Speed(p.Devices.Network.FirstOrDefault(n => n.Name == name)?.SendBps)}",
                 _ => name, 0, p => p.Devices.Network.FirstOrDefault(n => n.Name == name)?.SendBps);

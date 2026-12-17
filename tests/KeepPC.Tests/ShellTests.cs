@@ -1,3 +1,8 @@
+using System.Reflection;
+using System.Windows;
+using System.Windows.Media;
+using KeepPC.Wpf.Themes;
+using KeepShell.Bootstrap;
 using KeepPC.Monitor;
 using KeepPC.Wpf;
 using KeepPC.Wpf.ViewModels;
@@ -113,6 +118,41 @@ public sealed class ShellTests
         await Assert.That(card.Rows.Last().Value).IsEqualTo("7");
         dashboard.ShowError("Нет связи");
         await Assert.That(card.State).IsEqualTo(DiagnosticsCardState.Error);
+    }
+
+    [Test]
+    public async Task KeepPcThemeCoversShellPaletteAndOriginalSeries()
+    {
+        PackScheme.Ensure();
+        var modules = typeof(App).Assembly.GetCustomAttributes<ThemeModuleAttribute>();
+        await Assert.That(modules.Any(m => m.ModuleType == typeof(KeepPcTheme))).IsTrue();
+        var result = new TaskCompletionSource<string[]>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                var definition = new KeepPcTheme().Definition;
+                var baseline = new ResourceDictionary { Source = ThemeManager.DefaultDark.Palette };
+                var palette = new ResourceDictionary { Source = definition.Palette };
+                var expected = new Dictionary<string, Color>
+                {
+                    ["Chart.Cpu"] = Colors.LightSkyBlue,
+                    ["Chart.Memory"] = Colors.Plum,
+                    ["Chart.Graphics"] = Colors.MediumTurquoise,
+                    ["Chart.Disk"] = Colors.YellowGreen,
+                    ["Chart.Receive"] = Colors.LightSalmon,
+                    ["Chart.Send"] = Colors.Gold
+                };
+                result.SetResult(baseline.Keys.Cast<string>().Where(key => !palette.Contains(key))
+                    .Concat(expected.Where(pair => (palette[pair.Key] as SolidColorBrush)?.Color != pair.Value)
+                        .Select(pair => pair.Key)).ToArray());
+            }
+            catch (Exception ex) { result.SetException(ex); }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        var errors = await result.Task;
+        await Assert.That(errors.Length).IsEqualTo(0).Because(string.Join(", ", errors));
     }
 
     [Test]
