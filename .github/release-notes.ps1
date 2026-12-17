@@ -4,8 +4,9 @@ param([string]$Repository = 'TheVSAKeeper/KeepPC')
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 if ($Repository -notmatch '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$') { throw 'Invalid repository name.' }
-$version = ([xml](Get-Content -Raw -LiteralPath "$root/Directory.Build.props")).Project.PropertyGroup.VersionPrefix
-if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid VersionPrefix.' }
+. "$PSScriptRoot/release-plan.ps1"
+$metadata = Get-ReleaseMetadata $root
+$version = $metadata.Version
 $tag = "v$version"
 $folder = "$root/bin/releases/$tag"
 $asset = "KeepPC-$tag-win-x64-portable.exe"
@@ -26,14 +27,6 @@ foreach ($item in @($manifest.variants[0], $manifest.components[0])) {
   }
 }
 
-function Get-ReleaseSection([string]$Path) {
-  $sections = (Get-Content -Raw -LiteralPath $Path) -split '(?m)^## '
-  $matchesForVersion = @($sections | Where-Object { ($_ -split '\r?\n', 2)[0].Trim() -eq $version })
-  if ($matchesForVersion.Count -ne 1) { throw "Expected one section for $version in $Path." }
-  $body = ($matchesForVersion[0] -split '\r?\n', 2)[1]
-  if ([string]::IsNullOrWhiteSpace($body)) { throw "Empty section in $Path." }
-  return $body.Trim()
-}
 
 $url = "https://github.com/$Repository"
 $template = Get-Content -Raw -LiteralPath "$PSScriptRoot/release-body.md"
@@ -44,13 +37,13 @@ $previous = $tags | Where-Object { $_ -match '^v\d+\.\d+\.\d+$' -and [version]$_
 $range = if ($previous) { "$previous..HEAD" } else { 'HEAD' }
 $subjects = @(git -C $root log --no-merges --format=%s $range)
 if ($LASTEXITCODE) { throw 'Cannot read commits.' }
-$commits = @($subjects | ForEach-Object { '- ' + [Net.WebUtility]::HtmlEncode($_) })
+$commits = @($subjects | Where-Object { $_ -ne "Версия $version" } | ForEach-Object { '- ' + [Net.WebUtility]::HtmlEncode($_) })
 $body = @(
   $downloads.Trim()
   '## Изменения'
-  (Get-ReleaseSection "$root/CHANGELOG.md")
+  $metadata.Russian
   '## Changes'
-  (Get-ReleaseSection "$root/CHANGELOG.en.md")
+  $metadata.English
   '## Технические изменения'
   "<details><summary>Коммиты ($($commits.Count))</summary>"
   ($commits -join [Environment]::NewLine)

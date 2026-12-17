@@ -1,71 +1,127 @@
 name: Release
 on:
-  workflow_dispatch:
-  push:
+  workflow_run:
+    workflows: [Verify KeepPC]
+    types: [completed]
     branches: [master]
-    paths:
-      - .github/workflows/release.yml
-      - .github/release-notes.ps1
-      - .github/release-body.md
-      - publish.ps1
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Повторно собрать существующий выпуск на том же коммите
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
   group: keeppc-release
   cancel-in-progress: false
+env:
+  RELEASE_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
 
 jobs:
-  preview:
-    if: github.event_name == 'push'
+  prepare:
+    if: >
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master') ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      needed: ${{ steps.plan.outputs.needed }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ env.RELEASE_SHA }}
+          fetch-depth: 0
+          persist-credentials: false
+      - id: plan
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FORCE: ${{ inputs.force || false }}
+        run: |
+          . ./.github/release-plan.ps1
+          $version = (Get-ReleaseMetadata $PWD.Path).Version
+          $releases = @(gh api --paginate "repos/$env:GITHUB_REPOSITORY/releases" --jq '.[].tag_name')
+          if ($LASTEXITCODE) { throw 'Cannot list releases.' }
+          $tag = git tag --list "v$version"
+          if ($LASTEXITCODE) { throw 'Cannot list tags.' }
+          if ($tag) {
+            $tag = git rev-parse --verify "refs/tags/v$version^{commit}"
+            if ($LASTEXITCODE) { throw 'Cannot resolve tag.' }
+          }
+          $needed = Test-ReleaseNeeded $version $releases $tag $env:RELEASE_SHA ($env:FORCE -eq 'true')
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "needed=$($needed.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+
+  build:
+    needs: prepare
+    if: needs.prepare.outputs.needed == 'true'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v6
         with:
+          ref: ${{ env.RELEASE_SHA }}
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: 11.0.x
-      - name: Validate release package without publishing
+      - if: github.event_name == 'workflow_dispatch'
         shell: pwsh
+        run: |
+          ./verify.ps1
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          dotnet msbuild tools/quality.proj -t:NativeAot
+      - shell: pwsh
         run: |
           ./publish.ps1 -Package
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           ./.github/release-notes.ps1 -Repository $env:GITHUB_REPOSITORY
           Get-Content bin/release-body.md >> $env:GITHUB_STEP_SUMMARY
-  draft:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master'
-    runs-on: windows-latest
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: release
+          if-no-files-found: error
+          path: |
+            bin/release-body.md
+            bin/releases/v${{ needs.prepare.outputs.version }}/
+
+  publish:
+    needs: [prepare, build]
+    runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
         with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: actions/setup-dotnet@v5
+          name: release
+      - uses: softprops/action-gh-release@3d0d9888cb7fd7b750713d6e236d1fcb99157228
         with:
-          dotnet-version: 11.0.x
-      - name: Check release tag
-        shell: pwsh
-        run: |
-          $v = ([xml](Get-Content Directory.Build.props -Raw)).Project.PropertyGroup.VersionPrefix
-          if ($v -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid version' }
-          if ((git rev-parse --verify "refs/tags/v$v^{commit}") -ne $env:GITHUB_SHA) { throw "Expected tag v$v on master HEAD" }
-          "VERSION=$v" >> $env:GITHUB_ENV
-      - run: ./verify.ps1
-        shell: pwsh
-      - run: ./publish.ps1 -Package
-        shell: pwsh
-      - name: Verify files and render release notes
-        shell: pwsh
-        run: ./.github/release-notes.ps1 -Repository $env:GITHUB_REPOSITORY
-      - name: Create draft with verified files
-        shell: pwsh
-        env:
+          tag_name: v${{ needs.prepare.outputs.version }}
+          target_commitish: ${{ env.RELEASE_SHA }}
+          name: KeepPC v${{ needs.prepare.outputs.version }}
+          body_path: release-body.md
+          fail_on_unmatched_files: true
+          overwrite_files: ${{ inputs.force || false }}
+          files: |
+            releases/v${{ needs.prepare.outputs.version }}/KeepPC-v${{ needs.prepare.outputs.version }}-win-x64-portable.exe
+            releases/v${{ needs.prepare.outputs.version }}/keeppc.exe
+            releases/v${{ needs.prepare.outputs.version }}/SHA256SUMS.txt
+            releases/v${{ needs.prepare.outputs.version }}/update-manifest.json
+
+  status:
+    needs: [prepare, build, publish]
+    if: always() && needs.prepare.outputs.needed == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      statuses: write
+    steps:
+      - env:
           GH_TOKEN: ${{ github.token }}
+          STATE: ${{ needs.publish.result == 'success' && 'success' || 'failure' }}
         run: |
-          $tag = "v$env:VERSION"
-          $dir = "bin/releases/$tag"
-          $files = @("$dir/KeepPC-$tag-win-x64-portable.exe", "$dir/keeppc.exe", "$dir/SHA256SUMS.txt", "$dir/update-manifest.json")
-          gh release create $tag @files --repo $env:GITHUB_REPOSITORY --verify-tag --draft --title "KeepPC $tag" --notes-file bin/release-body.md
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$RELEASE_SHA" \
+            -f state="$STATE" -f context=Release \
+            -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
