@@ -18,6 +18,20 @@ void Check(bool condition, string name)
     }
 }
 
+var baseline = new ProcessCounters(123, 10, 100, 1024, 2048);
+var current = new ProcessCounters(123, 10 + 2 * System.Diagnostics.Stopwatch.Frequency,
+    100 + TimeSpan.TicksPerSecond, 5120, 3072);
+Check(current.Since(baseline, 4) == (12.5, 2d, 0.5), "Rates use actual elapsed time and logical CPU count");
+foreach (var prior in new[] { default, baseline with { Creation = 124 }, baseline with { Creation = 0 },
+             baseline with { Timestamp = current.Timestamp }, baseline with { Timestamp = current.Timestamp + 1 } })
+{
+    Check(current.Since(prior, 4) == (null, null, null), $"Reject unrelated or unordered sample {prior}");
+}
+Check((current with { ReadBytes = null, WriteBytes = 1 }).Since(baseline, 4) == (12.5, null, null),
+    "Missing and reset I/O counters preserve CPU");
+Check((current with { CpuTicks = 1 }).Since(baseline, 4) == (null, 2d, 0.5),
+    "Reset CPU counter preserves I/O");
+
 // 1. ParseNvidiaSmiCsv
 var gpu = SystemCollector.ParseNvidiaSmiCsv("NVIDIA GeForce RTX 4080 SUPER, 41.8, 15.7 W, 4 %, 1 %, 1323 MiB, 16376 MiB");
 Check(gpu is not null && gpu.Name == "NVIDIA GeForce RTX 4080 SUPER" && Math.Abs(gpu.TempC - 41.8) < 0.01 && Math.Abs(gpu.PowerW - 15.7) < 0.01 && Math.Abs(gpu.VramUsedMb - 1323) < 0.01, "ParseNvidiaSmiCsv parses standard nvidia-smi row");

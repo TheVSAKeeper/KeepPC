@@ -215,9 +215,16 @@ internal static class Win32
         return map;
     }
 
-    internal static bool TryGetProcessIo(int pid, out IoCounters counters)
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetProcessTimes(nint handle, out long creation, out long exit,
+        out long kernel, out long user);
+
+    internal static bool TryGetProcessCounters(int pid, out IoCounters counters, out long creation, out long cpuTicks)
     {
         counters = default;
+        creation = 0;
+        cpuTicks = 0;
         var h = OpenProcess(ProcessQueryLimitedInformation, false, pid);
         if (h == nint.Zero)
         {
@@ -226,6 +233,12 @@ internal static class Win32
 
         try
         {
+            if (GetProcessTimes(h, out var start, out _, out var kernel, out var user))
+            {
+                creation = start;
+                cpuTicks = kernel + user;
+            }
+
             return GetProcessIoCounters(h, out counters);
         }
         finally

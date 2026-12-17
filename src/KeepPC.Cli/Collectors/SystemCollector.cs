@@ -12,7 +12,6 @@ public static partial class SystemCollector
 {
     private const double Mb = 1024.0 * 1024.0;
     private const double Gb = 1024.0 * 1024.0 * 1024.0;
-    private const double Kb = 1024.0;
 
     private static readonly string[] MonitoredDriverPatterns =
     [
@@ -503,48 +502,22 @@ public static partial class SystemCollector
 
         pdh.Collect();
         var t1 = CaptureProcessSnapshot();
-        var sw = Stopwatch.StartNew();
         Thread.Sleep(sampleSeconds * 1000);
-        sw.Stop();
-        var elapsedSec = Math.Max(0.2, sw.Elapsed.TotalSeconds);
         pdh.Collect();
         var t2 = CaptureProcessSnapshot();
 
         var parentMap = Win32.GetProcessParentMap();
-        var alivePids = t2.Keys.ToHashSet();
 
         var liveProcs = new List<ProcessLiveEntry>(t2.Count);
         foreach (var (pid, now) in t2)
         {
-            double cpuPct = 0;
-            double readKbs = 0;
-            double writeKbs = 0;
-            if (t1.TryGetValue(pid, out var prev))
-            {
-                if (now.CpuSec >= 0 && prev.CpuSec >= 0)
-                {
-                    cpuPct = Math.Max(0, (now.CpuSec - prev.CpuSec) / elapsedSec / cores * 100.0);
-                }
-
-                if (now.HasIo && prev.HasIo)
-                {
-                    if (now.ReadBytes >= prev.ReadBytes)
-                    {
-                        readKbs = (now.ReadBytes - prev.ReadBytes) / elapsedSec / Kb;
-                    }
-
-                    if (now.WriteBytes >= prev.WriteBytes)
-                    {
-                        writeKbs = (now.WriteBytes - prev.WriteBytes) / elapsedSec / Kb;
-                    }
-                }
-            }
+            var rates = now.Counters.Since(t1.GetValueOrDefault(pid)?.Counters ?? default, cores);
 
             var parentPid = parentMap.TryGetValue(pid, out var pm) ? pm.ParentPid : 0;
-            var parentAlive = parentPid == 0 || alivePids.Contains(parentPid);
-            var parentName = parentAlive && t2.TryGetValue(parentPid, out var par)
-                ? par.Name
-                : parentPid == 0 ? string.Empty : $"<DEAD:{parentPid}>";
+            var parent = t2.GetValueOrDefault(parentPid);
+            var parentAlive = parentPid == 0 || (parent != null
+                && (now.Counters.Creation == 0 || parent.Counters.Creation <= now.Counters.Creation));
+            var parentName = parentPid == 0 ? string.Empty : parentAlive ? parent!.Name : $"<DEAD:{parentPid}>";
 
             liveProcs.Add(new ProcessLiveEntry(
                 pid,
@@ -552,15 +525,21 @@ public static partial class SystemCollector
                 now.Name,
                 parentName,
                 parentAlive,
-                Math.Round(cpuPct, 1),
+                Math.Round(rates.CpuPct ?? 0, 1),
                 Math.Round(now.WorkingSetBytes / Mb, 1),
                 Math.Round(now.PrivateBytes / Mb, 1),
                 now.Handles,
                 now.Threads,
-                Math.Round(readKbs, 1),
-                Math.Round(writeKbs, 1),
-                Math.Round(now.ReadBytes / Gb, 2),
-                Math.Round(now.WriteBytes / Gb, 2)));
+                Math.Round(rates.ReadKbs ?? 0, 1),
+                Math.Round(rates.WriteKbs ?? 0, 1),
+                Math.Round((now.Counters.ReadBytes ?? 0) / Gb, 2),
+                Math.Round((now.Counters.WriteBytes ?? 0) / Gb, 2))
+            {
+                StartedAtUtc = now.Counters.Creation > 0 ? DateTime.FromFileTimeUtc(now.Counters.Creation) : null,
+                HasCpuRate = rates.CpuPct.HasValue,
+                HasReadRate = rates.ReadKbs.HasValue,
+                HasWriteRate = rates.WriteKbs.HasValue
+            });
         }
 
         var memStatus = Win32.GetMemoryStatus();
@@ -603,14 +582,11 @@ public static partial class SystemCollector
 
     private sealed record RawProc(
         string Name,
-        double CpuSec,
+        ProcessCounters Counters,
         long WorkingSetBytes,
         long PrivateBytes,
         int Handles,
-        int Threads,
-        bool HasIo,
-        ulong ReadBytes,
-        ulong WriteBytes);
+        int Threads);
 
     private static Dictionary<int, RawProc> CaptureProcessSnapshot()
     {
@@ -620,9 +596,9 @@ public static partial class SystemCollector
             try
             {
                 var pid = p.Id;
-                double cpu = -1;
-                try { cpu = p.TotalProcessorTime.TotalSeconds; } catch { }
-                var hasIo = Win32.TryGetProcessIo(pid, out var io);
+                var hasIo = Win32.TryGetProcessCounters(pid, out var io, out var creation, out var cpuTicks);
+                var counters = new ProcessCounters(creation, Stopwatch.GetTimestamp(), cpuTicks,
+                    hasIo ? io.ReadTransferCount : null, hasIo ? io.WriteTransferCount : null);
                 var threads = 0;
                 try { threads = p.Threads.Count; } catch { }
                 var handles = 0;
@@ -630,14 +606,11 @@ public static partial class SystemCollector
 
                 dict[pid] = new RawProc(
                     p.ProcessName,
-                    cpu,
+                    counters,
                     p.WorkingSet64,
                     p.PrivateMemorySize64,
                     handles,
-                    threads,
-                    hasIo,
-                    io.ReadTransferCount,
-                    io.WriteTransferCount);
+                    threads);
             }
             catch
             {

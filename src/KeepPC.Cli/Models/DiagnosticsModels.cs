@@ -32,7 +32,13 @@ public sealed record ProcessLiveEntry(
     double ReadKbPerSec,
     double WriteKbPerSec,
     double TotalReadGb,
-    double TotalWriteGb);
+    double TotalWriteGb)
+{
+    public DateTimeOffset? StartedAtUtc { get; init; }
+    public bool? HasCpuRate { get; init; }
+    public bool? HasReadRate { get; init; }
+    public bool? HasWriteRate { get; init; }
+}
 
 public sealed record GpuSummary(string Name, double TempC, double PowerW, double UtilizationPct, double MemoryUtilPct, double VramUsedMb, double VramTotalMb);
 
