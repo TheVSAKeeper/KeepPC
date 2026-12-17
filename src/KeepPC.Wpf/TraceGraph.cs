@@ -27,6 +27,8 @@ public sealed class TraceGraph : Control
         if (graph._tip?.IsOpen == true) graph.ShowReading(Mouse.GetPosition(graph));
     }
 
+    private readonly DrawingGroup _hoverLayer = new();
+    private (int Sample, int Processor)? _hover;
     private ToolTip? _tip;
     public bool Detail { get; set; }
 
@@ -61,6 +63,11 @@ public sealed class TraceGraph : Control
             CloseReading();
             return null;
         }
+        if (_hover != hit)
+        {
+            _hover = hit;
+            DrawHover(Series);
+        }
         _tip ??= new ToolTip { PlacementTarget = this, Placement = PlacementMode.Relative, IsHitTestVisible = false };
         _tip.Content = Series.Reading(hit.Sample, hit.Processor);
         _tip.HorizontalOffset = location.X + 12;
@@ -72,6 +79,8 @@ public sealed class TraceGraph : Control
     internal void CloseReading()
     {
         if (_tip != null) _tip.IsOpen = false;
+        _hover = null;
+        _hoverLayer.Children.Clear();
     }
 
     private (int Columns, int Rows) Layout(int count)
@@ -109,6 +118,8 @@ public sealed class TraceGraph : Control
         if (graph.Processors.Count == 0)
         {
             DrawPlot(dc, graph, w, h, gridLine, Detail);
+            DrawHover(graph);
+            dc.DrawDrawing(_hoverLayer);
             return;
         }
         var (columns, rows) = Layout(graph.Processors.Count);
@@ -122,6 +133,48 @@ public sealed class TraceGraph : Control
             DrawPlot(dc, cell, width - 4, height - 4, gridLine, true);
             dc.Pop();
         }
+        DrawHover(graph);
+        dc.DrawDrawing(_hoverLayer);
+    }
+
+    private static double PlotX(int index, int count, double width) =>
+        count <= 1 ? width : index * width / (count - 1);
+
+    private static double PlotY(double value, double maximum, double height) =>
+        (height - 3) * (1 - Math.Clamp(value / maximum, 0, 1)) + 1.5;
+
+    private void DrawHover(ChartSeries graph)
+    {
+        if (_hover is not { } hit) return;
+        using var dc = _hoverLayer.Open();
+        double left = 0, top = 0, width = ActualWidth, height = ActualHeight;
+        var values = graph.Values;
+        if (hit.Processor >= 0)
+        {
+            if (hit.Processor >= graph.Processors.Count) return;
+            var (columns, rows) = Layout(graph.Processors.Count);
+            left = hit.Processor % columns * width / columns + 2;
+            top = hit.Processor / columns * height / rows + 2;
+            width = width / columns - 4;
+            height = height / rows - 4;
+            values = graph.Processors[hit.Processor].Values;
+        }
+        if (width <= 0 || height <= 3 || hit.Sample >= values.Count) return;
+        double x = left + PlotX(hit.Sample, values.Count, width);
+        double radius = Detail ? 4 : 2.5;
+        var outline = new Pen((Brush)FindResource("Fg.Primary"), Detail ? 1.6 : 1);
+        void Mark(double? value, Brush brush)
+        {
+            if (value is not double v) return;
+            var center = new Point(x, top + PlotY(v, graph.Maximum, height));
+            dc.DrawEllipse(brush, outline, center, radius, radius);
+        }
+        if (Detail)
+            dc.DrawLine(new Pen((Brush)FindResource("Fg.Secondary"), 1) { DashStyle = DashStyles.Dot },
+                new(x, top), new(x, top + height));
+        if (hit.Sample < graph.Secondary.Count)
+            Mark(graph.Secondary[hit.Sample], (Brush)FindResource("Chart.Send"));
+        Mark(values[hit.Sample], Foreground);
     }
 
     private void DrawPlot(DrawingContext dc, ChartSeries graph, double w, double h, Pen gridLine, bool detail)
@@ -137,8 +190,8 @@ public sealed class TraceGraph : Control
             }
         }
 
-        double X(int i) => graph.Values.Count <= 1 ? w : i * w / (graph.Values.Count - 1);
-        double Y(double value) => (h - 3) * (1 - Math.Clamp(value / graph.Maximum, 0, 1)) + 1.5;
+        double X(int i) => PlotX(i, graph.Values.Count, w);
+        double Y(double value) => PlotY(value, graph.Maximum, h);
         void Draw(IReadOnlyList<double?> series, Brush color, bool secondary)
         {
             var pen = new Pen(color, detail && Series?.Processors.Count == 0 ? 2 : 1.2) { LineJoin = PenLineJoin.Round };

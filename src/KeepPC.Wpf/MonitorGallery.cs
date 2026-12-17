@@ -23,7 +23,7 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
     [
         new("monitor", "waiting"), new("monitor", "overview"), new("monitor", "network"),
         new("monitor", "total"), new("monitor", "graphics"), new("monitor", "disk"),
-        new("monitor", "memory"), new("monitor", "cards"), new("monitor", "hover"),
+        new("monitor", "memory"), new("monitor", "cards"), new("monitor", "hover"), new("monitor", "cpu-hover"),
         new("monitor", "offline"), new("processes", "compact"), new("processes", "processes"), new("processes", "flat"), new("processes", "columns"), new("processes", "resources"), new("settings", "appearance"), new("settings", "window"),
         new("settings", "sampling"), new("settings", "monitor"), new("logs", "logs"), new("diagnostics", "diagnostics"), new("about", "about")
     ];
@@ -69,14 +69,14 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
             shell.Processes.Display(entries, point, entries.Take(2).Select(p => p.Pid).ToHashSet(), details);
         }
         await context.SettleAsync();
-        if (item.Name == "hover" && ViewCapture.Find(window, "Graph") is TraceGraph graph)
+        if (item.Name is "hover" or "cpu-hover" && ViewCapture.Find(window, "Graph") is TraceGraph graph)
         {
-            var position = new Point(graph.ActualWidth / 3, graph.ActualHeight / 2);
-            var tip = graph.ShowReading(position);
+            var position = new Point(graph.ActualWidth * (item.Name == "cpu-hover" ? 0.31 : 0.25), graph.ActualHeight * 0.36);
+            var tip = graph.ShowReading(position) ?? throw new InvalidOperationException("Нет замера под курсором.");
             try
             {
                 await context.SettleAsync();
-                return context.Save(window, tip, graph.TranslatePoint(new Point(8, position.Y + 16), window), item.Name);
+                return context.Save(window, tip, graph.TranslatePoint(new Point(tip.HorizontalOffset, tip.VerticalOffset), window), item.Name);
             }
             finally { graph.CloseReading(); }
         }
