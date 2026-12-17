@@ -12,9 +12,11 @@ public sealed partial class PreferencesViewModel : ShellPreferencesBase
     public const string DefaultTheme = KeepPC.Wpf.Themes.KeepPcTheme.Key;
     public ThemePacksViewModel? ThemePacks { get; }
     public ThemeSelectionViewModel Themes { get; }
+    public TitleThemes TitleThemes { get; }
+    [ObservableProperty] private bool _showTitleThemes;
     public UpdatePreferences? Updates { get; }
     public SettingsSectionList Sections { get; } = new(
-        new("appearance", "Вид", PackIconLucideKind.Palette, "тема темы оформление каталог пакеты zip цвет шрифт масштаб заголовки"),
+        new("appearance", "Вид", PackIconLucideKind.Palette, "тема темы оформление каталог пакеты zip цвет шрифт масштаб заголовки кнопки заголовок"),
         new("window", "Окно", PackIconLucideKind.AppWindow, "поверх закрепить положение меню навигация"),
         new("sampling", "Сбор данных", PackIconLucideKind.Timer, "период частота интервал замеры нагрузка история диагностика фон"),
         new("updates", "Версии", PackIconLucideKind.Download, "обновления версия загрузка GitHub CLI"),
@@ -40,11 +42,13 @@ public sealed partial class PreferencesViewModel : ShellPreferencesBase
         : base(settings, new ShellPreferencesKeys("headers", "notifications", ScaleKey))
     {
         Themes = themes;
+        TitleThemes = new(themes, settings);
         ThemePacks = themePacks;
         Updates = updates;
         _resets.Add("updates", [() => Updates?.Reset()]);
         _resets.Add("appearance", [() => Themes.Select(DefaultTheme),
-            () => FontScale = FontScaleManager.DefaultScale, () => ShowPageHeader = true]);
+            () => FontScale = FontScaleManager.DefaultScale, () => ShowPageHeader = true, TitleThemes.Reset]);
+        Bind("appearance", "showTitleThemes", true, nameof(ShowTitleThemes), () => ShowTitleThemes, v => ShowTitleThemes = v);
         Bind("sampling", "seconds", 1, nameof(PeriodSeconds), () => PeriodSeconds, v => PeriodSeconds = v, Periods);
         Bind("sampling", "minutes", 15, nameof(RetentionMinutes), () => RetentionMinutes, v => RetentionMinutes = v, Retentions);
         Bind("sampling", "diagnostics", false, nameof(BackgroundDiagnostics), () => BackgroundDiagnostics, v => BackgroundDiagnostics = v);

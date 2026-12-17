@@ -309,6 +309,24 @@ public sealed class ShellTests
     }
 
     [Test]
+    public async Task TitleButtonsRememberVisibilityWithoutChangingTheSelectedTheme()
+    {
+        PackScheme.Ensure();
+        var store = new MemorySettings();
+        using var themes = new ThemeSelectionViewModel(store);
+        var preferences = new PreferencesViewModel(store, themes);
+        var button = new TitleThemeButton(ThemeManager.DefaultDark, store, () => { });
+        var before = themes.CurrentKey;
+        button.Visible = false;
+        preferences.ShowTitleThemes = false;
+        var reopened = new PreferencesViewModel(store, themes);
+        await Assert.That(reopened.ShowTitleThemes).IsFalse();
+        await Assert.That(new TitleThemeButton(ThemeManager.DefaultDark, store, () => { }).Visible).IsFalse();
+        await Assert.That(new TitleThemeButton(ThemeManager.DefaultLight, store, () => { }).Visible).IsTrue();
+        await Assert.That(themes.CurrentKey).IsEqualTo(before);
+    }
+
+    [Test]
     public async Task ThemeManagerSharesSelectionAndRemembersPackageUpdatePreference()
     {
         PackScheme.Ensure();

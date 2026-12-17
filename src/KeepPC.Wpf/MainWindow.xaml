@@ -50,11 +50,15 @@
         </ks:VectorIcon.Style>
        </ks:VectorIcon>
       </Button>
-      <Button Style="{StaticResource Chrome.Button}" Command="{Binding Preferences.ThemePacks.OpenCatalogCommand}"
-              ToolTip="Каталог тем" AutomationProperties.Name="Каталог тем">
-       <ks:VectorIcon Kind="Palette" Width="16" Height="16" VerticalAlignment="Center"/>
-      </Button>
-      <ks:ThemeSwitcher DataContext="{Binding Preferences.Themes}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+      <Grid Visibility="{Binding Preferences.ShowTitleThemes, Converter={StaticResource BoolToVisibility}}">
+       <Grid.Resources>
+        <Style x:Key="SegmentedItem.Theme" TargetType="ListBoxItem" BasedOn="{StaticResource SegmentedItem.Theme}">
+         <Setter Property="Visibility" Value="{Binding Visible, Converter={StaticResource BoolToVisibility}}"/>
+        </Style>
+       </Grid.Resources>
+       <ks:ThemeSwitcher DataContext="{Binding Preferences.TitleThemes}" VerticalAlignment="Center" Margin="0,0,6,0"
+                         Visibility="{Binding HasButtons, Converter={StaticResource BoolToVisibility}}"/>
+      </Grid>
       <Button Style="{StaticResource Chrome.Button}" ks:ChromeAction.Action="Minimize" ToolTip="Свернуть" AutomationProperties.Name="Свернуть">
        <Path Data="M 0.5,5.5 L 9.5,5.5" Style="{StaticResource Chrome.Glyph}"/>
       </Button>
