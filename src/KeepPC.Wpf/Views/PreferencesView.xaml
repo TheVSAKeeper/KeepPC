@@ -17,6 +17,7 @@
        Visibility="{Binding Sections[appearance].IsSelected, Converter={StaticResource BoolToVisibility}}">
      <StackPanel>
       <TextBlock Text="Тема" FontWeight="SemiBold" Margin="0,0,0,8"/>
+      <ks:ThemePacksView DataContext="{Binding ThemePacks}" Margin="0,0,0,10"/>
       <ks:ThemeSwitcher DataContext="{Binding Themes}" ShowPreviews="True"/>
       <ks:FontScaleField Margin="0,20,0,8" Scale="{Binding FontScale, Mode=TwoWay}" Label="Масштаб текста"/>
       <CheckBox Style="{StaticResource Monitor.Switch}" Tag="Heading" Content="Заголовки процессов, логов и диагностики" Margin="0,8" IsChecked="{Binding ShowPageHeader, Mode=TwoWay}"/>

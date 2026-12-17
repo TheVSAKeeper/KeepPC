@@ -309,6 +309,26 @@ public sealed class ShellTests
     }
 
     [Test]
+    public async Task ThemeManagerSharesSelectionAndRemembersPackageUpdatePreference()
+    {
+        PackScheme.Ensure();
+        var store = new MemorySettings();
+        using (var services = App.ConfigureServices(store))
+        {
+            var preferences = (PreferencesViewModel)services.GetService(typeof(PreferencesViewModel))!;
+            var manager = preferences.ThemePacks!;
+            await Assert.That(manager.HasCatalog && manager.HasUpdateService && manager.CanRestartApp).IsTrue();
+            await Assert.That(manager.OpenCatalogCommand.CanExecute(null)).IsTrue();
+            await Assert.That(manager.InstallZipCommand.CanExecute(null)).IsTrue();
+            await Assert.That(preferences.Themes).IsSameReferenceAs(services.GetService(typeof(ThemeSelectionViewModel)));
+            manager.AutoDownloadUpdates = true;
+        }
+        using var reopened = App.ConfigureServices(store);
+        var restored = (ThemePacksViewModel)reopened.GetService(typeof(ThemePacksViewModel))!;
+        await Assert.That(restored.AutoDownloadUpdates).IsTrue();
+    }
+
+    [Test]
     public async Task ShellCompositionAndViewsAreValid()
     {
         PackScheme.Ensure();

@@ -11,6 +11,7 @@ using KeepShell.Automation;
 using KeepShell.Bootstrap;
 using KeepShell.Diagnostics;
 using KeepShell.Services;
+using KeepShell.Services.Platform;
 using KeepShell.ViewModels;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -24,6 +25,9 @@ public partial class App : Application
     private ComponentInstaller? _installer;
     private IDisposable? _session;
     private ISettingsStore? _settings;
+    private DirectoryInfo? _temporaryProfile;
+    private readonly CancellationTokenSource _themeStop = new();
+    private bool _restartForThemes;
 
     public static ServiceProvider ConfigureServices(ISettingsStore settings, KeepShellLogging? logging = null)
     {
@@ -56,7 +60,8 @@ public partial class App : Application
         services.AddSingleton<LogsViewModel>();
         services.AddSingleton(typeof(DeferredPage<>));
         services.AddSingleton<AboutViewModel>();
-        services.AddSingleton<ThemeSelectionViewModel>();
+        Themes.ThemeServices.Register(services, Path.GetDirectoryName(settings.FilePath) ?? AppContext.BaseDirectory,
+            () => Task.FromResult(Current is App app && app.RequestThemeRestart()));
         services.AddSingleton<PreferencesViewModel>();
         services.AddSingleton<DashboardViewModel>();
         services.AddSingleton<ProcessesViewModel>();
@@ -92,6 +97,7 @@ public partial class App : Application
                     }
                 }
             }
+            Themes.WindowsTheme.Register();
             ThemeManager.Register(ThemeManager.DefaultLight);
             ThemeManager.Register(ThemeManager.DefaultDark);
             ThemeManager.RegisterModules(typeof(App).Assembly);
@@ -109,13 +115,16 @@ public partial class App : Application
             else if (e.Args is ["--measure", var duration, _] && (!int.TryParse(duration, out seconds) || seconds <= 0))
                 throw new ArgumentException("Укажите длительность замера в секундах.", nameof(e));
 
-            _settings = new SettingsStore(gallery != null || seconds > 0
-                ? Path.Combine(Path.GetTempPath(), Path.GetRandomFileName())
-                : Path.Combine(directory, "monitor.toml"));
-            ThemeManager.Apply(ThemeManager.Find(_settings.GetStringValue(ThemeManager.SettingsKeyName))?.Key ?? PreferencesViewModel.DefaultTheme);
+            if (gallery != null || seconds > 0)
+                _temporaryProfile = Directory.CreateTempSubdirectory("keeppc-");
+            _settings = new SettingsStore(Path.Combine(_temporaryProfile?.FullName ?? directory, "monitor.toml"));
+            _services = ConfigureServices(_settings, _logging);
+            var loader = _services.GetRequiredService<ThemePackLoader>();
+            var startupTheme = loader.Restore(_settings) ?? PreferencesViewModel.DefaultTheme;
+            loader.RegisterInstalled();
+            ThemeManager.Apply(startupTheme);
             FontScaleManager.Initialize(gallery?.FontScale ?? _settings.GetDouble(PreferencesViewModel.ScaleKey, FontScaleManager.DefaultScale));
             ViewLocator.InstallIntoApplication();
-            _services = ConfigureServices(_settings, _logging);
             if (gallery == null && seconds == 0)
                 new GlobalExceptionHandlers(() => _services.GetRequiredService<ErrorReportService>(),
                     _services.GetRequiredService<UnhandledExceptionJournal>()).Attach(this);
@@ -132,7 +141,8 @@ public partial class App : Application
             }
             if (gallery != null)
             {
-                var host = new MonitorGallery(window, _services.GetRequiredService<MonitorShellViewModel>(), e.Args[1]);
+                var host = new MonitorGallery(window, _services.GetRequiredService<MonitorShellViewModel>(), e.Args[1],
+                    gallery.Pages is ["theme-catalog"]);
                 Shutdown(await GalleryRunner.RunAsync(host, gallery));
                 return;
             }
@@ -152,6 +162,11 @@ public partial class App : Application
                 }
             }
             window.Start(remember: seconds == 0);
+            if (seconds == 0)
+            {
+                _services.GetRequiredService<Themes.WindowsTheme>();
+                await Themes.ThemeServices.CheckAsync(_services, _themeStop.Token);
+            }
             if (seconds > 0) await MeasureAsync(window, seconds, e.Args[2]);
         }
         catch (Exception ex)
@@ -177,8 +192,20 @@ public partial class App : Application
             "Не удалось записать настройки. Проверьте доступ к папке KeepPC и повторите изменение.", StatusSeverity.Error);
     }
 
+    private bool RequestThemeRestart()
+    {
+        if (_services == null || _restartForThemes || MainWindow == null) return false;
+        if (!_services.GetRequiredService<IDialogService>().Confirm("Перезапустить KeepPC?",
+            "История в памяти собственного сборщика будет очищена. Сохраните нужные замеры перед перезапуском.")) return false;
+        _restartForThemes = true;
+        MainWindow.Close();
+        return true;
+    }
+
     protected override void OnExit(ExitEventArgs e)
     {
+        _themeStop.Cancel();
+        _themeStop.Dispose();
         ThemeManager.Changed -= Themes.ChartPalette.Apply;
         _settings?.Close();
         if (_settings != null) _settings.WriteFailed -= OnWriteFailed;
@@ -186,10 +213,18 @@ public partial class App : Application
         if (e.ApplicationExitCode == 0 && _installer != null && _logging != null)
         {
             var logger = _logging.CreateLogger<App>();
-            try { _installer.Apply(new ProcessRelauncher(_logging.LoggerFactory.CreateLogger<ProcessRelauncher>())); }
+            try { if (_installer.Apply(new ProcessRelauncher(_logging.LoggerFactory.CreateLogger<ProcessRelauncher>()))) _restartForThemes = false; }
             catch (Exception ex) { logger.LogError(ex, "Не удалось установить обновление KeepPC"); }
         }
+        if (_restartForThemes && e.ApplicationExitCode == 0 && _services != null &&
+            (Environment.ProcessPath is not { } exe || !_services.GetRequiredService<IShellLauncher>().Start(exe)))
+            _services.GetRequiredService<IDialogService>().Error("Перезапуск KeepPC", "Запустите KeepPC вручную.");
         _services?.Dispose();
+        try { _temporaryProfile?.Delete(recursive: true); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logging?.CreateLogger<App>().LogWarning(ex, "Не удалось удалить временный профиль KeepPC");
+        }
         _logging?.Dispose();
         base.OnExit(e);
     }

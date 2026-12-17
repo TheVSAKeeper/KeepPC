@@ -10,10 +10,11 @@ public sealed partial class PreferencesViewModel : ShellPreferencesBase
 {
     public const string ScaleKey = "fontScale";
     public const string DefaultTheme = KeepPC.Wpf.Themes.KeepPcTheme.Key;
+    public ThemePacksViewModel? ThemePacks { get; }
     public ThemeSelectionViewModel Themes { get; }
     public UpdatePreferences? Updates { get; }
     public SettingsSectionList Sections { get; } = new(
-        new("appearance", "Вид", PackIconLucideKind.Palette, "тема цвет шрифт масштаб заголовки"),
+        new("appearance", "Вид", PackIconLucideKind.Palette, "тема темы оформление каталог пакеты zip цвет шрифт масштаб заголовки"),
         new("window", "Окно", PackIconLucideKind.AppWindow, "поверх закрепить положение меню навигация"),
         new("sampling", "Сбор данных", PackIconLucideKind.Timer, "период частота интервал замеры нагрузка история диагностика фон"),
         new("updates", "Версии", PackIconLucideKind.Download, "обновления версия загрузка GitHub CLI"),
@@ -34,10 +35,12 @@ public sealed partial class PreferencesViewModel : ShellPreferencesBase
     [ObservableProperty] private bool _backgroundDiagnostics;
     private readonly Dictionary<string, List<Action>> _resets = new(StringComparer.Ordinal);
 
-    public PreferencesViewModel(ISettingsStore settings, ThemeSelectionViewModel themes, UpdatePreferences? updates = null)
+    public PreferencesViewModel(ISettingsStore settings, ThemeSelectionViewModel themes, UpdatePreferences? updates = null,
+        ThemePacksViewModel? themePacks = null)
         : base(settings, new ShellPreferencesKeys("headers", "notifications", ScaleKey))
     {
         Themes = themes;
+        ThemePacks = themePacks;
         Updates = updates;
         _resets.Add("updates", [() => Updates?.Reset()]);
         _resets.Add("appearance", [() => Themes.Select(DefaultTheme),

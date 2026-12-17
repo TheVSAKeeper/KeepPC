@@ -10,12 +10,12 @@
       },
       "KeepShell": {
         "type": "Direct",
-        "requested": "[0.1.613, )",
-        "resolved": "0.1.613",
-        "contentHash": "zNiRKZz3J7sdLgyQ41hFiLCNWehXSn0kKGS/p+VLF8CBiiAIc5D5B4eRRt3Kx8++mF+x1+qjowKIjNPjAADlzQ==",
+        "requested": "[0.1.617, )",
+        "resolved": "0.1.617",
+        "contentHash": "n6HaMBie/1uWqCjMBMUukjFNZO1amP1PF0fGvGrZX+wIDWAI94crjx2Kt1PqgDtaNwaygQDHaf92fwtNz6hB9g==",
         "dependencies": {
           "CommunityToolkit.Mvvm": "8.4.2",
-          "KeepShell.Localization": "0.1.613",
+          "KeepShell.Localization": "0.1.617",
           "MahApps.Metro.IconPacks.Lucide": "6.2.1",
           "Microsoft.Extensions.Logging": "11.0.0",
           "Serilog": "4.4.0",
@@ -27,44 +27,32 @@
       },
       "KeepShell.Automation": {
         "type": "Direct",
-        "requested": "[0.1.613, )",
-        "resolved": "0.1.613",
-        "contentHash": "mDvLlzThCa6keKx4QZL3GZna1G4AVqbqemzsflIgwgL2gaIWJXKsQ57Ecm9eTACX81hnwDFhDnlISgD349F/3Q==",
+        "requested": "[0.1.617, )",
+        "resolved": "0.1.617",
+        "contentHash": "hnwpTy21+HXdpLcWC+reHBUqI6ZqdE3lXjCVpUd2sY6iucAGTRn8qiq7fhMVWv0vUN0BkmqoFjOseJssSIRwvA==",
         "dependencies": {
-          "KeepShell": "0.1.613"
-        }
-      },
-      "KeepShell.Themes": {
-        "type": "Direct",
-        "requested": "[0.1.613, )",
-        "resolved": "0.1.613",
-        "contentHash": "QzLu4rJ8xTliJUdkkEjGQ4HQzArjIbbdAk4N2cHz1S/iCN69O7/IxL6QyuKzmylnW1nQuTzXEUiADijXwRa9Dg==",
-        "dependencies": {
-          "KeepShell.Themes.Minecraft": "0.1.613",
-          "KeepShell.Themes.Sublime": "0.1.613",
-          "KeepShell.Themes.Tarkov": "0.1.613",
-          "KeepShell.Themes.ViceCity": "0.1.613"
+          "KeepShell": "0.1.617"
         }
       },
       "KeepShell.Updates": {
         "type": "Direct",
-        "requested": "[0.1.616, )",
-        "resolved": "0.1.616",
-        "contentHash": "PsQUl85oPvnOng+YjfeHTjzWrViY0Qk2Zl0qyfdoy+zV3XgmeOIABPCS36ACv8b6y72C7qC9Ysilzt8K7GlNDw==",
+        "requested": "[0.1.617, )",
+        "resolved": "0.1.617",
+        "contentHash": "rsj2/RTrhFXDqsKHaQnouUgK0Qx3Er6j1foonxO6qKo1z+AdBONAk71teQCOGDQ5Z8adC52gjL8ZwxpQqxXX/w==",
         "dependencies": {
-          "KeepShell.Localization": "0.1.616",
+          "KeepShell.Localization": "0.1.617",
           "Microsoft.Extensions.Http": "11.0.0"
         }
       },
       "KeepShell.Updates.Wpf": {
         "type": "Direct",
-        "requested": "[0.1.613, )",
-        "resolved": "0.1.613",
-        "contentHash": "NqytlGA2+uAosGIIHlbYFufIsEfr4Si3waoQ/Bjebhv+qlubgnBbn653c2BxivYU1f/Za+rSz2htM7nFShnsIA==",
+        "requested": "[0.1.617, )",
+        "resolved": "0.1.617",
+        "contentHash": "m2W0ft5mz3psCs08lPwPTFrqMA4KkYkSiDHU3dEY7g5qbWEw9xZ+cP+gGYW7N8oXjYIa2UY2zvT+yIqxdze6YA==",
         "dependencies": {
           "CommunityToolkit.Mvvm": "8.4.2",
-          "KeepShell": "0.1.613",
-          "KeepShell.Updates": "0.1.613"
+          "KeepShell": "0.1.617",
+          "KeepShell.Updates": "0.1.617"
         }
       },
       "Meziantou.Analyzer": {
@@ -104,40 +92,8 @@
       },
       "KeepShell.Localization": {
         "type": "Transitive",
-        "resolved": "0.1.616",
-        "contentHash": "8ASrzS0sgWi6jOczWzrYR/tPIanGldMxeDHyI33jZz7mXnI33lLdumlgc+DzBpjkKVbzuHA+0ZL0TJEjKlCOzw=="
-      },
-      "KeepShell.Themes.Minecraft": {
-        "type": "Transitive",
-        "resolved": "0.1.613",
-        "contentHash": "D9fOgjAnGYAQbu5U2HQ7FEnKcoYUbG96x5jEZqpT7//ihqzSjiKwD7YhRnctSmUvZluIFiTo0AFn+zVk7VIxGQ==",
-        "dependencies": {
-          "KeepShell": "0.1.613"
-        }
-      },
-      "KeepShell.Themes.Sublime": {
-        "type": "Transitive",
-        "resolved": "0.1.613",
-        "contentHash": "VcX8t/v+S/5Tzb6ZVgWY8+nwYhpUJk+aA1zJwLVsussYu1HOHF8EmcRF6zb4duJz55c2hqOrDNu7j36mQ8obbg==",
-        "dependencies": {
-          "KeepShell": "0.1.613"
-        }
-      },
-      "KeepShell.Themes.Tarkov": {
-        "type": "Transitive",
-        "resolved": "0.1.613",
-        "contentHash": "0ZX9LPXVqc3qSOxQfBTXNo5VQnluQcodzBvP0DC13e4PrchHHy/AT95NYzb4FS+8cfGc+EwbK0+zLIXvS7HLag==",
-        "dependencies": {
-          "KeepShell": "0.1.613"
-        }
-      },
-      "KeepShell.Themes.ViceCity": {
-        "type": "Transitive",
-        "resolved": "0.1.613",
-        "contentHash": "cmRGMLihELz0qpg4xKlcS6P1Bdp3cFipY+mFIUsKOetWcbFHII1Qyr1o8rCikkCps5hmM7NxjNBYddyiroUZ2A==",
-        "dependencies": {
-          "KeepShell": "0.1.613"
-        }
+        "resolved": "0.1.617",
+        "contentHash": "ooMYH/xOI99c6Oprc7DzffHBqrrfj3Z0x9EzscS9QccqlJhDulibNQ3V9w6uzpec8Y663CbsIky7JlK3bWCBww=="
       },
       "MahApps.Metro.IconPacks.Core": {
         "type": "Transitive",
@@ -240,20 +196,20 @@
       "keeppc.monitor": {
         "type": "Project",
         "dependencies": {
-          "KeepPC.Core": "[1.0.0, )",
-          "KeepPC.Windows": "[1.0.0, )"
+          "KeepPC.Core": "[1.1.0, )",
+          "KeepPC.Windows": "[1.1.0, )"
         }
       },
       "keeppc.updates": {
         "type": "Project",
         "dependencies": {
-          "KeepShell.Updates": "[0.1.616, )"
+          "KeepShell.Updates": "[0.1.617, )"
         }
       },
       "keeppc.windows": {
         "type": "Project",
         "dependencies": {
-          "KeepPC.Core": "[1.0.0, )"
+          "KeepPC.Core": "[1.1.0, )"
         }
       }
     },

@@ -50,6 +50,10 @@
         </ks:VectorIcon.Style>
        </ks:VectorIcon>
       </Button>
+      <Button Style="{StaticResource Chrome.Button}" Command="{Binding Preferences.ThemePacks.OpenCatalogCommand}"
+              ToolTip="Каталог тем" AutomationProperties.Name="Каталог тем">
+       <ks:VectorIcon Kind="Palette" Width="16" Height="16" VerticalAlignment="Center"/>
+      </Button>
       <ks:ThemeSwitcher DataContext="{Binding Preferences.Themes}" VerticalAlignment="Center" Margin="0,0,6,0"/>
       <Button Style="{StaticResource Chrome.Button}" ks:ChromeAction.Action="Minimize" ToolTip="Свернуть" AutomationProperties.Name="Свернуть">
        <Path Data="M 0.5,5.5 L 9.5,5.5" Style="{StaticResource Chrome.Glyph}"/>

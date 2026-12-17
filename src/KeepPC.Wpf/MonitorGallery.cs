@@ -9,7 +9,7 @@ using KeepShell.Services.Platform;
 
 namespace KeepPC.Wpf;
 
-internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel shell, string input) : IGalleryHost
+internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel shell, string input, bool catalogOnly) : IGalleryHost
 {
     private static readonly JsonSerializerOptions Options = new() { Converters = { new JsonStringEnumConverter() } };
     private readonly HistoryReport _report = JsonSerializer.Deserialize<HistoryReport>(File.ReadAllText(input), Options)
@@ -19,7 +19,7 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
     public string AppName => "KeepPC";
     public string AppVersion => typeof(App).Assembly.GetName().Version!.ToString();
     public Window Window => window;
-    public IReadOnlyList<GalleryCase> Cases { get; } =
+    public IReadOnlyList<GalleryCase> Cases { get; } = catalogOnly ? [new("settings", "theme-catalog")] :
     [
         new("monitor", "waiting"), new("monitor", "overview"), new("monitor", "network"),
         new("monitor", "total"), new("monitor", "graphics"), new("monitor", "disk"),
@@ -30,6 +30,22 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
 
     public async Task<GalleryShot> CaptureAsync(GalleryCase item, GalleryContext context)
     {
+        if (item.Name == "theme-catalog")
+        {
+            shell.NavigateByKey("settings");
+            shell.Preferences.Sections.Restore("appearance");
+            await shell.Preferences.ThemePacks!.OpenCatalogCommand.ExecuteAsync(null);
+            var catalog = Application.Current.Windows.OfType<KeepShell.Views.ThemeCatalogWindow>().Single();
+            try
+            {
+                await context.SettleAsync();
+                var model = (KeepShell.ViewModels.ThemeCatalogWindowViewModel)catalog.DataContext;
+                if (model.RefreshCommand.ExecutionTask is { } loading) await loading;
+                await context.SettleAsync();
+                return context.Save(catalog, item.Name);
+            }
+            finally { catalog.Close(); }
+        }
         shell.NavigateByKey("monitor");
         var dashboard = shell.Dashboard;
         dashboard.Reset();

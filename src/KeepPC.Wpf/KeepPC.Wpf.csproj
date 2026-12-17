@@ -18,7 +18,7 @@
     <NuGetLockFilePath>packages.desktop.lock.json</NuGetLockFilePath>
   </PropertyGroup>
   <ItemGroup>
-    <EmbeddedResource Include="$(KeepPCEmbeddedCli)" LogicalName="keeppc.exe" Condition="'$(KeepPCEmbeddedCli)' != ''"/>
+    <EmbeddedResource Include="$(KeepPCEmbeddedCli)" LogicalName="keeppc.exe" Condition="'$(KeepPCEmbeddedCli)' != ''" />
     <AssemblyMetadata Include="KeepShellThreePartReleaseVersions" Value="true" />
     <AssemblyMetadata Include="KeepShellUpdateKind" Value="Directory" Condition="'$(PublishSingleFile)' == 'true'" />
     <AssemblyMetadata Include="KeepShellSelfContained" Value="$(SelfContained)" />
@@ -26,7 +26,6 @@
     <PackageReference Include="KeepShell.Updates.Wpf" />
     <Resource Include="Resources/KeepPC.ico" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
-    <PackageReference Include="KeepShell.Themes" />
     <PackageReference Include="KeepShell.Automation" />
     <PackageReference Include="KeepShell" />
     <ProjectReference Include="../KeepPC.Monitor/KeepPC.Monitor.csproj" />
