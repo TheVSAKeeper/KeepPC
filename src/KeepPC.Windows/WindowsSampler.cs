@@ -144,7 +144,7 @@ public static class WindowsSampler
             Processors = CpuSummary.ReadProcessors(pdh.ReadArray("processors")),
             Topology = inventory.Topology,
             Threads = liveProcs.Sum(p => p.Threads),
-            Handles = liveProcs.Sum(p => (long)p.Handles),
+            Handles = ProcessLiveEntry.CountHandles(liveProcs),
             Uptime = TimeSpan.FromMilliseconds(Environment.TickCount64)
         };
 
@@ -177,7 +177,7 @@ public static class WindowsSampler
         ProcessCounters Counters,
         long WorkingSetBytes,
         long PrivateBytes,
-        int Handles);
+        int? Handles);
 
     private static Dictionary<int, RawProc> CaptureProcessSnapshot()
     {
@@ -190,7 +190,7 @@ public static class WindowsSampler
                 var hasIo = Win32.TryGetProcessCounters(pid, out var io, out var creation, out var cpuTicks);
                 var counters = new ProcessCounters(creation, Stopwatch.GetTimestamp(), cpuTicks,
                     hasIo ? io.ReadTransferCount : null, hasIo ? io.WriteTransferCount : null);
-                var handles = 0;
+                int? handles = null;
                 try { handles = p.HandleCount; } catch { }
 
                 dict[pid] = new RawProc(

@@ -53,13 +53,24 @@ public sealed record ProcessLiveEntry(
     double CpuPct,
     double WorkingSetMb,
     double PrivateMemoryMb,
-    int Handles,
+    int? Handles,
     int Threads,
     double ReadKbPerSec,
     double WriteKbPerSec,
     double TotalReadGb,
     double TotalWriteGb)
 {
+    public static long? CountHandles(IEnumerable<ProcessLiveEntry> processes)
+    {
+        long total = 0;
+        foreach (var process in processes)
+        {
+            if (process.Handles is not int count) return null;
+            total += count;
+        }
+        return total;
+    }
+
     public DateTimeOffset? StartedAtUtc { get; init; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public ProcessGpu? Gpu { get; init; }

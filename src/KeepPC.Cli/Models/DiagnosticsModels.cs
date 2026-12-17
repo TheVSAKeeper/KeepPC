@@ -51,7 +51,7 @@ public sealed record DiskReport(
     IReadOnlyList<EventLogFileSummary> EventLogs,
     IReadOnlyList<AnomalyItem> Anomalies);
 
-public sealed record ProcessGroupSummary(string Name, int Count, double SumWorkingSetMb, double SumPrivateMemoryMb, int SumHandles, int SumThreads);
+public sealed record ProcessGroupSummary(string Name, int Count, double SumWorkingSetMb, double SumPrivateMemoryMb, long? SumHandles, int SumThreads);
 
 public sealed record ProcsReport(
     DateTimeOffset CapturedAtLocal,

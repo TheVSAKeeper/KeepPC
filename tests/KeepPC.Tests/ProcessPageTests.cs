@@ -17,6 +17,46 @@ public sealed class ProcessPageTests
     { Devices = new([new("Ethernet", 400, 600, true), new("Wi-Fi", 2000, 0, false)], []) };
 
     [Test]
+    public async Task LayoutAndHandleSortSurviveDiskRoundTrip()
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.toml");
+        try
+        {
+            using (var settings = new KeepShell.Bootstrap.SettingsStore(path))
+            {
+                var page = new ProcessesViewModel(settings) { NameWidth = 135 };
+                var handles = page.Columns.Single(c => c.Key == "Handles");
+                handles.Visible = true;
+                handles.Width = 87;
+                page.Move(handles, page.VisibleColumns[0]);
+                page.SortCommand.Execute("Handles");
+            }
+            using var reopened = new KeepShell.Bootstrap.SettingsStore(path);
+            var view = new ProcessesViewModel(reopened);
+            await Assert.That(view.NameWidth).IsEqualTo(135);
+            await Assert.That(view.VisibleColumns[0].Key).IsEqualTo("Handles");
+            await Assert.That(view.VisibleColumns[0].Width).IsEqualTo(87);
+            await Assert.That(view.Grouped).IsFalse();
+            var app = Entry(1, "app") with { StartedAtUtc = DateTimeOffset.UnixEpoch, Handles = 9 };
+            view.Display([app, Entry(2, "app") with { Handles = 100 }, Entry(3, "other") with { Handles = null }],
+                Point, new HashSet<int> { 1, 2, 3 });
+            await Assert.That(view.Rows[0].Pid).IsEqualTo("2");
+            await Assert.That(view.Rows[0].CanClose).IsFalse();
+            await Assert.That(view.Rows[1].CanClose).IsTrue();
+            await Assert.That(view.Rows[2].Cells[0].Text).IsEqualTo("—");
+            view.Grouped = true;
+            await Assert.That(view.Rows[1].Cells[0].Text).IsEqualTo("109");
+            await Assert.That(view.Rows[1].CanClose).IsFalse();
+            view.ResetColumns();
+            var reset = new ProcessesViewModel(reopened);
+            await Assert.That(reset.NameWidth).IsEqualTo(0);
+            await Assert.That(reset.VisibleColumns[0].Key).IsEqualTo("Pid");
+            await Assert.That(reset.NameArrow).IsNotNull();
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Test]
     [Arguments(0d, "0 Б/с")]
     [Arguments(512d, "512 Б/с")]
     [Arguments(1024d, "1 КБ/с")]

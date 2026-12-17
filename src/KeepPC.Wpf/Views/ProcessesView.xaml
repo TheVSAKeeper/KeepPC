@@ -43,7 +43,15 @@
   </DockPanel>
   <TextBlock DockPanel.Dock="Bottom" Text="{Binding Status}" Style="{StaticResource Monitor.Sub}" Margin="0,10,0,0"/>
   <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
-  <DockPanel>
+  <DockPanel Width="{Binding TableWidth}">
+   <DockPanel.Style>
+    <Style TargetType="DockPanel">
+     <Setter Property="HorizontalAlignment" Value="Left"/>
+     <Style.Triggers>
+      <DataTrigger Binding="{Binding NameWidth}" Value="0"><Setter Property="HorizontalAlignment" Value="Stretch"/></DataTrigger>
+     </Style.Triggers>
+    </Style>
+   </DockPanel.Style>
   <Grid x:Name="Headers" DockPanel.Dock="Top" Margin="0,0,14,4" Background="Transparent">
    <Grid.ContextMenu><ContextMenu Opened="OpenColumns"/></Grid.ContextMenu>
    <Grid.Resources>
@@ -53,9 +61,9 @@
      <Setter Property="Template">
       <Setter.Value>
        <ControlTemplate TargetType="Button">
-        <Border x:Name="Header" Background="{DynamicResource Bg.Surface}" BorderBrush="{DynamicResource Border.Default}" BorderThickness="1,1,0,1" Padding="8,4">
+        <Border x:Name="Header" Background="{DynamicResource Bg.Surface}" BorderBrush="{DynamicResource Border.Default}" BorderThickness="1,1,0,1" Padding="4,2,7,2">
          <Grid>
-          <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"/>
+          <ContentPresenter HorizontalAlignment="Stretch"/>
           <TextBlock Text="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" Foreground="{DynamicResource Accent.Text}" FontSize="{DynamicResource Font.Size.L}" HorizontalAlignment="Left" VerticalAlignment="Top"/>
          </Grid>
         </Border>
@@ -84,31 +92,44 @@
      </Style.Triggers>
     </Style>
     <Style x:Key="Total" TargetType="TextBlock">
-     <Setter Property="FontSize" Value="16"/>
+     <Setter Property="FontSize" Value="14"/>
      <Setter Property="FontWeight" Value="SemiBold"/>
      <Setter Property="TextAlignment" Value="Right"/>
-     <Setter Property="Height" Value="23"/>
+     <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+    </Style>
+    <Style x:Key="Grip" TargetType="Thumb">
+     <Setter Property="Width" Value="7"/>
+     <Setter Property="HorizontalAlignment" Value="Right"/>
+     <Setter Property="Cursor" Value="SizeWE"/>
+     <Setter Property="Template">
+      <Setter.Value><ControlTemplate TargetType="Thumb"><Border Background="Transparent"/></ControlTemplate></Setter.Value>
+     </Setter>
+     <EventSetter Event="DragDelta" Handler="ResizeColumn"/>
     </Style>
    </Grid.Resources>
-   <Grid.ColumnDefinitions><ColumnDefinition Width="*" MinWidth="202"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+   <Grid.ColumnDefinitions><ColumnDefinition Width="*" MinWidth="{Binding MinimumNameWidth}"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
    <Button Grid.Column="0" Tag="{Binding NameArrow}" Command="{Binding SortCommand}" CommandParameter="Name"
            AutomationProperties.Name="Имя" HorizontalContentAlignment="Stretch" ToolTip="{Binding Totals.Devices, StringFormat={}Самый занятый диск и общий трафик. {0}}">
     <StackPanel>
-     <TextBlock Style="{StaticResource Total}" Text="{Binding DeviceSummary}" FontSize="{DynamicResource Font.Size.Caption}" Margin="15,0,0,0" TextTrimming="CharacterEllipsis"/>
+     <TextBlock Style="{StaticResource Total}" HorizontalAlignment="Right" MaxWidth="{Binding MinimumNameWidth}" Text="{Binding DeviceSummary}" FontSize="{DynamicResource Font.Size.Caption}" Margin="15,0,0,0" TextTrimming="CharacterEllipsis"/>
      <TextBlock Text="Имя" TextAlignment="Left"/>
     </StackPanel>
    </Button>
+   <Thumb Style="{StaticResource Grip}" AutomationProperties.Name="Ширина имени"/>
    <ItemsControl Grid.Column="1" ItemsSource="{Binding VisibleColumns}" ItemsPanel="{StaticResource HorizontalColumns}">
     <ItemsControl.ItemTemplate>
      <DataTemplate>
-      <Button Width="{Binding Width}" Tag="{Binding Arrow}" ToolTip="{Binding Hint}"
+      <Grid Width="{Binding Width}" AllowDrop="True" Drop="DropColumn">
+      <Button PreviewMouseLeftButtonDown="StartColumn" PreviewMouseMove="DragColumn" PreviewKeyDown="ColumnKey" Tag="{Binding Arrow}" ToolTip="{Binding Hint}"
               AutomationProperties.Name="{Binding Title}" CommandParameter="{Binding Key}"
               Command="{Binding DataContext.SortCommand, RelativeSource={RelativeSource AncestorType=UserControl}}">
        <StackPanel>
-        <TextBlock Style="{StaticResource Total}" Text="{Binding Total}"/>
-        <TextBlock Text="{Binding Caption}" TextAlignment="Right"/>
+        <TextBlock Style="{StaticResource Total}" Text="{Binding Total}" Margin="12,0,0,0" ToolTip="{Binding Total}"/>
+        <TextBlock Text="{Binding Caption}" TextAlignment="Right" TextTrimming="CharacterEllipsis"/>
        </StackPanel>
       </Button>
+      <Thumb Style="{StaticResource Grip}" AutomationProperties.Name="{Binding Title}"/>
+      </Grid>
      </DataTemplate>
     </ItemsControl.ItemTemplate>
    </ItemsControl>
@@ -125,13 +146,14 @@
    </ListBox.ItemContainerStyle>
    <ListBox.ItemTemplate>
     <DataTemplate>
-     <Grid x:Name="RowGrid" MinHeight="31">
+     <Grid x:Name="RowGrid" MinHeight="31" ContextMenuOpening="OpenProcess">
+      <Grid.ContextMenu><ContextMenu/></Grid.ContextMenu>
       <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
       <Border x:Name="Stripe" Grid.ColumnSpan="2" Background="Transparent"/>
       <ItemsControl x:Name="Tint" Grid.Column="1" ItemsSource="{Binding Cells}" ItemsPanel="{StaticResource HorizontalColumns}">
        <ItemsControl.ItemTemplate>
         <DataTemplate>
-         <Border Width="{Binding Width}" Style="{StaticResource Column}">
+         <Border Width="{Binding Column.Width}" Style="{StaticResource Column}">
           <Grid>
            <Border x:Name="Bar" Background="{DynamicResource State.Info}" Opacity="0.22" Margin="2,3" CornerRadius="2"
                    RenderTransform="{Binding Bar, Converter={StaticResource BarScale}}"/>

@@ -12,6 +12,8 @@ namespace KeepPC.Wpf.ViewModels;
 public sealed record ProcessRow(string Name, string? Pid, double? Cpu, double? Memory, double? Io,
     string? Group = null, string? Arrow = null, bool Child = false)
 {
+    public DateTimeOffset? StartedAtUtc { get; init; }
+    public bool CanClose { get; init; }
     public double CpuBar { get; init; }
     public double MemoryBar { get; init; }
     public double IoBar { get; init; }
@@ -44,7 +46,7 @@ public sealed partial class ProcessesViewModel : ObservableObject, IPageHeader
     public string Status { get; private set; } = "Ожидание замера…";
     public string PauseLabel => _paused ? "Продолжить" : "Пауза";
     public string Search { get => _search; set { if (SetProperty(ref _search, value)) Refresh(); } }
-    public bool Grouped { get => _grouped; set { if (SetProperty(ref _grouped, value)) Refresh(); } }
+    public bool Grouped { get => _grouped; set { if (SetProperty(ref _grouped, value)) { SaveSort(); Refresh(); } } }
     public string? NameArrow => Arrow("Name");
 
     private string? Arrow(string key) => key != _sort ? null : _descending ? "⌄" : "⌃";
@@ -88,9 +90,10 @@ public sealed partial class ProcessesViewModel : ObservableObject, IPageHeader
     [RelayCommand]
     private void Sort(string key)
     {
-        _descending = key == _sort ? !_descending : key is "Cpu" or "Memory" or "Disk" or "Network" or "Io" or "Gpu" or "Power" or "Trend";
+        _descending = key == _sort ? !_descending : key is "Cpu" or "Memory" or "Disk" or "Network" or "Io" or "Gpu" or "Power" or "Trend" or "Handles";
         _sort = key;
         SetProperty(ref _grouped, key == "Name", nameof(Grouped));
+        SaveSort();
         OnPropertyChanged(nameof(NameArrow));
         UpdateHeaders();
         Refresh();
@@ -175,7 +178,12 @@ public sealed partial class ProcessesViewModel : ObservableObject, IPageHeader
         return new(many ? $"{first.Name} ({group.Length})" : first.Name, many ? null : first.Pid.ToString(),
             Cpu(group), group.Sum(p => p.WorkingSetMb), Io(group),
             many ? first.Name : null, many ? _expanded.Contains(first.Name) ? "⌄" : "›" : null)
-        { Members = group, Icon = group.Select(p => Detail(p)?.Icon).FirstOrDefault(i => i != null) };
+        {
+            StartedAtUtc = many ? null : first.StartedAtUtc,
+            CanClose = !many && first.StartedAtUtc.HasValue && first.Pid != Environment.ProcessId && _windows.Contains(first.Pid),
+            Members = group,
+            Icon = group.Select(p => Detail(p)?.Icon).FirstOrDefault(i => i != null)
+        };
     }
 
     private readonly ProcessDetails _reader = new();
@@ -184,13 +192,82 @@ public sealed partial class ProcessesViewModel : ObservableObject, IPageHeader
     private bool _reading;
     private double _diskTotal;
     private double _networkTotal;
-    public IReadOnlyList<ProcessColumn> Columns { get; }
+    private readonly ISettingsStore? _settings;
+    private readonly ProcessColumn[] _defaults;
+    public IReadOnlyList<ProcessColumn> Columns { get; private set; }
+    public double TableWidth => NameWidth == 0 ? double.NaN : NameWidth + VisibleColumns.Sum(c => (double)c.Width) + 14;
+    public int MinimumNameWidth => NameWidth == 0 ? 160 : NameWidth;
+    private int _nameWidth;
+    public int NameWidth
+    {
+        get => _nameWidth;
+        set
+        {
+            if (!SetProperty(ref _nameWidth, value == 0 ? 0 : Math.Max(value, 100))) return;
+            OnPropertyChanged(nameof(MinimumNameWidth));
+            OnPropertyChanged(nameof(TableWidth));
+            _settings?.SetInt("wpf.processes.nameWidth", _nameWidth);
+        }
+    }
+
+    private void SaveSort()
+    {
+        _settings?.SetValue("wpf.processes.sort", _sort);
+        _settings?.SetBool("wpf.processes.descending", _descending);
+        _settings?.SetBool("wpf.processes.grouped", Grouped);
+    }
+
+    public void Move(ProcessColumn source, ProcessColumn target)
+    {
+        var order = Columns.ToList();
+        int index = order.IndexOf(target);
+        if (index < 0 || source == target || !order.Remove(source)) return;
+        order.Insert(index, source);
+        Columns = order;
+        SaveOrder();
+    }
+
+    private void SaveOrder()
+    {
+        _settings?.SetValue("wpf.processes.order", string.Join(',', Columns.Select(c => c.Key)));
+        ColumnsChanged();
+    }
+
+    public void ResetColumns()
+    {
+        Columns = _defaults;
+        NameWidth = 0;
+        foreach (var column in Columns)
+        {
+            column.Width = column.DefaultWidth;
+            column.Visible = column.DefaultVisible;
+            column.Percent = false;
+        }
+        SaveOrder();
+    }
     public IReadOnlyList<ProcessColumn> VisibleColumns { get; private set; }
 
     public ProcessesViewModel(ISettingsStore? settings = null)
     {
-        Columns = ProcessColumn.Create(settings, ColumnsChanged);
+        _settings = settings;
+        _nameWidth = settings?.GetInt("wpf.processes.nameWidth", 0) is >= 100 and var width ? width : 0;
+        _defaults = ProcessColumn.Create(settings, ColumnsChanged);
+        foreach (var column in _defaults)
+            column.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(ProcessColumn.Width)) OnPropertyChanged(nameof(TableWidth));
+            };
+        var order = settings?.GetStringValue("wpf.processes.order")?.Split(',') ?? [];
+        Columns = _defaults.OrderBy(c => Array.IndexOf(order, c.Key) is >= 0 and var i ? i : int.MaxValue).ToArray();
+        if (settings?.GetStringValue("wpf.processes.sort") is string key &&
+            (key == "Name" || Columns.Any(c => c.Visible && c.Key == key)))
+        {
+            _sort = key;
+            _descending = settings.GetBool("wpf.processes.descending", false);
+            _grouped = settings.GetBool("wpf.processes.grouped", key == "Name");
+        }
         VisibleColumns = Columns.Where(c => c.Visible).ToArray();
+        UpdateHeaders();
     }
 
     internal async Task DisplayLiveAsync(IReadOnlyList<ProcessLiveEntry> entries, HistoryPoint point)
@@ -219,6 +296,7 @@ public sealed partial class ProcessesViewModel : ObservableObject, IPageHeader
     {
         VisibleColumns = Columns.Where(c => c.Visible).ToArray();
         OnPropertyChanged(nameof(VisibleColumns));
+        OnPropertyChanged(nameof(TableWidth));
         OnPropertyChanged(nameof(DeviceSummary));
         if (_sort != "Name" && !VisibleColumns.Any(c => c.Key == _sort)) Sort("Name");
         else Refresh();
@@ -234,6 +312,7 @@ public sealed partial class ProcessesViewModel : ObservableObject, IPageHeader
             column.Arrow = Arrow(column.Key);
             column.Total = column.Key switch
             {
+                "Handles" => ProcessLiveEntry.CountHandles(_entries)?.ToString("N0") ?? "—",
                 "Cpu" => Totals.Cpu,
                 "Memory" => Totals.Memory,
                 "Io" => Totals.Io,
@@ -263,6 +342,7 @@ public sealed partial class ProcessesViewModel : ObservableObject, IPageHeader
         }
         return key switch
         {
+            "Handles" => ProcessLiveEntry.CountHandles(group),
             "Type" => group.Any(p => _windows.Contains(p.Pid)) ? "Приложение" : "Фоновый процесс",
             "Status" => group.All(p => Detail(p)?.Suspended == true) ? "Приостановлен" :
                 group.Any(p => Detail(p)?.Suspended == false) ? "Работает" : null,
@@ -298,6 +378,6 @@ public sealed partial class ProcessesViewModel : ObservableObject, IPageHeader
             _ => extra?.ToString()
         };
         var bar = column.Key switch { "Cpu" => row.CpuBar, "Memory" => row.MemoryBar, "Io" => row.IoBar, _ => 0 };
-        return new(column.Width, text ?? "—", bar, column.Key);
+        return new(column, text ?? "—", bar, column.Key);
     }
 }

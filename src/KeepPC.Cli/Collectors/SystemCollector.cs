@@ -118,7 +118,7 @@ public static partial class SystemCollector
                 g.Count(),
                 Math.Round(g.Sum(x => x.WorkingSetMb), 0),
                 Math.Round(g.Sum(x => x.PrivateMemoryMb), 0),
-                g.Sum(x => x.Handles),
+                ProcessLiveEntry.CountHandles(g),
                 g.Sum(x => x.Threads)))
             .OrderByDescending(g => g.SumPrivateMemoryMb)
             .Take(15)

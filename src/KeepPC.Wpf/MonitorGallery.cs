@@ -24,7 +24,7 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
         new("monitor", "waiting"), new("monitor", "overview"), new("monitor", "network"),
         new("monitor", "total"), new("monitor", "graphics"), new("monitor", "disk"),
         new("monitor", "resource-list"), new("monitor", "resource-item"), new("monitor", "memory"), new("monitor", "cards"), new("monitor", "hover"), new("monitor", "cpu-hover"),
-        new("monitor", "offline"), new("processes", "compact"), new("processes", "processes"), new("processes", "flat"), new("processes", "columns"), new("processes", "resources"), new("settings", "appearance"), new("settings", "window"),
+        new("monitor", "offline"), new("processes", "compact"), new("processes", "processes"), new("processes", "flat"), new("processes", "columns"), new("processes", "resources"), new("processes", "handles"), new("settings", "appearance"), new("settings", "window"),
         new("settings", "updates"), new("settings", "sampling"), new("settings", "monitor"), new("logs", "logs"), new("diagnostics", "diagnostics"), new("about", "about")
     ];
 
@@ -58,6 +58,14 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
         {
             var point = _report.Samples[^1];
             var entries = point.TopMemory.Concat(point.TopCpu).Concat(point.TopIo).DistinctBy(p => p.Pid).ToArray();
+            if (item.Name == "handles")
+            {
+                var handles = shell.Processes.Columns.Single(c => c.Key == "Handles");
+                shell.Processes.NameWidth = 145;
+                handles.Visible = true;
+                shell.Processes.Move(handles, shell.Processes.VisibleColumns[0]);
+                shell.Processes.SortCommand.Execute("Handles");
+            }
             if (item.Name == "flat") shell.Processes.SortCommand.Execute("Memory");
             if (item.Name == "resources")
             {
@@ -103,6 +111,7 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
             finally { menu.IsOpen = false; }
         }
         var shot = context.Save(item.Name);
+        if (item.Name == "handles") shell.Processes.ResetColumns();
         if (item.Name == "resources")
             foreach (var column in shell.Processes.Columns) column.Visible = column.DefaultVisible;
         if (item.Name == "flat") shell.Processes.SortCommand.Execute("Name");

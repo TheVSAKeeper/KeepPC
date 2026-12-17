@@ -71,11 +71,11 @@ public static class ConsoleFormatter
         sb.AppendLine("Top groups by PrivateMemory:");
         foreach (var g in r.TopGroupsByMemory.Take(10))
         {
-            sb.AppendLine($"  {g.Name} x{g.Count}: PM={g.SumPrivateMemoryMb:F0}MB WS={g.SumWorkingSetMb:F0}MB Handles={g.SumHandles} Threads={g.SumThreads}");
+            sb.AppendLine($"  {g.Name} x{g.Count}: PM={g.SumPrivateMemoryMb:F0}MB WS={g.SumWorkingSetMb:F0}MB Handles={g.SumHandles?.ToString() ?? "—"} Threads={g.SumThreads}");
         }
 
         AppendProcessSection(sb, "Single-core spinners", r.SingleCoreSpinners, p => $"{p.Name}({p.Pid}) CPU={p.CpuPct:F1}% PM={p.PrivateMemoryMb:F0}MB TotW={p.TotalWriteGb:F2}GB");
-        AppendProcessSection(sb, "High Handles/Threads", r.HighHandlesOrThreads, p => $"{p.Name}({p.Pid}) Handles={p.Handles} Threads={p.Threads} PM={p.PrivateMemoryMb:F0}MB");
+        AppendProcessSection(sb, "High Handles/Threads", r.HighHandlesOrThreads, p => $"{p.Name}({p.Pid}) Handles={p.Handles?.ToString() ?? "—"} Threads={p.Threads} PM={p.PrivateMemoryMb:F0}MB");
         AppendProcessSection(sb, "PrivateMemory >> WorkingSet", r.PrivateMemoryOutliers, p => $"{p.Name}({p.Pid}) PM={p.PrivateMemoryMb:F0}MB WS={p.WorkingSetMb:F0}MB");
         AppendProcessSection(sb, "Orphaned (Parent <DEAD>)", r.OrphanedInteresting, p => $"{p.Name}({p.Pid}) Parent={p.ParentName} PM={p.PrivateMemoryMb:F0}MB CPU={p.CpuPct:F1}%");
         return sb.ToString().TrimEnd();
@@ -101,7 +101,7 @@ public static class ConsoleFormatter
         sb.AppendLine("Monitoring processes:");
         foreach (var p in r.MonitoringProcesses)
         {
-            sb.AppendLine($"  {p.Name}({p.Pid}) Parent={p.ParentName} WS={p.WorkingSetMb:F0}MB Handles={p.Handles}");
+            sb.AppendLine($"  {p.Name}({p.Pid}) Parent={p.ParentName} WS={p.WorkingSetMb:F0}MB Handles={p.Handles?.ToString() ?? "—"}");
         }
 
         AppendAnomalies(sb, r.Anomalies);

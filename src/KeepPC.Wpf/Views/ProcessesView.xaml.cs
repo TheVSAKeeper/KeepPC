@@ -1,3 +1,7 @@
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows;
 using System.Windows.Controls;
 using static KeepPC.Wpf.Views.MenuChoices;
@@ -9,6 +13,89 @@ namespace KeepPC.Wpf.Views;
 public partial class ProcessesView : UserControl, IView<ProcessesViewModel>
 {
     public ProcessesView() => InitializeComponent();
+
+    private Point _origin;
+    private ProcessColumn? _drag;
+
+    private void StartColumn(object sender, MouseButtonEventArgs args)
+    {
+        _origin = args.GetPosition(this);
+        _drag = ((Button)sender).DataContext as ProcessColumn;
+    }
+
+    private void DragColumn(object sender, MouseEventArgs args)
+    {
+        if (sender is not Button button || args.LeftButton != MouseButtonState.Pressed ||
+            _drag is not { } column || button.DataContext != column || !button.IsMouseCaptured ||
+            Math.Abs(args.GetPosition(this).X - _origin.X) < SystemParameters.MinimumHorizontalDragDistance) return;
+        _drag = null;
+        button.ReleaseMouseCapture();
+        _moving = column;
+        try { DragDrop.DoDragDrop(button, new DataObject("KeepPC.Column", column.Key), DragDropEffects.Move); }
+        finally { _moving = null; }
+    }
+
+    private void DropColumn(object sender, DragEventArgs args)
+    {
+        if (_moving != null && sender is Grid { DataContext: ProcessColumn target } &&
+            DataContext is ProcessesViewModel page) page.Move(_moving, target);
+    }
+
+    private ProcessColumn? _moving;
+
+    private void ResizeColumn(object sender, DragDeltaEventArgs args)
+    {
+        if (sender is not Thumb thumb) return;
+        int delta = (int)Math.Round(args.HorizontalChange);
+        if (thumb.DataContext is ProcessColumn column) column.Width += delta;
+        else if (DataContext is ProcessesViewModel page)
+            page.NameWidth = Math.Max(100, (int)Math.Round(thumb.TranslatePoint(new Point(thumb.ActualWidth, 0), Headers).X) + delta);
+    }
+
+    private void ColumnKey(object sender, KeyEventArgs args)
+    {
+        if (sender is not Button { DataContext: ProcessColumn column } || DataContext is not ProcessesViewModel page ||
+            args.Key is not (Key.Left or Key.Right)) return;
+        int direction = args.Key == Key.Left ? -1 : 1;
+        if (Keyboard.Modifiers == ModifierKeys.Shift) column.Width += direction * 8;
+        else if (Keyboard.Modifiers == ModifierKeys.Control)
+        {
+            int index = page.VisibleColumns.ToList().IndexOf(column) + direction;
+            if (index >= 0 && index < page.VisibleColumns.Count) page.Move(column, page.VisibleColumns[index]);
+        }
+        else return;
+        args.Handled = true;
+    }
+
+    private void OpenProcess(object sender, ContextMenuEventArgs args)
+    {
+        if (sender is not Grid { DataContext: ProcessRow { CanClose: true } row, ContextMenu: { } menu })
+        {
+            args.Handled = true;
+            return;
+        }
+        menu.Items.Clear();
+        var close = new MenuItem { Header = $"Попросить закрыть окно {row.Name} (PID {row.Pid})…" };
+        close.Click += (_, _) => RequestClose(row);
+        menu.Items.Add(close);
+    }
+
+    private void RequestClose(ProcessRow row)
+    {
+        var owner = Window.GetWindow(this);
+        if (owner == null || !row.CanClose || !int.TryParse(row.Pid, out int pid) || pid == Environment.ProcessId) return;
+        if (MessageBox.Show(owner, $"Закрыть главное окно {row.Name} (PID {pid})? Сохраните работу. Дескрипторы освободятся при выходе процесса. Приложение может остаться в фоне.",
+            "Закрытие окна", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        try
+        {
+            using var process = Process.GetProcessById(pid);
+            _ = process.SafeHandle;
+            if (process.StartTime.ToUniversalTime() == row.StartedAtUtc?.UtcDateTime &&
+                !process.HasExited && process.CloseMainWindow()) return;
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or Win32Exception) { }
+        MessageBox.Show(owner, "Окно недоступно или процесс сменился. Обновите список.", "KeepPC");
+    }
 
     private void OpenColumns(object sender, RoutedEventArgs args)
     {
@@ -37,14 +124,7 @@ public partial class ProcessesView : UserControl, IView<ProcessesViewModel>
         }
         menu.Items.Add(units);
         var reset = new MenuItem { Header = "Сбросить столбцы" };
-        reset.Click += (_, _) =>
-        {
-            foreach (var column in page.Columns)
-            {
-                column.Visible = column.DefaultVisible;
-                column.Percent = false;
-            }
-        };
+        reset.Click += (_, _) => page.ResetColumns();
         menu.Items.Add(reset);
     }
 }

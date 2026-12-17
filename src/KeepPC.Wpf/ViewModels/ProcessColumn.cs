@@ -21,13 +21,25 @@ public sealed class ProcessColumn : ObservableObject
     public string Key { get; }
     public string Title { get; }
     public string Hint { get; }
-    public int Width { get; }
+    private int _width;
+    public int DefaultWidth { get; }
+    public int Width
+    {
+        get => _width;
+        set
+        {
+            if (SetProperty(ref _width, Math.Max(value, 48)))
+                _store?.SetInt($"wpf.processes.{Key}Width", _width);
+        }
+    }
     public bool DefaultVisible { get; }
     public bool SupportsPercent => Key is "Memory" or "Disk" or "Network";
     public string Caption => Key switch
     {
         "Pid" => "PID",
-        "Memory" when !Percent => "Память, МБ",
+        "Memory" when !Percent => "ОЗУ, МБ",
+        "Handles" => "Дескр.",
+        "Io" => "Ввод/выв.",
         "Trend" => "Тенденция",
         "Power" => "Активность ЦП",
         _ => Title
@@ -69,7 +81,8 @@ public sealed class ProcessColumn : ObservableObject
     {
         Key = key;
         Title = title;
-        Width = width;
+        DefaultWidth = width;
+        _width = Math.Max(store?.GetInt($"wpf.processes.{key}Width", width) ?? width, 48);
         Hint = hint ?? title;
         DefaultVisible = visible;
         _store = store;
@@ -87,7 +100,7 @@ public sealed class ProcessColumn : ObservableObject
         new("Image", "Имя процесса", 180, store, changed),
         new("Command", "Командная строка", 340, store, changed, hint: "Может содержать секреты. Только в окне KeepPC"),
         new("Cpu", "ЦП", 76, store, changed, true),
-        new("Memory", "Память", 112, store, changed, true, "Рабочий набор или доля физической памяти"),
+        new("Memory", "Память", 96, store, changed, true, "Рабочий набор или доля физической памяти"),
         new("Disk", "Диск", 130, store, changed, hint: "Чтение и запись на диске или доля от скорости всех измеренных процессов"),
         new("Network", "Сеть", 144, store, changed, hint: "Приём и передача или доля от трафика всех измеренных процессов"),
         new("Gpu", "GPU", 82, store, changed, hint: "Наиболее занятый движок GPU"),
@@ -95,8 +108,9 @@ public sealed class ProcessColumn : ObservableObject
         new("Power", "Энергопотребление (по ЦП)", 146, store, changed, hint: "Косвенная оценка по активности ЦП в миллионах тактов в секунду"),
         new("Trend", "Тенденция энергопотребления (по ЦП)", 148, store, changed, hint: "Активность ЦП в миллионах тактов в секунду со сглаживанием за две минуты"),
         new("Isolation", "Изоляция", 132, store, changed, hint: "Изоляция AppContainer"),
-        new("Io", "Ввод/вывод", 148, store, changed, true, "Все операции чтения и записи, включая сеть и устройства")
+        new("Handles", "Дескрипторы", 92, store, changed, hint: "Число открытых дескрипторов процесса или группы"),
+        new("Io", "Ввод/вывод", 112, store, changed, true, "Все операции чтения и записи, включая сеть и устройства")
     ];
 }
 
-public sealed record ProcessCell(int Width, string Text, double Bar, string Key);
+public sealed record ProcessCell(ProcessColumn Column, string Text, double Bar, string Key);
