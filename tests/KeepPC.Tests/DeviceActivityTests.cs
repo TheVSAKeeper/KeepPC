@@ -5,6 +5,25 @@ namespace KeepPC.Tests;
 public sealed class DeviceActivityTests
 {
     [Test]
+    public async Task LogicalProcessorsExcludeTotalsAndKeepGroupIdentity()
+    {
+        var loads = CpuSummary.ReadProcessors(new Dictionary<string, double>
+        {
+            ["1,0"] = 33,
+            ["0,10"] = 101,
+            ["0,2"] = 0,
+            ["0,_Total"] = 11,
+            ["_Total"] = 42,
+            ["0,0"] = double.NaN,
+            ["bad"] = 3
+        });
+        await Assert.That(loads.Length).IsEqualTo(3);
+        await Assert.That(loads[0]).IsEqualTo(new ProcessorLoad(0, 2, 0));
+        await Assert.That(loads[1]).IsEqualTo(new ProcessorLoad(0, 10, 100));
+        await Assert.That(loads[2]).IsEqualTo(new ProcessorLoad(1, 0, 33));
+    }
+
+    [Test]
     public async Task BusiestEnginePerAdapter()
     {
         var activity = DeviceActivity.FromCounters(new Dictionary<string, double> { ["LAN"] = 120 },

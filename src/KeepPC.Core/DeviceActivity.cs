@@ -1,7 +1,8 @@
 namespace KeepPC.Core;
 
-public sealed record NetworkActivity(string Name, double? ReceiveBps, double? SendBps);
-public sealed record GraphicsActivity(string Id, double? BusyPct, double? DedicatedMb);
+public sealed record NetworkActivity(string Name, double? ReceiveBps, double? SendBps, bool? Connected = null);
+public sealed record GraphicsActivity(string Id, double? BusyPct, double? DedicatedMb,
+    string? Name = null, double? TemperatureC = null, bool? Hardware = null);
 
 public sealed record DeviceActivity(IReadOnlyList<NetworkActivity> Network, IReadOnlyList<GraphicsActivity> Graphics)
 {

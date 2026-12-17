@@ -13,8 +13,10 @@ public static class WindowsSampler
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(period, TimeSpan.Zero);
         token.ThrowIfCancellationRequested();
         var cores = Environment.ProcessorCount;
+        using var inventory = new DeviceInventory();
         using var pdh = new PdhSampler();
         pdh.Add("cpu_time", @"\Processor Information(_Total)\% Processor Time");
+        pdh.Add("processors", @"\Processor Information(*)\% Processor Time");
         pdh.Add("cpu_util", @"\Processor Information(_Total)\% Processor Utility");
         pdh.Add("cpu_freq", @"\Processor Information(_Total)\Processor Frequency");
         pdh.Add("mem_mod", @"\Memory\Modified Page List Bytes");
@@ -45,7 +47,7 @@ public static class WindowsSampler
             var timestamp = Stopwatch.GetTimestamp();
             var captured = DateTimeOffset.UtcNow;
             var current = CaptureProcessSnapshot();
-            var sample = BuildSample(pdh, cores, previous, current, captured,
+            var sample = BuildSample(inventory, pdh, cores, previous, current, captured,
                 Stopwatch.GetElapsedTime(previousTime, timestamp));
             if (token.IsCancellationRequested)
             {
@@ -58,7 +60,7 @@ public static class WindowsSampler
         }
     }
 
-    private static LiveSample BuildSample(PdhSampler pdh, int cores, Dictionary<int, RawProc> t1,
+    private static LiveSample BuildSample(DeviceInventory inventory, PdhSampler pdh, int cores, Dictionary<int, RawProc> t1,
         Dictionary<int, RawProc> t2, DateTimeOffset captured, TimeSpan elapsed)
     {
 
@@ -116,7 +118,8 @@ public static class WindowsSampler
             Diagnostics.Round(pdh.ReadScalar("cpu_time"), 1),
             Diagnostics.Round(pdh.ReadScalar("cpu_util"), 1),
             Diagnostics.Round(pdh.ReadScalar("cpu_freq"), 0),
-            cores);
+            cores)
+        { Processors = CpuSummary.ReadProcessors(pdh.ReadArray("processors")) };
 
         var diskRead = pdh.ReadArray("disk_read");
         var diskWrite = pdh.ReadArray("disk_write");
@@ -124,19 +127,20 @@ public static class WindowsSampler
         var diskActive = pdh.ReadArray("disk_active");
         var diskNames = diskRead.Keys.Concat(diskWrite.Keys).Concat(diskQueue.Keys).Concat(diskActive.Keys).Distinct(StringComparer.OrdinalIgnoreCase)
             .Where(n => !n.Equals("_Total", StringComparison.OrdinalIgnoreCase))
-            .OrderBy(n => n, StringComparer.OrdinalIgnoreCase);
+            .OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToArray();
+        inventory.RetainDisks(diskNames);
 
         var physicalDisks = diskNames.Select(n => new PhysicalDiskSummary(
             n,
             Diagnostics.Round(diskRead.TryGetValue(n, out var diskReadValue) ? diskReadValue / Mb : null, 2),
             Diagnostics.Round(diskWrite.TryGetValue(n, out var diskWriteValue) ? diskWriteValue / Mb : null, 2),
             Diagnostics.Round(diskQueue.TryGetValue(n, out var diskQueueValue) ? diskQueueValue : (double?)null, 1),
-            Diagnostics.Round(diskActive.TryGetValue(n, out var diskActiveValue) ? diskActiveValue : (double?)null, 0))).ToList();
+            Diagnostics.Round(diskActive.TryGetValue(n, out var diskActiveValue) ? diskActiveValue : (double?)null, 0))).Select(inventory.Describe).ToList();
 
         return new LiveSample(captured, elapsed, cpu, memory, physicalDisks.AsReadOnly(), liveProcs.AsReadOnly(), pdh.ReadScalar("search_wait"), pdh.ReadScalar("search_inprog"))
         {
-            Devices = DeviceActivity.FromCounters(pdh.ReadArray("net_rx"), pdh.ReadArray("net_tx"),
-                pdh.ReadArray("gpu_engine"), pdh.ReadArray("gpu_memory"))
+            Devices = inventory.Describe(DeviceActivity.FromCounters(pdh.ReadArray("net_rx"), pdh.ReadArray("net_tx"),
+                pdh.ReadArray("gpu_engine"), pdh.ReadArray("gpu_memory")))
         };
     }
 

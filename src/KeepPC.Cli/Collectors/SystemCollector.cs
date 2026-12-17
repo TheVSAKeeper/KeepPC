@@ -66,7 +66,8 @@ public static partial class SystemCollector
             topIo,
             topMem,
             topCumWrite,
-            anomalies);
+            anomalies)
+        { Devices = sample.Devices };
     }
 
     public static DiskReport CollectDisk(int sampleSeconds = 3)

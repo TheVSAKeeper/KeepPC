@@ -21,7 +21,10 @@ public sealed record SnapshotReport(
     IReadOnlyList<ProcessLiveEntry> TopIo,
     IReadOnlyList<ProcessLiveEntry> TopMemory,
     IReadOnlyList<ProcessLiveEntry> TopCumulativeWrite,
-    IReadOnlyList<AnomalyItem> Anomalies);
+    IReadOnlyList<AnomalyItem> Anomalies)
+{
+    public DeviceActivity Devices { get; init; } = new([], []);
+}
 
 public sealed record DiskReport(
     DateTimeOffset CapturedAtLocal,
