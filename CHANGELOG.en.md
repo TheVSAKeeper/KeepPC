@@ -1,5 +1,11 @@
 # What's new in KeepPC
 
+## 1.2.1
+
+- Fixed CPU frequency readings on PCs where Windows kept reporting the base frequency. The ≈ symbol marks the estimated average over the sampling interval, including boost. CLI text output now uses `EstFreq`. The JSON field remains `FrequencyMhz`.
+- Choose which theme buttons appear in the title bar or hide them all. KeepPC remembers your choice. Open the theme catalog from the appearance settings.
+- The monitor now leaves more room for the chart. Hover over the process sort button to see tips and warnings for the selected sample. If the process list is hidden, hover over the chart mode button instead.
+
 ## 1.2.0
 
 - Ctrl-click processes and choose Compare to see peaks on a shared scale over 15, 30 or 60 seconds. KeepPC restores the selection by process name after a restart.
