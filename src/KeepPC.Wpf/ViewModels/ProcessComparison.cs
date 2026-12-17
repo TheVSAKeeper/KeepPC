@@ -74,6 +74,9 @@ public sealed partial class ProcessComparison : ObservableObject
     [ObservableProperty] private IReadOnlyList<string> _visibleMetrics = [];
     [ObservableProperty] private bool _settingsOpen;
     [RelayCommand]
+    private void CloseSettings() => SettingsOpen = false;
+
+    [RelayCommand]
     private void ToggleSettings() => SettingsOpen = !SettingsOpen;
 
     partial void OnColumnsChanged(IReadOnlyList<ComparisonColumn> value)

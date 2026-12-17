@@ -25,41 +25,30 @@
    <Setter Property="Foreground" Value="{DynamicResource Fg.Secondary}"/>
   </Style>
  </UserControl.Resources>
+ <UserControl.InputBindings>
+  <KeyBinding Key="Escape" Command="{Binding CloseSettingsCommand}"/>
+ </UserControl.InputBindings>
  <DockPanel>
-  <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
-   <Button DockPanel.Dock="Right" Command="{Binding ToggleSettingsCommand}" ToolTip="Настроить сравнение">
-    <StackPanel Orientation="Horizontal">
-     <ks:VectorIcon Kind="Settings" Width="15" Height="15" VerticalAlignment="Center"/>
-     <TextBlock Text="Вид" Margin="6,0,0,0"/>
-    </StackPanel>
+  <DockPanel DockPanel.Dock="Top" Margin="0,0,0,5">
+   <Button DockPanel.Dock="Left" ToolTip="К процессам" AutomationProperties.Name="К процессам" Margin="0,0,6,0"
+           Command="{Binding DataContext.ChooseProcessesCommand, RelativeSource={RelativeSource AncestorType=Window}}">
+    <ks:VectorIcon Kind="ArrowLeft" Width="16" Height="16"/>
    </Button>
-   <Button DockPanel.Dock="Right" Content="К процессам" Command="{Binding DataContext.ChooseProcessesCommand, RelativeSource={RelativeSource AncestorType=Window}}" Margin="0,0,6,0"/>
-   <CheckBox Content="Разница" VerticalAlignment="Center" IsChecked="{Binding Options.Differences}" Visibility="{Binding Ready, Converter={StaticResource BoolToVisibility}}" ToolTip="В таблице показывать разницу с выбранным процессом вместо текущих значений"/>
+   <Button DockPanel.Dock="Right" Command="{Binding ToggleSettingsCommand}" ToolTip="Вид и выбор процесса для сравнения" AutomationProperties.Name="Вид">
+    <ks:VectorIcon Kind="Settings" Width="16" Height="16"/>
+   </Button>
+   <CheckBox DockPanel.Dock="Right" Content="Разница" Margin="10,0" VerticalAlignment="Center" IsChecked="{Binding Options.Differences}" Visibility="{Binding Ready, Converter={StaticResource BoolToVisibility}}" ToolTip="{Binding Explanation}"/>
+   <Grid Visibility="{Binding Ready, Converter={StaticResource BoolToVisibility}}">
+    <DockPanel Visibility="{Binding Options.ShowTrend, Converter={StaticResource BoolToVisibility}}">
+       <TextBlock DockPanel.Dock="Right" Text="с" VerticalAlignment="Center" Margin="5,0,2,0"/>
+       <ComboBox DockPanel.Dock="Right" Width="75" Margin="6,0,0,0" ItemsSource="{Binding Options.Durations}" SelectedItem="{Binding Options.Seconds, Mode=TwoWay}" AutomationProperties.Name="Интервал в секундах"/>
+       <ComboBox ItemsSource="{Binding Metrics}" SelectedIndex="{Binding MetricIndex, Mode=TwoWay}" AutomationProperties.Name="Показатель для графиков и статистики"/>
+    </DockPanel>
+   </Grid>
   </DockPanel>
+  <Grid>
   <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
    <StackPanel>
-    <Border Visibility="{Binding SettingsOpen, Converter={StaticResource BoolToVisibility}}" Background="{DynamicResource Bg.Surface}" CornerRadius="7" Padding="12" Margin="0,0,0,12">
-     <StackPanel DataContext="{Binding Options}">
-      <DockPanel>
-       <Button DockPanel.Dock="Right" Content="Сбросить вид" Command="{Binding ResetCommand}"/>
-       <TextBlock Text="Отображение" FontWeight="SemiBold" VerticalAlignment="Center"/>
-      </DockPanel>
-      <WrapPanel Margin="0,5">
-       <CheckBox Content="Графики" IsChecked="{Binding Graphs}"/>
-       <CheckBox Content="Статистика" IsChecked="{Binding Statistics}"/>
-       <CheckBox Content="Полосы" IsChecked="{Binding Bars}" ToolTip="В режиме значений длина показывает долю от максимума строки"/>
-       <CheckBox Content="Подсветка максимумов" IsChecked="{Binding Highlight}"/>
-       <CheckBox Content="Компактные строки" IsChecked="{Binding Compact}"/>
-      </WrapPanel>
-      <TextBlock Text="Показатели в таблице" FontWeight="SemiBold"/>
-      <ItemsControl ItemsSource="{Binding Rows}">
-       <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-       <ItemsControl.ItemTemplate><DataTemplate>
-        <CheckBox Content="{Binding Title}" IsChecked="{Binding Visible}" IsEnabled="{Binding CanToggle}"/>
-       </DataTemplate></ItemsControl.ItemTemplate>
-      </ItemsControl>
-     </StackPanel>
-    </Border>
     <StackPanel Margin="0,32,0,0">
      <StackPanel.Style><Style TargetType="StackPanel"><Style.Triggers>
       <DataTrigger Binding="{Binding Ready}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
@@ -70,23 +59,10 @@
      <Button Content="Выбрать процессы" Command="{Binding DataContext.ChooseProcessesCommand, RelativeSource={RelativeSource AncestorType=Window}}" HorizontalAlignment="Center" Margin="0,16"/>
     </StackPanel>
     <StackPanel Visibility="{Binding Ready, Converter={StaticResource BoolToVisibility}}">
-     <DockPanel Margin="0,0,0,6">
-      <TextBlock Text="Сравнить с" Width="128" VerticalAlignment="Center"/>
-      <ComboBox ItemsSource="{Binding Columns}" SelectedItem="{Binding Reference, Mode=TwoWay}" DisplayMemberPath="Label" AutomationProperties.Name="Сравнить с процессом"/>
-     </DockPanel>
-     <TextBlock Text="{Binding Explanation}" TextWrapping="Wrap" Foreground="{DynamicResource Fg.Secondary}" FontSize="{DynamicResource Font.Size.Caption}" Margin="0,0,0,8"/>
-     <StackPanel Visibility="{Binding Options.ShowTrend, Converter={StaticResource BoolToVisibility}}">
-      <DockPanel>
-       <TextBlock Text="Динамика" Width="128" VerticalAlignment="Center"/>
-       <TextBlock DockPanel.Dock="Right" Text="с" VerticalAlignment="Center" Margin="5,0,2,0"/>
-       <ComboBox DockPanel.Dock="Right" Width="75" Margin="6,0,0,0" ItemsSource="{Binding Options.Durations}" SelectedItem="{Binding Options.Seconds, Mode=TwoWay}" AutomationProperties.Name="Интервал в секундах"/>
-       <ComboBox ItemsSource="{Binding Metrics}" SelectedIndex="{Binding MetricIndex, Mode=TwoWay}" AutomationProperties.Name="Показатель для графиков и статистики"/>
-      </DockPanel>
-      <TextBlock Text="{Binding Window}" Style="{StaticResource Monitor.Sub}" Margin="0,6,0,4"/>
-     </StackPanel>
+     <TextBlock Text="{Binding Window}" Style="{StaticResource Monitor.Sub}" Margin="0,0,0,3" Visibility="{Binding Options.ShowTrend, Converter={StaticResource BoolToVisibility}}"/>
      <DockPanel>
       <StackPanel DockPanel.Dock="Left" Width="128">
-       <TextBlock Text="Процесс" Height="58" Padding="0,17,0,0" Style="{StaticResource Label}"/>
+       <TextBlock Text="Процесс" Height="46" Padding="0,12,0,0" Style="{StaticResource Label}"/>
        <StackPanel Height="76" Visibility="{Binding Options.Graphs, Converter={StaticResource BoolToVisibility}}">
         <TextBlock Text="Общая шкала" Style="{StaticResource Label}"/>
         <TextBlock Text="{Binding Scale}" Style="{StaticResource Label}"/>
@@ -112,7 +88,7 @@
         <ItemsControl.ItemTemplate>
          <DataTemplate>
           <StackPanel MinWidth="138">
-           <Button Height="52" Margin="3" Padding="6,0" HorizontalContentAlignment="Stretch"
+           <Button x:Name="Header" Height="40" Margin="3" Padding="6,0" HorizontalContentAlignment="Stretch"
                    Command="{Binding DataContext.UseBaselineCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding Pid}"
                    ToolTip="{Binding Label, StringFormat={}Сравнить с {0}}" AutomationProperties.Name="{Binding Label}">
             <DockPanel>
@@ -158,6 +134,7 @@
           <DataTemplate.Triggers>
            <DataTrigger Binding="{Binding Icon}" Value="{x:Null}"><Setter TargetName="Fallback" Property="Visibility" Value="Visible"/></DataTrigger>
            <DataTrigger Binding="{Binding Stats.Baseline}" Value="True">
+            <Setter TargetName="Header" Property="Foreground" Value="{DynamicResource Accent.Text}"/>
             <Setter TargetName="Role" Property="Foreground" Value="{DynamicResource Accent.Text}"/>
            </DataTrigger>
           </DataTemplate.Triggers>
@@ -169,5 +146,45 @@
     </StackPanel>
    </StackPanel>
   </ScrollViewer>
+   <Grid Visibility="{Binding SettingsOpen, Converter={StaticResource BoolToVisibility}}">
+    <Button Background="Transparent" BorderThickness="0" Command="{Binding CloseSettingsCommand}" AutomationProperties.Name="Закрыть настройки">
+     <Button.Template><ControlTemplate TargetType="Button"><Border Background="#55000000"/></ControlTemplate></Button.Template>
+    </Button>
+    <Border VerticalAlignment="Top" HorizontalAlignment="Right" MaxWidth="475" Background="{DynamicResource Bg.Surface}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="1" CornerRadius="7" Padding="12">
+     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+      <StackPanel>
+       <StackPanel Visibility="{Binding Ready, Converter={StaticResource BoolToVisibility}}">
+     <DockPanel Margin="0,0,0,6">
+      <TextBlock Text="Сравнить с" Width="128" VerticalAlignment="Center"/>
+      <ComboBox ItemsSource="{Binding Columns}" SelectedItem="{Binding Reference, Mode=TwoWay}" DisplayMemberPath="Label" AutomationProperties.Name="Сравнить с процессом"/>
+     </DockPanel>
+     <TextBlock Text="{Binding Explanation}" TextWrapping="Wrap" Foreground="{DynamicResource Fg.Secondary}" FontSize="{DynamicResource Font.Size.Caption}" Margin="0,0,0,8"/>
+       </StackPanel>
+     <StackPanel DataContext="{Binding Options}">
+      <DockPanel>
+       <Button DockPanel.Dock="Right" Content="Сбросить вид" Command="{Binding ResetCommand}"/>
+       <TextBlock Text="Отображение" FontWeight="SemiBold" VerticalAlignment="Center"/>
+      </DockPanel>
+      <WrapPanel Margin="0,5">
+       <CheckBox Content="Графики" IsChecked="{Binding Graphs}"/>
+       <CheckBox Content="Статистика" IsChecked="{Binding Statistics}"/>
+       <CheckBox Content="Полосы" IsChecked="{Binding Bars}" ToolTip="В режиме значений длина показывает долю от максимума строки"/>
+       <CheckBox Content="Подсветка максимумов" IsChecked="{Binding Highlight}"/>
+       <CheckBox Content="Компактные строки" IsChecked="{Binding Compact}"/>
+      </WrapPanel>
+      <TextBlock Text="Показатели в таблице" FontWeight="SemiBold"/>
+      <ItemsControl ItemsSource="{Binding Rows}">
+       <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+       <ItemsControl.ItemTemplate><DataTemplate>
+        <CheckBox Content="{Binding Title}" IsChecked="{Binding Visible}" IsEnabled="{Binding CanToggle}"/>
+       </DataTemplate></ItemsControl.ItemTemplate>
+      </ItemsControl>
+     </StackPanel>
+       <Button Content="Готово" Command="{Binding CloseSettingsCommand}" HorizontalAlignment="Right" Margin="0,8,0,0"/>
+      </StackPanel>
+     </ScrollViewer>
+    </Border>
+   </Grid>
+  </Grid>
  </DockPanel>
 </UserControl>
