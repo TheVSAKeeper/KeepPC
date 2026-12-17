@@ -2,4 +2,17 @@
   <PropertyGroup Condition="'$(UseWPF)' == 'true' and '$(TargetFramework)' == 'net11.0-windows'">
     <Features>$(Features);runtime-async=on</Features>
   </PropertyGroup>
+  <Target Name="CheckKeepPCDependencies" BeforeTargets="PrepareForBuild"
+          Condition="'$(MSBuildProjectName)' == 'KeepPC.Core' Or '$(MSBuildProjectName)' == 'KeepPC.Windows' Or '$(MSBuildProjectName)' == 'KeepPC.Monitor' Or '$(MSBuildProjectName)' == 'KeepPC.Cli' Or '$(MSBuildProjectName)' == 'KeepPC.Wpf'">
+    <ItemGroup>
+      <_Unexpected Include="@(ProjectReference)" />
+      <_Allowed Include="$(MSBuildThisFileDirectory)src/KeepPC.Core/KeepPC.Core.csproj" Condition="'$(MSBuildProjectName)' != 'KeepPC.Core'" />
+      <_Allowed Include="$(MSBuildThisFileDirectory)src/KeepPC.Windows/KeepPC.Windows.csproj" Condition="'$(MSBuildProjectName)' == 'KeepPC.Monitor' Or '$(MSBuildProjectName)' == 'KeepPC.Cli'" />
+      <_Allowed Include="$(MSBuildThisFileDirectory)src/KeepPC.Monitor/KeepPC.Monitor.csproj" Condition="'$(MSBuildProjectName)' == 'KeepPC.Cli' Or '$(MSBuildProjectName)' == 'KeepPC.Wpf'" />
+      <_Unexpected Remove="@(_Allowed)" MatchOnMetadata="FullPath" MatchOnMetadataOptions="PathLike" />
+    </ItemGroup>
+    <Error Condition="'@(_Unexpected)' != ''" Text="$(MSBuildProjectName) cannot reference @(_Unexpected)." />
+    <Error Condition="'$(MSBuildProjectName)' == 'KeepPC.Core' And '$(TargetPlatformIdentifier)' != ''" Text="KeepPC.Core must remain platform independent." />
+    <Error Condition="'$(MSBuildProjectName)' != 'KeepPC.Wpf' And '$(UseWPF)' == 'true'" Text="Only KeepPC.Wpf may enable WPF." />
+  </Target>
 </Project>
