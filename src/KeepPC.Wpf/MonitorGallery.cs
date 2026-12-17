@@ -86,7 +86,15 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
                 }
                 page.PinnedOnly = true;
             }
-            if (item.Name == "compare") page.ToggleCompareCommand.Execute(null);
+            if (item.Name == "compare")
+            {
+                page.ToggleCompareCommand.Execute(null);
+                foreach (var sample in _report.Samples.TakeLast(60))
+                {
+                    var history = sample.TopMemory.Concat(sample.TopCpu).Concat(sample.TopIo).DistinctBy(p => p.Pid).ToArray();
+                    page.Display(history, sample, new HashSet<int>());
+                }
+            }
         }
         await context.SettleAsync();
         if (item.Name is "hover" or "cpu-hover" && ViewCapture.Find(window, "Graph") is TraceGraph graph)

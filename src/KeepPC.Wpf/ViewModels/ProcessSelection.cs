@@ -9,9 +9,6 @@ public readonly record struct ProcessInstance(int Pid, long Started)
         entry.StartedAtUtc is { } time ? new(entry.Pid, time.UtcTicks) : null;
 }
 
-public sealed record ComparisonValue(string Text, bool Highest);
-public sealed record ComparisonLine(string Title, IReadOnlyList<ComparisonValue> Values);
-
 internal sealed class ProcessSelection
 {
     private readonly ISettingsStore? _store;
@@ -71,29 +68,7 @@ internal sealed class ProcessSelection
         Save("compare", _comparison);
     }
 
-    public IReadOnlyList<ComparisonLine> Build(IReadOnlyList<ProcessLiveEntry> entries)
-    {
-        var selected = _comparison.Select(key => entries.FirstOrDefault(e => ProcessInstance.From(e) == key))
+    public ProcessLiveEntry[] Selected(IReadOnlyList<ProcessLiveEntry> entries) =>
+        _comparison.Select(key => entries.FirstOrDefault(e => ProcessInstance.From(e) == key))
             .OfType<ProcessLiveEntry>().ToArray();
-        ComparisonLine Metric(string title, Func<ProcessLiveEntry, double?> read, Func<double, string> format)
-        {
-            var values = selected.Select(read).ToArray();
-            var max = values.Max();
-            bool distinct = max > values.Min();
-            return new(title, values.Select(value => new ComparisonValue(value is double n ? format(n) : "—",
-                distinct && value == max)).ToArray());
-        }
-        return
-        [
-            new("Процесс", selected.Select(e => new ComparisonValue(e.Name, false)).ToArray()),
-            new("PID", selected.Select(e => new ComparisonValue(e.Pid.ToString(), false)).ToArray()),
-            Metric("ЦП", e => e.HasCpuRate == true ? e.CpuPct : null, n => $"{n:0.#} %"),
-            Metric("ОЗУ", e => e.WorkingSetMb, n => $"{n:N1} МБ"),
-            Metric("Чтение", e => e.HasReadRate == true ? e.ReadKbPerSec * 1024 : null, n => ProcessRate.Bytes(n)),
-            Metric("Запись", e => e.HasWriteRate == true ? e.WriteKbPerSec * 1024 : null, n => ProcessRate.Bytes(n)),
-            Metric("GPU", e => e.Gpu?.Busy, n => $"{n:0.#} %"),
-            Metric("Дескрипторы", e => e.Handles, n => n.ToString("N0")),
-            Metric("Потоки", e => e.Threads, n => n.ToString("N0"))
-        ];
-    }
 }

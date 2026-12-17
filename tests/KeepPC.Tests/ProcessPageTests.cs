@@ -57,21 +57,62 @@ public sealed class ProcessPageTests
         page = new ProcessesViewModel(store);
         page.Display([b, a], Point, new HashSet<int>());
         page.Search = "1";
-        await Assert.That(page.Comparison[1].Values[0].Text).IsEqualTo("2");
-        await Assert.That(page.Comparison[2].Values[0].Text).IsEqualTo("—");
-        await Assert.That(page.Comparison[2].Values[1].Highest).IsFalse();
-        await Assert.That(page.Comparison[3].Values[0].Highest).IsTrue();
+        await Assert.That(page.Comparison.Columns[0].Pid).IsEqualTo(2);
+        await Assert.That(page.Comparison.Columns[0].Stats.Values[0].Text).IsEqualTo("—");
+        await Assert.That(page.Comparison.Columns[1].Stats.Values[0].Highest).IsFalse();
+        await Assert.That(page.Comparison.Columns[0].Stats.Values[1].Highest).IsTrue();
         page.PauseCommand.Execute(null);
         page.Display([a], Point, new HashSet<int>());
         await Assert.That(page.Comparing).IsTrue();
         page.PauseCommand.Execute(null);
         page.Display([a with { WorkingSetMb = 100 }, b], Point, new HashSet<int>());
-        await Assert.That(page.Comparison[3].Values[1].Highest).IsTrue();
+        await Assert.That(page.Comparison.Columns[1].Stats.Values[1].Highest).IsTrue();
         page.Display([a, b with { StartedAtUtc = DateTimeOffset.UtcNow }], Point, new HashSet<int>());
         await Assert.That(page.Comparing).IsFalse();
         await Assert.That(page.Rows.Single().Compared).IsTrue();
         page.ClearComparisonCommand.Execute(null);
         await Assert.That(page.HasComparison).IsFalse();
+    }
+
+    [Test]
+    public async Task ComparisonPairsSamplesChangesBaselineAndExpiresOldPeaks()
+    {
+        var settings = new KeepShell.Testing.MemorySettings();
+        var page = new ProcessesViewModel(settings) { Grouped = false };
+        var first = Entry(10, "a") with { StartedAtUtc = DateTimeOffset.UnixEpoch };
+        var second = Entry(20, "b") with { StartedAtUtc = DateTimeOffset.UnixEpoch };
+        void Sample(int secondNumber, double? cpu) => page.Display(
+            [first, second with { CpuPct = cpu ?? 0, HasCpuRate = cpu.HasValue }],
+            Point with { Sequence = secondNumber + 1, CapturedAtUtc = DateTimeOffset.UnixEpoch.AddSeconds(secondNumber) },
+            new HashSet<int>());
+        Sample(0, 40);
+        page.MarkCommand.Execute(page.Rows[0]);
+        page.MarkCommand.Execute(page.Rows[1]);
+        page.ToggleCompareCommand.Execute(null);
+        Sample(1, null);
+        Sample(3, 5);
+        var comparison = page.Comparison;
+        var a = comparison.Columns[0];
+        var b = comparison.Columns[1];
+        await Assert.That(b.Stats.Above).IsEqualTo("1 из 2");
+        await Assert.That(b.Stats.Change).IsEqualTo("−35 п. п.");
+        await Assert.That(b.Stats.Chart.Values.Count).IsEqualTo(4);
+        await Assert.That(b.Stats.Chart.Values[2]).IsNull();
+        await Assert.That(a.Stats.Chart.Maximum).IsEqualTo(40d);
+        comparison.UseBaselineCommand.Execute(20);
+        await Assert.That(a.Stats.Values[0].Difference).IsEqualTo("+5 п. п.");
+        await Assert.That(b.Stats.Baseline).IsTrue();
+        Sample(61, 0);
+        await Assert.That(a.Stats.Chart.Maximum).IsEqualTo(10d);
+        await Assert.That(a.Stats.Above).IsEqualTo("2 из 2");
+        await Assert.That(b.Stats.Change).IsEqualTo("—");
+        comparison.MetricIndex = 1;
+        await Assert.That(b.Stats.Chart.Maximum).IsEqualTo(200d);
+        page = new ProcessesViewModel(settings);
+        Sample(62, 1);
+        await Assert.That(page.Comparison.MetricIndex).IsEqualTo(1);
+        await Assert.That(page.Comparison.Columns[1].Stats.Baseline).IsTrue();
+        await Assert.That(page.Comparison.Columns[1].Stats.Chart.Values.Count).IsEqualTo(1);
     }
 
     [Test]

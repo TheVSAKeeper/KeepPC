@@ -42,7 +42,7 @@ public sealed partial class ProcessesViewModel : ObservableObject
     private readonly ProcessSelection _selection;
     [ObservableProperty] private bool _pinnedOnly;
     [ObservableProperty] private bool _comparing;
-    [ObservableProperty] private IReadOnlyList<ComparisonLine> _comparison = [];
+    public ProcessComparison Comparison { get; }
     public int PinCount => _selection.PinCount;
     public string PinLabel => $"Только закреплённые ({_selection.PinCount})";
     public string CompareLabel => Comparing ? "К списку" : $"Сравнить ({_selection.Count})";
@@ -167,12 +167,12 @@ public sealed partial class ProcessesViewModel : ObservableObject
     {
         if (Comparing)
         {
-            Comparison = _selection.Build(_entries);
-            Status = $"{(_paused ? "Пауза   ·   " : "")}{_time}   ·   Выделены максимумы по строкам";
+            if (_point != null) Comparison.Observe(_selection.Selected(_entries), _point);
+            Status = $"{(_paused ? "Пауза   ·   " : "")}{_time}   ·   Разница относительно базового процесса";
             OnPropertyChanged(nameof(Status));
             return;
         }
-        Comparison = [];
+        Comparison.Reset();
         var query = Search.Trim();
         var filtered = _entries.Where(p => p.Name.Contains(query, StringComparison.OrdinalIgnoreCase)
             || p.Pid.ToString().Contains(query, StringComparison.Ordinal)).ToArray();
@@ -336,6 +336,7 @@ public sealed partial class ProcessesViewModel : ObservableObject
     public ProcessesViewModel(ISettingsStore? settings = null)
     {
         _settings = settings;
+        Comparison = new(settings);
         _selection = new(settings);
         _comparing = CanCompare && settings?.GetBool("wpf.processes.comparing", false) == true;
         _pinnedOnly = settings?.GetBool("wpf.processes.pinnedOnly", false) == true;
