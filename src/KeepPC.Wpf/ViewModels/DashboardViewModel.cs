@@ -7,13 +7,22 @@ using KeepShell.Services.Platform;
 namespace KeepPC.Wpf.ViewModels;
 
 public sealed record ChartSeries(string BrushKey, IReadOnlyList<double?> Values,
-    IReadOnlyList<double?> Secondary, double Maximum, int Cursor);
+    IReadOnlyList<double?> Secondary, double Maximum, int Cursor)
+{
+    public IReadOnlyList<ProcessorSeries> Processors { get; init; } = [];
+}
+
+public sealed record ProcessorSeries(int Group, int Number, double?[] Values)
+{
+    public string Label => Group == 0 ? $"ЦП {Number}" : $"ЦП {Group}:{Number}";
+}
 
 public sealed partial class ResourceRow : ObservableObject
 {
     internal ResourceRow(Metric metric) => Metric = metric;
     internal Metric Metric { get; }
     public string Title => Metric.Title;
+    public string? Subtitle => Metric.Subtitle;
     [ObservableProperty] private string _value = "—";
     [ObservableProperty] private ChartSeries? _chart;
 
@@ -37,6 +46,33 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
     private int _sort;
     private int _cursor;
     private bool _paused;
+    private bool _split = true;
+    public bool CanSplit => Selected?.Metric.Key == "cpu" && _shown.Any(p => p.Cpu.Processors.Count > 0);
+    public string ModeLabel => _split ? "Общий" : "По ЦП";
+
+    [RelayCommand]
+    private void ToggleProcessors()
+    {
+        if (!CanSplit) return;
+        _split = !_split;
+        UpdateDetail();
+    }
+
+    private ProcessorSeries[] ProcessorCharts()
+    {
+        var series = new Dictionary<(int, int), ProcessorSeries>();
+        for (int i = 0; i < _shown.Length; i++)
+        {
+            foreach (var cpu in _shown[i].Cpu.Processors)
+            {
+                var key = (cpu.Group, cpu.Number);
+                if (!series.TryGetValue(key, out var line))
+                    series[key] = line = new(cpu.Group, cpu.Number, new double?[_shown.Length]);
+                line.Values[i] = cpu.BusyPct;
+            }
+        }
+        return series.Values.OrderBy(line => line.Group).ThenBy(line => line.Number).ToArray();
+    }
     private bool _hidden;
     private string? _error;
     private string? _feedback;
@@ -114,6 +150,7 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
         _selected = null;
         _cursor = _sort = 0;
         _seconds = 60;
+        _split = true;
         _error = _feedback = null;
         _paused = false;
         Rows = [];
@@ -151,7 +188,7 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
         if (_points.Count == 0 || _error != null) return;
         var latest = _points[^1];
         var metrics = Metric.Available(latest).ToArray();
-        if (!Rows.Select(row => row.Metric.Key).SequenceEqual(metrics.Select(m => m.Key)))
+        if (!Rows.Select(row => (row.Metric.Key, row.Subtitle)).SequenceEqual(metrics.Select(m => (m.Key, m.Subtitle))))
         {
             string? previous = Selected?.Metric.Key;
             Rows = metrics.Select(m => new ResourceRow(m)).ToArray();
@@ -181,15 +218,28 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
         if (!Ready || Selected?.Chart == null) return;
         var point = Point!;
         var metric = Selected.Metric;
-        foreach (var row in Rows) row.Value = row.Metric.Value(point);
-        Chart = Selected.Chart with { Cursor = Cursor };
+        foreach (var row in Rows)
+        {
+            row.Value = row.Metric.Value(point);
+            if (row.Metric.BrushKey == "Chart.Graphics" &&
+                point.Devices.Graphics.FirstOrDefault(g => g.Id == row.Metric.Key)?.TemperatureC is double c)
+                row.Value += $" · {c:0} °C";
+        }
+        var lines = _split && CanSplit
+            ? ReferenceEquals(Chart?.Values, Selected.Chart.Values) && Chart.Processors.Count > 0
+                ? Chart.Processors : ProcessorCharts()
+            : [];
+        Chart = Selected.Chart with { Cursor = Cursor, Processors = lines };
+        OnPropertyChanged(nameof(CanSplit));
+        OnPropertyChanged(nameof(ModeLabel));
         Scale = metric.Send == null ? "100 %" : Metric.Speed(Chart.Maximum);
         Description = metric.Describe(point);
         Details = metric.Detail(point);
         Hover(null);
         Leaders = Ranked(point).Select(p => new Leader(p.Name, p.Pid, Amount(p))).ToArray();
         Warnings = string.Join(Environment.NewLine, point.Anomalies.Select(a => a.Summary));
-        Note = metric.Send != null ? "Сплошная линия показывает приём, пунктирная — отправку." :
+        Note = Chart.Processors.Count > 0 ? "Наведите на график, чтобы увидеть номер ЦП и нагрузку. Нажмите для паузы." :
+            metric.Send != null ? "Сплошная линия показывает приём, пунктирная — отправку." :
             _sort == 2 ? "Ввод-вывод процессов включает операции с кешем и другими устройствами." :
             point.Anomalies.Count > 0 ? $"Предупреждения: {point.Anomalies.Count}. Наведите для подробностей." :
             "Выберите точку на графике для просмотра процессов.";
@@ -211,12 +261,18 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
         OnPropertyChanged(nameof(Ready));
     }
 
-    public void Hover(int? index)
+    public void Hover(int? index, int processor = -1)
     {
         if (!Ready || Selected == null) return;
         if (index is int i && i >= 0 && i < _shown.Length)
         {
             var p = _shown[i];
+            if (processor >= 0 && Chart != null && processor < Chart.Processors.Count)
+            {
+                var line = Chart.Processors[processor];
+                Time = $"{p.CapturedAtUtc.LocalDateTime:HH:mm:ss}   {line.Label}   {Metric.Number(line.Values[i])} %";
+                return;
+            }
             Time = $"{p.CapturedAtUtc.LocalDateTime:HH:mm:ss}   {Selected.Metric.Value(p)}   {Ranked(p).FirstOrDefault()?.Name}";
         }
         else Time = $"{_shown[0].CapturedAtUtc.LocalDateTime:HH:mm:ss}   —   {_shown[^1].CapturedAtUtc.LocalDateTime:HH:mm:ss}";

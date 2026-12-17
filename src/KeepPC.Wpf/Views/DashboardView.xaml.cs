@@ -9,17 +9,16 @@ public partial class DashboardView : UserControl, IView<DashboardViewModel>
 {
     public DashboardView() => InitializeComponent();
 
-    private int Index(MouseEventArgs e, int last) =>
-        Math.Clamp((int)Math.Round(e.GetPosition(Graph).X / Math.Max(1, Graph.ActualWidth) * last), 0, last);
-
     private void Pick(object sender, MouseButtonEventArgs e)
     {
-        if (DataContext is DashboardViewModel vm) vm.Seek(Index(e, vm.LastIndex));
+        if (DataContext is DashboardViewModel vm) vm.Seek(Graph.Hit(e.GetPosition(Graph), vm.LastIndex).Sample);
     }
 
     private void Hover(object sender, MouseEventArgs e)
     {
-        if (DataContext is DashboardViewModel vm) vm.Hover(Index(e, vm.LastIndex));
+        if (DataContext is not DashboardViewModel vm) return;
+        var hit = Graph.Hit(e.GetPosition(Graph), vm.LastIndex);
+        vm.Hover(hit.Sample, hit.Processor);
     }
 
     private void LeaveGraph(object sender, MouseEventArgs e)

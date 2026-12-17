@@ -32,6 +32,44 @@ public sealed class ShellTests
     }
 
     [Test]
+    public async Task ResourceListUsesHardwareAndLinkStateNotActivity()
+    {
+        var dashboard = new DashboardViewModel(new ClipboardDouble(), new());
+        var report = Report(Guid.NewGuid(), 1);
+        var point = report.Samples[0] with
+        {
+            Devices = new([new("LAN", 0, 0, true), new("Offline", 0, 0, false), new("Unknown", 0, 0)],
+                [new("sw", 10, 1, "Software", null, false), new("gpu", 0, 0, "Card", 37, true)]),
+            PhysicalDisks = [new("0 D:", 0, 0, 0, 0, "SSD", "NVMe")]
+        };
+        dashboard.Display(report with { Samples = [point] });
+        await Assert.That(dashboard.Rows.Count).IsEqualTo(6);
+        await Assert.That(dashboard.Rows.Single(r => r.Subtitle == "Card").Value).Contains("37 °C");
+        await Assert.That(dashboard.Rows.Any(r => r.Subtitle == "SSD (NVMe)")).IsTrue();
+        await Assert.That(dashboard.Rows.Any(r => r.Title == "LAN")).IsTrue();
+        await Assert.That(dashboard.Rows.Any(r => r.Title == "Unknown")).IsTrue();
+    }
+
+    [Test]
+    public async Task ProcessorHistoryKeepsGapsAndSwitchesToTotalWithoutLosingCursor()
+    {
+        var dashboard = new DashboardViewModel(new ClipboardDouble(), new());
+        var report = Report(Guid.NewGuid(), 1, 2);
+        var points = report.Samples.Select(p => p with
+        {
+            Cpu = p.Cpu with { Processors = p.Sequence == 1 ? [new(0, 1, 22)] : [new(0, 0, 42), new(0, 1, 31)] }
+        }).ToArray();
+        dashboard.Display(report with { Samples = points });
+        dashboard.Seek(0);
+        await Assert.That(dashboard.Chart!.Processors[0].Values[0]).IsNull();
+        await Assert.That(dashboard.Chart.Processors[1].Values[0]).IsEqualTo(22d);
+        dashboard.ToggleProcessorsCommand.Execute(null);
+        await Assert.That(dashboard.Chart.Processors.Count).IsEqualTo(0);
+        await Assert.That(dashboard.Chart.Cursor).IsEqualTo(0);
+        await Assert.That(dashboard.Paused).IsTrue();
+    }
+
+    [Test]
     public async Task PausedSampleRetainsIdentityUntilItExpires()
     {
         var clipboard = new ClipboardDouble();

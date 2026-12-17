@@ -19,6 +19,13 @@
        <local:TraceGraph x:Name="Mini" Visibility="{Binding DataContext.Preferences.MiniCharts, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibility}}" Series="{Binding Chart}" Width="42" Height="29" Margin="0,0,8,0"/>
        <StackPanel>
         <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Foreground="{DynamicResource Fg.Primary}" FontSize="{DynamicResource Font.Size.Button}" TextWrapping="WrapWithOverflow" TextTrimming="CharacterEllipsis"/>
+        <TextBlock Text="{Binding Subtitle}" TextWrapping="Wrap">
+         <TextBlock.Style>
+          <Style TargetType="TextBlock" BasedOn="{StaticResource Monitor.Sub}">
+           <Style.Triggers><DataTrigger Binding="{Binding Subtitle}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers>
+          </Style>
+         </TextBlock.Style>
+        </TextBlock>
         <TextBlock Text="{Binding Value}" Foreground="{Binding Foreground, ElementName=Mini}" FontSize="{DynamicResource Font.Size.Caption}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
        </StackPanel>
       </DockPanel>
@@ -40,6 +47,7 @@
     </Grid.RowDefinitions>
     <DockPanel>
      <Button DockPanel.Dock="Right" Style="{DynamicResource Monitor.Button}" Content="{Binding RangeLabel}" Command="{Binding ToggleRangeCommand}" IsEnabled="{Binding Ready}" ToolTip="Период графика"/>
+     <Button DockPanel.Dock="Right" Margin="4,0,6,0" Style="{DynamicResource Monitor.Button}" Content="{Binding ModeLabel}" Command="{Binding ToggleProcessorsCommand}" Visibility="{Binding CanSplit, Converter={StaticResource BoolToVisibility}}" ToolTip="Переключить общий график и графики логических процессоров"/>
      <TextBlock Text="{Binding Heading}" ToolTip="{Binding Heading}" Style="{DynamicResource TextBlock.Heading}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
     </DockPanel>
     <StackPanel Grid.Row="1" Margin="0,6,0,12">

@@ -4,7 +4,7 @@ namespace KeepPC.Wpf;
 
 internal sealed record Metric(string Key, string Title, string BrushKey, Func<HistoryPoint, double?> Read,
     Func<HistoryPoint, string> Detail, Func<HistoryPoint, string> Describe, int Sort = 0,
-    Func<HistoryPoint, double?>? Send = null)
+    Func<HistoryPoint, double?>? Send = null, string? Subtitle = null)
 {
     internal static string Number(double? value) => value?.ToString("0.#") ?? "—";
     internal static string Speed(double? bps) => bps switch
@@ -29,28 +29,35 @@ internal sealed record Metric(string Key, string Title, string BrushKey, Func<Hi
             p => $"Занято {p.Memory.UsedGb:0.#} из {p.Memory.TotalGb:0.#} ГБ", 1);
 
         int index = 0;
-        foreach (var adapter in latest.Devices.Graphics)
+        foreach (var adapter in latest.Devices.Graphics.Where(g => g.Hardware != false))
         {
             var id = adapter.Id;
+            string Temperature(HistoryPoint p) => p.Devices.Graphics.FirstOrDefault(g => g.Id == id)?.TemperatureC is double c
+                ? $"{c:0.#} °C" : "—";
             yield return new(id, $"Графика {index++}", "Chart.Graphics",
                 p => p.Devices.Graphics.FirstOrDefault(g => g.Id == id)?.BusyPct,
-                p => $"Выделенная видеопамять   {Number(p.Devices.Graphics.FirstOrDefault(g => g.Id == id)?.DedicatedMb)} МБ",
-                _ => "Загрузка самого занятого блока GPU");
+                p => $"Температура   {Temperature(p)}     Видеопамять   {Number(p.Devices.Graphics.FirstOrDefault(g => g.Id == id)?.DedicatedMb)} МБ",
+                _ => adapter.Name ?? "Загрузка самого занятого блока GPU", Subtitle: adapter.Name);
         }
 
         foreach (var disk in latest.PhysicalDisks)
         {
             var name = disk.Name;
+            var kind = (disk.MediaType, disk.BusType) switch
+            {
+                (not null, not null) => $"{disk.MediaType} ({disk.BusType})",
+                _ => disk.MediaType ?? disk.BusType
+            };
             yield return new("disk" + name, "Диск " + name, "Chart.Disk",
                 p => p.PhysicalDisks.FirstOrDefault(d => d.Name == name)?.ActivePct,
                 p =>
                 {
                     var d = p.PhysicalDisks.FirstOrDefault(d => d.Name == name);
                     return $"Чтение   {Number(d?.ReadMbPerSec)} МБ/с     Запись   {Number(d?.WriteMbPerSec)} МБ/с";
-                }, p => $"Активное время   ·   Очередь {Number(p.PhysicalDisks.FirstOrDefault(d => d.Name == name)?.QueueLength)}", 2);
+                }, p => $"{(kind == null ? "" : kind + "   ·   ")}Очередь {Number(p.PhysicalDisks.FirstOrDefault(d => d.Name == name)?.QueueLength)}", 2, Subtitle: kind);
         }
 
-        foreach (var net in latest.Devices.Network)
+        foreach (var net in latest.Devices.Network.Where(n => n.Connected != false))
         {
             string name = net.Name;
             string title = name.Contains("Ethernet") ? "Ethernet" : name.Contains("Wi-Fi") ? "Wi-Fi" : name;

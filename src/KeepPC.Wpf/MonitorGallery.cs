@@ -20,6 +20,7 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
     public IReadOnlyList<GalleryCase> Cases { get; } =
     [
         new("monitor", "waiting"), new("monitor", "overview"), new("monitor", "network"),
+        new("monitor", "total"), new("monitor", "graphics"), new("monitor", "disk"),
         new("monitor", "offline"), new("settings", "appearance"), new("settings", "window"),
         new("settings", "sampling"), new("settings", "monitor"), new("logs", "logs"), new("diagnostics", "diagnostics"), new("about", "about")
     ];
@@ -32,6 +33,9 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
         if (item.Name != "waiting") dashboard.Display(_report);
         switch (item.Name)
         {
+            case "total": dashboard.ToggleProcessorsCommand.Execute(null); break;
+            case "graphics": dashboard.Selected = dashboard.Rows.FirstOrDefault(r => r.Metric.BrushKey == "Chart.Graphics"); break;
+            case "disk": dashboard.Selected = dashboard.Rows.FirstOrDefault(r => r.Metric.BrushKey == "Chart.Disk"); break;
             case "network":
                 dashboard.Selected = dashboard.Rows.FirstOrDefault(r => r.Metric.Send != null) ?? dashboard.Selected;
                 dashboard.Seek(dashboard.LastIndex / 2);

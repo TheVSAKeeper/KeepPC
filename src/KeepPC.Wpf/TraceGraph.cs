@@ -25,6 +25,31 @@ public sealed class TraceGraph : Control
 
     public bool Detail { get; set; }
 
+    private (int Columns, int Rows) Layout(int count)
+    {
+        int columns = Math.Clamp((int)Math.Ceiling(Math.Sqrt(count * ActualWidth / Math.Max(1, ActualHeight))), 1, count);
+        int rows = (count + columns - 1) / columns;
+        if (count % columns != 0 && count % (columns + 1) == 0) return (columns + 1, count / (columns + 1));
+        return ((count + rows - 1) / rows, rows);
+    }
+
+    internal (int Sample, int Processor) Hit(Point point, int last)
+    {
+        double x = point.X / Math.Max(1, ActualWidth);
+        int processor = -1;
+        if (Series?.Processors.Count is > 0)
+        {
+            var (columns, rows) = Layout(Series.Processors.Count);
+            int column = Math.Clamp((int)(x * columns), 0, columns - 1);
+            int row = Math.Clamp((int)(point.Y / Math.Max(1, ActualHeight) * rows), 0, rows - 1);
+            processor = row * columns + column;
+            if (processor >= Series.Processors.Count) return (-1, -1);
+            double width = ActualWidth / columns;
+            x = (point.X - column * width - 2) / Math.Max(1, width - 4);
+        }
+        return (Math.Clamp((int)Math.Round(x * last), 0, last), processor);
+    }
+
     protected override void OnRender(DrawingContext dc)
     {
         if (Series is not { } graph) return;
@@ -32,11 +57,32 @@ public sealed class TraceGraph : Control
         double w = ActualWidth, h = ActualHeight;
         if (w < 1 || h < 1) return;
         dc.DrawRectangle(Brushes.Transparent, null, new Rect(0, 0, w, h));
-        if (Detail)
+        if (graph.Processors.Count == 0)
         {
-            for (int i = 0; i <= 6; i++)
+            DrawPlot(dc, graph, w, h, gridLine, Detail);
+            return;
+        }
+        var (columns, rows) = Layout(graph.Processors.Count);
+        double width = w / columns, height = h / rows;
+        if (width <= 4 || height <= 7) return;
+        for (int i = 0; i < graph.Processors.Count; i++)
+        {
+            dc.PushTransform(new TranslateTransform(i % columns * width + 2, i / columns * height + 2));
+            var cell = new ChartSeries(graph.BrushKey, graph.Processors[i].Values, [], 100,
+                graph.Cursor == graph.Values.Count - 1 ? -1 : graph.Cursor);
+            DrawPlot(dc, cell, width - 4, height - 4, gridLine, true);
+            dc.Pop();
+        }
+    }
+
+    private void DrawPlot(DrawingContext dc, ChartSeries graph, double w, double h, Pen gridLine, bool detail)
+    {
+        if (detail)
+        {
+            int divisions = graph.Values.Count > 0 && Series?.Processors.Count > 0 ? 4 : 6;
+            for (int i = 0; i <= divisions; i++)
             {
-                double x = w * i / 6, y = h * i / 6;
+                double x = w * i / divisions, y = h * i / divisions;
                 dc.DrawLine(gridLine, new(x, 0), new(x, h));
                 dc.DrawLine(gridLine, new(0, y), new(w, y));
             }
@@ -46,7 +92,7 @@ public sealed class TraceGraph : Control
         double Y(double value) => (h - 3) * (1 - Math.Clamp(value / graph.Maximum, 0, 1)) + 1.5;
         void Draw(IReadOnlyList<double?> series, Brush color, bool secondary)
         {
-            var pen = new Pen(color, Detail ? 2 : 1.4) { LineJoin = PenLineJoin.Round };
+            var pen = new Pen(color, detail && Series?.Processors.Count == 0 ? 2 : 1.2) { LineJoin = PenLineJoin.Round };
             if (secondary) pen.DashStyle = DashStyles.Dash;
             for (int i = 0; i < series.Count;)
             {
@@ -70,7 +116,7 @@ public sealed class TraceGraph : Control
         }
         Draw(graph.Values, Foreground, false);
         Draw(graph.Secondary, (Brush)FindResource("Chart.Send"), true);
-        if (Detail && graph.Cursor >= 0 && graph.Cursor < graph.Values.Count)
+        if (detail && graph.Cursor >= 0 && graph.Cursor < graph.Values.Count)
         {
             double x = X(graph.Cursor);
             dc.DrawLine(new Pen((Brush)FindResource("Chart.Cursor"), 1), new(x, 0), new(x, h));
