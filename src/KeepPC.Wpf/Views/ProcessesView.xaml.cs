@@ -70,30 +70,31 @@ public partial class ProcessesView : UserControl, IView<ProcessesViewModel>
     private void ProcessKey(object sender, KeyEventArgs args)
     {
         if (args.Key != Key.Enter || Keyboard.Modifiers != ModifierKeys.None ||
-            sender is not ListBox { SelectedItem: ProcessRow { Entry: { } entry } }) return;
+            sender is not ListBox { SelectedItem: ProcessRow row, DataContext: ProcessesViewModel page } ||
+            page.EntryFor(row) is not { } entry) return;
         args.Handled = true;
         _ = ProcessPropertiesWindow.OpenAsync(this, entry);
     }
 
     private void SelectComparison(object sender, MouseButtonEventArgs args)
     {
+        if (DataContext is not ProcessesViewModel page || sender is not Grid { DataContext: ProcessRow row }) return;
         if (args.ClickCount == 2 && Keyboard.Modifiers == ModifierKeys.None &&
-            sender is Grid { DataContext: ProcessRow { Entry: { } entry } })
+            page.EntryFor(row) is { } entry)
         {
             args.Handled = true;
             _ = ProcessPropertiesWindow.OpenAsync(this, entry);
             return;
         }
-        if (Keyboard.Modifiers != ModifierKeys.Control || DataContext is not ProcessesViewModel page ||
-            sender is not Grid { DataContext: ProcessRow { Instance: not null } row }) return;
+        if (Keyboard.Modifiers != ModifierKeys.Control || row.Instance == null) return;
         args.Handled = true;
         page.MarkCommand.Execute(row);
     }
 
     private void OpenProcess(object sender, ContextMenuEventArgs args)
     {
-        if (sender is not Grid { DataContext: ProcessRow { Entry: { } entry } row, ContextMenu: { } menu } ||
-            DataContext is not ProcessesViewModel page)
+        if (sender is not Grid { DataContext: ProcessRow row, ContextMenu: { } menu } ||
+            DataContext is not ProcessesViewModel page || page.EntryFor(row) is not { } entry)
         {
             args.Handled = true;
             return;

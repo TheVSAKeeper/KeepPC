@@ -81,6 +81,12 @@ public sealed partial class ProcessesViewModel : ObservableObject
 
     public bool Active { get; set; }
     public bool NeedsSample => Active && !Paused;
+    [ObservableProperty] private ProcessRow? _selectedRow;
+
+    internal ProcessLiveEntry? EntryFor(ProcessRow row) => int.TryParse(row.Pid, out int pid)
+        ? _entries.FirstOrDefault(e => e.Pid == pid && e.StartedAtUtc == row.StartedAtUtc && e.Name == row.Name)
+        : null;
+
     public ObservableCollection<ProcessRow> Rows { get; } = [];
     public string Status { get; private set; } = "Ожидание замера…";
     public bool Paused => _paused || _shiftPause;
@@ -202,6 +208,7 @@ public sealed partial class ProcessesViewModel : ObservableObject
         double cpu = rows.Max(r => r.Cpu) ?? 0;
         double memory = rows.Max(r => r.Memory) ?? 0;
         double io = rows.Max(r => r.Io) ?? 0;
+        var selection = SelectedRow?.Instance;
         // Keep the list and unchanged containers alive across sampling ticks.
         while (Rows.Count > rows.Count) Rows.RemoveAt(Rows.Count - 1);
         for (int i = 0; i < rows.Count; i++)
@@ -222,6 +229,7 @@ public sealed partial class ProcessesViewModel : ObservableObject
             if (i == Rows.Count) Rows.Add(next);
             else if (Rows[i] with { Cells = next.Cells, Windows = next.Windows } != next || !Rows[i].Cells.SequenceEqual(next.Cells) || !Rows[i].Windows.SequenceEqual(next.Windows)) Rows[i] = next;
         }
+        if (selection.HasValue) SelectedRow = Rows.FirstOrDefault(r => r.Instance == selection);
         Status = PinnedOnly && _selection.PinCount == 0
             ? "Снимите фильтр и выберите «Закрепить» в меню строки"
             : $"{(Paused ? "Пауза   ·   " : "")}{_time}   ·   Найдено {found} из {_entries.Count}{_selection.Waiting}";
@@ -260,7 +268,6 @@ public sealed partial class ProcessesViewModel : ObservableObject
             Cpu(group), group.Sum(p => p.WorkingSetMb), Io(group),
             expand, expanded)
         {
-            Entry = many ? null : first,
             Windows = !many && expanded ? _titles[first.Pid] : [],
             Instance = many ? null : ProcessInstance.From(first),
             Pinned = !many && _selection.Pinned(first),

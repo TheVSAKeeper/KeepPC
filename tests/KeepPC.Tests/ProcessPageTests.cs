@@ -17,6 +17,23 @@ public sealed class ProcessPageTests
     { Devices = new([new("Ethernet", 400, 600, true), new("Wi-Fi", 2000, 0, false)], []) };
 
     [Test]
+    public async Task SelectionFollowsTheInstanceAndPropertiesUseTheLatestSample()
+    {
+        var entry = Entry(8, "Editor") with { StartedAtUtc = DateTimeOffset.UnixEpoch };
+        var page = new ProcessesViewModel { Grouped = false };
+        page.Display([entry], Point, new HashSet<int>());
+        var row = page.SelectedRow = page.Rows.Single();
+        page.Display([entry with { TotalReadGb = 55 }], Point, new HashSet<int>());
+        await Assert.That(ReferenceEquals(row, page.Rows.Single())).IsTrue();
+        await Assert.That(page.EntryFor(row)!.TotalReadGb).IsEqualTo(55d);
+        page.Display([Entry(2, "Browser"), entry with { WorkingSetMb = 500 }], Point, new HashSet<int>());
+        await Assert.That(page.SelectedRow!.Memory).IsEqualTo(500d);
+        page.Display([entry with { StartedAtUtc = DateTimeOffset.UnixEpoch.AddSeconds(5) }], Point, new HashSet<int>());
+        await Assert.That(page.SelectedRow).IsNull();
+        await Assert.That(page.EntryFor(row)).IsNull();
+    }
+
+    [Test]
     public async Task ExpandedDocumentTitlesStayWithTheirProcessInstance()
     {
         var entry = Entry(8, "Editor") with { StartedAtUtc = DateTimeOffset.UnixEpoch };
@@ -24,7 +41,7 @@ public sealed class ProcessPageTests
         var titles = new Dictionary<int, string[]> { [8] = ["Notes.txt", "Example.txt"] };
         page.Display([entry], Point, new HashSet<int> { 8 }, titles: titles);
         var row = page.Rows.Single();
-        await Assert.That(row.Entry).IsEqualTo(entry);
+        await Assert.That(page.EntryFor(row)).IsEqualTo(entry);
         page.ExpandCommand.Execute(row.Group);
         await Assert.That(page.Rows.Single().Windows.Count).IsEqualTo(2);
         page.Display([entry with { StartedAtUtc = DateTimeOffset.UnixEpoch.AddSeconds(5) }], Point, new HashSet<int> { 8 }, titles: titles);

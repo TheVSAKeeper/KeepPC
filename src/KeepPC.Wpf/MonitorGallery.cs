@@ -122,7 +122,7 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
             var page = shell.Processes;
             var windows = entries.Take(2).ToDictionary(e => e.Pid, e => new[] { $"Project.txt – {e.Name}", $"Notes.txt – {e.Name}" });
             page.Display(entries, point, windows.Keys.ToHashSet(), details, windows);
-            if (item.Name == "expanded" && page.Rows.FirstOrDefault(row => row.Entry != null && row.Group != null)?.Group is { } group)
+            if (item.Name == "expanded" && page.Rows.FirstOrDefault(row => row.Pid != null && row.Group != null)?.Group is { } group)
                 page.ExpandCommand.Execute(group);
             if (item.Name is "pinned" or "compare" or "differences" or "comparison-options" or "comparison-waiting" or "comparison-replace")
             {
