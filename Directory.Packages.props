@@ -4,8 +4,8 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageVersion Include="Microsoft.Diagnostics.Tracing.TraceEvent" Version="3.1.21" />
-    <PackageVersion Include="KeepShell.Updates" Version="0.1.623" />
-    <PackageVersion Include="KeepShell.Updates.Wpf" Version="0.1.623" />
+    <PackageVersion Include="KeepShell.Updates" Version="0.1.624" />
+    <PackageVersion Include="KeepShell.Updates.Wpf" Version="0.1.624" />
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.13.0" />
     <PackageVersion Include="Meziantou.Analyzer" Version="3.0.357" />
     <PackageVersion Include="Roslynator.Analyzers" Version="5.1.0" />
@@ -16,8 +16,8 @@
     <PackageVersion Include="BenchmarkDotNet" Version="0.15.8" />
     <PackageVersion Include="TUnit" Version="1.95.2" />
     <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="11.0.1" />
-    <PackageVersion Include="KeepShell" Version="0.1.623" />
-    <PackageVersion Include="KeepShell.Automation" Version="0.1.623" />
-    <PackageVersion Include="KeepShell.Testing" Version="0.1.623" />
+    <PackageVersion Include="KeepShell" Version="0.1.624" />
+    <PackageVersion Include="KeepShell.Automation" Version="0.1.624" />
+    <PackageVersion Include="KeepShell.Testing" Version="0.1.624" />
   </ItemGroup>
 </Project>
