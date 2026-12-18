@@ -4,5 +4,6 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="KeepShell.Updates" />
+    <EmbeddedResource Include="publisher-public.pem" LogicalName="KeepPC.PublisherPublicKey" />
   </ItemGroup>
 </Project>

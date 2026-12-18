@@ -461,8 +461,8 @@
         },
         {
           "id": "cli.update",
-          "description": "Состояние, проверка и установка обновлений Desktop и CLI.",
-          "availability": "1.1.0"
+          "description": "Состояние, проверка и установка обновлений Desktop и CLI. При недоступности GitHub используется подписанное зеркало KeepPC.",
+          "availability": "В разработке"
         }
       ],
       "intro": [
@@ -1236,14 +1236,14 @@
           "id": "updates",
           "title": "Обновление KeepPC",
           "summary": "Настройте уведомления и проверьте версии компонентов.",
-          "usage": "Откройте «Версии» или скопируйте локальную команду status. Для проверки через GitHub используйте update check, для установки – update install.",
+          "usage": "Откройте «Версии» или скопируйте локальную команду status. Для проверки используйте update check, для установки – update install. Если GitHub временно недоступен, KeepPC автоматически проверит зеркало выпусков и подпись издателя.",
           "limits": "Проверке и загрузке нужна сеть, установке – запись в папку приложения. При перезапуске для обновления история графиков сохраняется. Перерыв между замерами виден на графике.",
           "refs": [
             "release.updates",
             "cli.update",
             "release.continuity"
           ],
-          "keywords": "update check install status pending github",
+          "keywords": "update check install status pending github зеркало подпись",
           "action": {
             "label": "Открыть версии",
             "page": "settings",

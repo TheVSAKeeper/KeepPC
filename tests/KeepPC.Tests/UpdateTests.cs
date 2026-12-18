@@ -19,6 +19,37 @@ public sealed class UpdateTests
         await Assert.That(options.AllowFrameworkDependentUpdate).IsTrue();
         await Assert.That(options.Check.ChecksumsAssetName).IsEqualTo("SHA256SUMS.txt");
         await Assert.That(options.ApplyMode).IsEqualTo(UpdateApplyMode.Notify);
+        await Assert.That(options.Mirror?.Directory.AbsoluteUri).IsEqualTo("https://updates.keep2space.ru/keeppc/");
+    }
+
+    [Test]
+    public async Task GitHubOutageFallsBackToMirrorAndRejectsInvalidSignature()
+    {
+        var services = new ServiceCollection();
+        services.AddKeepShellUpdates(new UpdateEnvironment(UpdateKind.SingleFile, true, new Version(1, 2, 1)),
+            ProductInstallation.Options(false));
+        var requests = new List<Uri>();
+        services.ConfigureHttpClientDefaults(client =>
+            client.ConfigureAdditionalHttpMessageHandlers((handlers, _) => handlers.Insert(0, new MirrorProbe(requests))));
+        using var provider = services.BuildServiceProvider();
+        var source = provider.GetRequiredService<IReleaseSource>();
+        await Assert.ThrowsAsync<UpdateException>(() => source.GetLatestReleaseAsync(CancellationToken.None));
+        await Assert.That(requests.Select(uri => uri.AbsoluteUri).SequenceEqual([
+            "https://api.github.com/repos/TheVSAKeeper/KeepPC/releases/latest",
+            "https://updates.keep2space.ru/keeppc/index.json"
+        ])).IsTrue();
+    }
+
+    private sealed class MirrorProbe(List<Uri> requests) : DelegatingHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var uri = request.RequestUri!;
+            requests.Add(uri);
+            return Task.FromResult(uri.Host == "api.github.com"
+                ? new HttpResponseMessage(System.Net.HttpStatusCode.ServiceUnavailable)
+                : new HttpResponseMessage { Content = new StringContent("""{"payload":"e30=","signature":"AA=="}""") });
+        }
     }
 
     [Test]

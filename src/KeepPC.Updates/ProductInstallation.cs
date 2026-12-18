@@ -62,9 +62,20 @@ public sealed record ProductInstallation(string? Desktop, string? Cli)
         return new Version(info.FileMajorPart, info.FileMinorPart, info.FileBuildPart);
     }
 
+    private static readonly UpdateMirror ReleaseMirror = CreateMirror();
+
+    private static UpdateMirror CreateMirror()
+    {
+        using var key = typeof(ProductInstallation).Assembly.GetManifestResourceStream("KeepPC.PublisherPublicKey")
+            ?? throw new InvalidOperationException("Не найден открытый ключ издателя KeepPC.");
+        using var reader = new StreamReader(key);
+        return new UpdateMirror(new Uri("https://updates.keep2space.ru/keeppc/"), reader.ReadToEnd());
+    }
+
     public static UpdateOptions Options(bool desktop = true) => new()
     {
         RepositorySlug = Repository,
+        Mirror = ReleaseMirror,
         UserAgent = "KeepPC",
         AllowFrameworkDependentUpdate = true,
         Check = new()
