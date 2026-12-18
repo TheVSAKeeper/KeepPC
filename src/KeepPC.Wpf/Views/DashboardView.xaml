@@ -161,26 +161,50 @@
        <DataTemplate>
         <Border Background="{DynamicResource Bg.Surface}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="1" CornerRadius="{DynamicResource Radius.S}" Padding="4,3" Margin="0,0,4,4">
          <StackPanel>
-          <TextBlock Text="{Binding Title}" ToolTip="{Binding Title}" TextWrapping="Wrap" Style="{StaticResource Monitor.Sub}" FontSize="{DynamicResource Font.Size.XS}"/>
-          <TextBlock ToolTip="{Binding Value}" AutomationProperties.Name="{Binding Value}" TextWrapping="Wrap" FontWeight="Bold" Typography.NumeralAlignment="Tabular">
-           <Run Text="{Binding Prefix, Mode=OneWay}" FontSize="{DynamicResource Font.Size.Caption}" FontWeight="Normal"/><Run Text="{Binding Amount, Mode=OneWay}"/><Run Text="{Binding Unit, Mode=OneWay}" FontSize="{DynamicResource Font.Size.Caption}" FontWeight="SemiBold"/>
+          <TextBlock ToolTip="{Binding Title}" AutomationProperties.Name="{Binding Title}" FontSize="{DynamicResource Font.Size.XS}" TextWrapping="NoWrap">
            <TextBlock.Style>
-            <Style TargetType="TextBlock">
-             <Setter Property="FontSize" Value="{DynamicResource Font.Size.Title}"/>
-             <Setter Property="Foreground" Value="{DynamicResource Fg.Primary}"/>
+            <Style TargetType="TextBlock" BasedOn="{StaticResource Monitor.Sub}">
+             <Setter Property="Text" Value="{Binding Title}"/>
              <Style.Triggers>
-              <DataTrigger Binding="{Binding Compact}" Value="True">
-               <Setter Property="FontSize" Value="{DynamicResource Font.Size.L}"/>
-              </DataTrigger>
-              <DataTrigger Binding="{Binding Primary}" Value="True">
-               <Setter Property="Foreground" Value="{Binding Foreground, ElementName=Graph}"/>
+              <DataTrigger Binding="{Binding Narrow, RelativeSource={RelativeSource AncestorType=local:CardPanel}}" Value="True">
+               <Setter Property="Text" Value="{Binding Caption}"/>
               </DataTrigger>
              </Style.Triggers>
             </Style>
            </TextBlock.Style>
           </TextBlock>
+          <Grid ToolTip="{Binding Value}">
+           <TextBlock Visibility="Hidden" Text="0" FontSize="{DynamicResource Font.Size.Title}" FontWeight="Bold"/>
+           <Viewbox x:Name="Number" StretchDirection="DownOnly" HorizontalAlignment="Left" VerticalAlignment="Center">
+            <TextBlock AutomationProperties.Name="{Binding Value}" TextWrapping="NoWrap" FontWeight="Bold" Typography.NumeralAlignment="Tabular">
+             <Run Text="{Binding Prefix, Mode=OneWay}" FontSize="{DynamicResource Font.Size.Caption}" FontWeight="Normal"/><Run Text="{Binding Amount, Mode=OneWay}"/><Run Text="{Binding Unit, Mode=OneWay}" FontSize="{DynamicResource Font.Size.Caption}" FontWeight="SemiBold"/>
+             <TextBlock.Style>
+              <Style TargetType="TextBlock">
+               <Setter Property="FontSize" Value="{DynamicResource Font.Size.Title}"/>
+               <Setter Property="Foreground" Value="{DynamicResource Fg.Primary}"/>
+               <Style.Triggers>
+                <DataTrigger Binding="{Binding Compact}" Value="True">
+                 <Setter Property="FontSize" Value="{DynamicResource Font.Size.L}"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Primary}" Value="True">
+                 <Setter Property="Foreground" Value="{Binding Foreground, ElementName=Graph}"/>
+                </DataTrigger>
+               </Style.Triggers>
+              </Style>
+             </TextBlock.Style>
+            </TextBlock>
+           </Viewbox>
+           <TextBlock x:Name="DescriptionValue" Text="{Binding Value}" Visibility="Collapsed" TextTrimming="CharacterEllipsis"
+                      VerticalAlignment="Center" FontSize="{DynamicResource Font.Size.L}" FontWeight="SemiBold"/>
+          </Grid>
          </StackPanel>
         </Border>
+        <DataTemplate.Triggers>
+         <DataTrigger Binding="{Binding Descriptive}" Value="True">
+          <Setter TargetName="Number" Property="Visibility" Value="Collapsed"/>
+          <Setter TargetName="DescriptionValue" Property="Visibility" Value="Visible"/>
+         </DataTrigger>
+        </DataTemplate.Triggers>
        </DataTemplate>
       </ItemsControl.ItemTemplate>
      </ItemsControl>

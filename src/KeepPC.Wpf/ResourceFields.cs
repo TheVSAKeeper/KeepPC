@@ -7,7 +7,34 @@ namespace KeepPC.Wpf;
 internal sealed record PlotMode(string Title, Func<HistoryPoint, double?> Read, Func<double?, string> Format,
     bool Split = false, bool Overview = false, string Key = "overview");
 
-internal sealed record ResourceField(string Key, string Title, Func<HistoryPoint, string?> Value, bool DefaultVisible = true);
+internal sealed record ResourceField(string Key, string Title, Func<HistoryPoint, string?> Value, bool DefaultVisible = true)
+{
+    internal string ShortTitle => Key switch
+    {
+        "dedicated" => "Выделенная",
+        "shared" => "Общая",
+        "paged" => "Выгр. пул",
+        "nonpaged" => "Невыгр. пул",
+        "response" => "Отклик",
+        "writes" => "Запись стр.",
+        "logical" => "Логич. ЦП",
+        "link" => "Скорость",
+        "uptime" => "Работает",
+        "cache" => "Кеш",
+        _ => Title
+    };
+
+    internal Func<HistoryPoint, double?>? ReadMb { get; init; }
+
+    internal ResourceCard Card(HistoryPoint point, string? primaryValue)
+    {
+        var value = primaryValue ?? Value(point) ?? Metric.Number(null);
+        var display = ReadMb?.Invoke(point) is >= 1024 and double mb ? $"{mb / 1024:0.00} ГБ" : null;
+        return new(Title, value, Primary: primaryValue != null, ShortTitle: ShortTitle, DisplayValue: display,
+            Compact: Key is "uptime" or "read" or "write" or "transfer" or "receive" or "send" or "sum" or "link",
+            Descriptive: Key is "adapter" or "model" or "ipv4" or "type" or "medium" or "bus");
+    }
+}
 
 internal sealed class ResourceFields
 {
@@ -22,7 +49,7 @@ internal sealed class ResourceFields
             bool plot = true, Func<double?, string>? format = null)
         {
             format ??= v => v.HasValue ? $"{v:0.##} {unit}".TrimEnd() : "—";
-            Cards.Add(new(key, title, p => format(read(p)), visible));
+            Cards.Add(new(key, title, p => format(read(p)), visible) { ReadMb = unit == "МБ" ? read : null });
             if (plot) Modes.Add(new(title, read, format, Key: key));
         }
 

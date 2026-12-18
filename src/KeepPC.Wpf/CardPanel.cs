@@ -14,6 +14,11 @@ public sealed class CardPanel : Panel
         set => SetValue(FontSizeProperty, value);
     }
 
+    public static readonly DependencyProperty NarrowProperty = DependencyProperty.Register(
+        nameof(Narrow), typeof(bool), typeof(CardPanel));
+
+    public bool Narrow => (bool)GetValue(NarrowProperty);
+
     private int _columns;
     private double[] _heights = [];
 
@@ -24,6 +29,9 @@ public sealed class CardPanel : Panel
         int maximum = Math.Max(1, (int)(availableSize.Width / (6.7 * FontSize)));
         int rows = (count + maximum - 1) / maximum;
         _columns = (count + rows - 1) / rows;
+        // Choose captions from the available column width, independently of the current readings.
+        bool narrow = availableSize.Width / _columns < 10 * FontSize;
+        if (Narrow != narrow) SetValue(NarrowProperty, narrow);
         if (_heights.Length != rows) _heights = new double[rows];
         else Array.Clear(_heights);
         for (int i = 0; i < count; i++)

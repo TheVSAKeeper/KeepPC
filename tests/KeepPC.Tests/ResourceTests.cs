@@ -50,6 +50,25 @@ public sealed class ResourceTests
     }
 
     [Test]
+    [Arguments(0d, null)]
+    [Arguments(121.9, null)]
+    [Arguments(1024d, 1d)]
+    [Arguments(1685.3, 1.65)]
+    public async Task GraphicsCardKeepsOriginalReadingAndShortCaption(double mb, double? expectedGb)
+    {
+        var report = Report(Guid.NewGuid(), 1);
+        var point = report.Samples[0] with { Devices = new([], [new("gpu", 3.5, mb, SharedMb: 121.9)]) };
+        var dashboard = new DashboardViewModel(new ClipboardDouble(), new());
+        dashboard.Display(report with { Samples = [point] });
+        dashboard.Selected = dashboard.Rows[^1];
+        var card = dashboard.Cards.Single(c => c.Title == "Выделенная память");
+        await Assert.That(card.Caption).IsEqualTo("Выделенная");
+        await Assert.That(card.Value).IsEqualTo($"{mb:0.##} МБ");
+        await Assert.That(card.Amount + card.Unit).IsEqualTo(expectedGb.HasValue ? $"{expectedGb:0.00} ГБ" : card.Value);
+        await Assert.That(dashboard.Cards.Single(c => c.Title == "Общая память").Caption).IsEqualTo("Общая");
+    }
+
+    [Test]
     [Arguments(16, 354, 370, 4, 4)]
     [Arguments(12, 400, 300, 4, 3)]
     [Arguments(8, 250, 300, 2, 4)]
