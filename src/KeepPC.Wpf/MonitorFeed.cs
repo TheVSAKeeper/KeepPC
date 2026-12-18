@@ -46,28 +46,20 @@ public sealed class MonitorFeed(MonitorSession session, ProcessesViewModel proce
                     try
                     {
                         int seconds = 0;
+                        bool compact = false;
                         while (!token.IsCancellationRequested)
                         {
                             bool full = seconds > 0 && (processes.NeedsSample || Readings is { Paused: false, CanTrack: true });
-                            var report = await session.ReadAsync(new HistoryQuery(seconds, full ? int.MaxValue : 3, 0), token);
+                            var report = full
+                                ? await session.ReadForWindowAsync(seconds, compact, token)
+                                : await session.ReadAsync(new HistoryQuery(seconds, 3, 0), token);
+                            compact = report.SupportsWindowQuery;
                             token.ThrowIfCancellationRequested();
-                            if (full && report.Samples.Count > 0)
+                            if (report.LatestProcesses is { } entries && report.Samples.Count > 0)
                             {
                                 var point = report.Samples[^1];
-                                Readings?.Update(point.CapturedAtUtc, point.TopMemory);
-                                if (processes.NeedsSample) _ = ShowProcessesAsync(point, point.TopMemory);
-                                report = report with
-                                {
-                                    Samples = report.Samples.Select(p => p with
-                                    {
-                                        TopMemory = p.TopMemory.Take(3).ToArray(),
-                                        TopCpu = p.TopCpu.Take(3).ToArray(),
-                                        TopDisk = p.TopDisk.Take(3).ToArray(),
-                                        TopNetwork = p.TopNetwork.Take(3).ToArray(),
-                                        TopGraphics = p.TopGraphics.ToDictionary(pair => pair.Key, pair => pair.Value.Take(3).ToArray()),
-                                        TopIo = p.TopIo.Take(3).ToArray()
-                                    }).ToArray()
-                                };
+                                Readings?.Update(point.CapturedAtUtc, entries);
+                                if (processes.NeedsSample) _ = ShowProcessesAsync(point, entries);
                             }
                             dashboard.Display(report);
                             seconds = Math.Max(2, (int)report.Period.TotalSeconds * 2);

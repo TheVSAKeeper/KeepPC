@@ -10,6 +10,8 @@ public sealed class MonitorBusyException() : InvalidOperationException("Сбор
 
 public sealed class MonitorSession
 {
+    // Negotiated via SupportsWindowQuery. Normal requests always use a nonnegative PID.
+    private const int WindowPid = -1;
     private readonly string _name;
 
     public MonitorSession() : this(CurrentName()) { }
@@ -98,7 +100,9 @@ public sealed class MonitorSession
                 var query = new HistoryQuery(BinaryPrimitives.ReadInt32LittleEndian(bytes),
                     BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(4)),
                     BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(8)));
-                var report = history.Read(query);
+                var report = query.Pid == WindowPid
+                    ? history.Read(query with { Pid = 0 }, fullLatestMemory: true)
+                    : history.Read(query);
                 await JsonSerializer.SerializeAsync(pipe, report, HistoryJsonContext.Default.HistoryReport, token).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { }
@@ -110,6 +114,33 @@ public sealed class MonitorSession
     public async Task<HistoryReport> ReadAsync(HistoryQuery query, CancellationToken token)
     {
         query.Validate();
+        return await RequestAsync(query, token).ConfigureAwait(false);
+    }
+
+    public async Task<HistoryReport> ReadForWindowAsync(int seconds, bool compact, CancellationToken token)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(seconds);
+        const int top = 3;
+        var query = compact ? new HistoryQuery(seconds, top, WindowPid) : new HistoryQuery(seconds, int.MaxValue, 0);
+        var report = await RequestAsync(query, token).ConfigureAwait(false);
+        if (report.Samples.Count == 0) return report;
+        var entries = report.Samples[^1].TopMemory;
+        // Older collectors only support one common limit for all rankings.
+        var samples = compact ? report.Samples.ToArray() : report.Samples.Select(point => point with
+        {
+            TopMemory = point.TopMemory.Take(top).ToArray(),
+            TopCpu = point.TopCpu.Take(top).ToArray(),
+            TopDisk = point.TopDisk.Take(top).ToArray(),
+            TopNetwork = point.TopNetwork.Take(top).ToArray(),
+            TopGraphics = point.TopGraphics.ToDictionary(pair => pair.Key, pair => pair.Value.Take(top).ToArray()),
+            TopIo = point.TopIo.Take(top).ToArray()
+        }).ToArray();
+        if (compact) samples[^1] = samples[^1] with { TopMemory = entries.Take(top).ToArray() };
+        return report with { Samples = samples, LatestProcesses = entries };
+    }
+
+    private async Task<HistoryReport> RequestAsync(HistoryQuery query, CancellationToken token)
+    {
         using var pipe = new NamedPipeClientStream(".", _name, PipeDirection.InOut,
             PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly, TokenImpersonationLevel.Identification);
         while (true)

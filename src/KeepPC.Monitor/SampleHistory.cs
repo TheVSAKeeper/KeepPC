@@ -19,6 +19,7 @@ public sealed record HistoryReport(int Version, Guid SessionId, long LastSequenc
     TimeSpan Period, TimeSpan Retention, DateTimeOffset? OldestAvailableUtc,
     DateTimeOffset? LatestAvailableUtc, IReadOnlyList<HistoryPoint> Samples)
 {
+    public bool SupportsWindowQuery { get; init; }
     public long? OldestAvailableSequence { get; init; }
 
     public bool Contains(HistoryPoint point) => OldestAvailableSequence is long first
@@ -57,7 +58,7 @@ internal sealed class SampleHistory(TimeSpan period, TimeSpan retention, TimePro
         }
     }
 
-    public HistoryReport Read(HistoryQuery query, bool latestOnly = false)
+    public HistoryReport Read(HistoryQuery query, bool latestOnly = false, bool fullLatestMemory = false)
     {
         query.Validate();
         Entry[] selected;
@@ -86,7 +87,8 @@ internal sealed class SampleHistory(TimeSpan period, TimeSpan retention, TimePro
                 processes.Where(p => p.HasCpuRate == true).OrderByDescending(p => p.CpuPct).Take(query.Top).ToArray(),
                 processes.Where(p => p.HasReadRate == true && p.HasWriteRate == true)
                     .OrderByDescending(p => p.ReadKbPerSec + p.WriteKbPerSec).Take(query.Top).ToArray(),
-                processes.OrderByDescending(p => p.PrivateMemoryMb).Take(query.Top).ToArray(),
+                processes.OrderByDescending(p => p.PrivateMemoryMb)
+                    .Take(fullLatestMemory && entry.Sequence == last ? processes.Length : query.Top).ToArray(),
                 Diagnostics.EvaluateSnapshotAnomalies(sample.Cpu, sample.Memory, [], sample.PhysicalDisks, processes))
             {
                 SessionElapsed = clock.GetElapsedTime(_start, entry.Timestamp),
@@ -100,6 +102,7 @@ internal sealed class SampleHistory(TimeSpan period, TimeSpan retention, TimePro
         }).ToArray();
         return new HistoryReport(1, _session, last, period, retention, oldest, latest, points)
         {
+            SupportsWindowQuery = true,
             OldestAvailableSequence = first,
             LatestProcesses = latestOnly && selected.Length != 0 && query.Pid == 0 ? selected[^1].Sample.Processes : null
         };

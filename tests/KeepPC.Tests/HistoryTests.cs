@@ -177,6 +177,24 @@ public sealed class HistoryTests
             await Assert.That(point.Cpu.ProcessorUtilityPct).IsNull();
             await Assert.That(report.LastSequence).IsEqualTo(1L);
             await Assert.That(report.SessionId).IsEqualTo(history.Read(query).SessionId);
+            await Assert.That(report.SupportsWindowQuery).IsTrue();
+            var sample = Sample(1, 1);
+            var entries = Enumerable.Range(1, 10).Select(i => sample.Processes[0] with { Pid = i, PrivateMemoryMb = i }).ToArray();
+            history.Append(sample with { Processes = entries });
+            history.Append(sample with { Processes = entries });
+            var wire = history.Read(new(0, 3, 0), fullLatestMemory: true);
+            await Assert.That(wire.Samples[^2].TopMemory.Count).IsEqualTo(3);
+            await Assert.That(wire.Samples[^1].TopCpu.Count).IsEqualTo(3);
+            bool[] modes = [true, false];
+            foreach (bool compact in modes)
+            {
+                var window = await host.ReadForWindowAsync(2, compact, stop.Token);
+                await Assert.That(window.LatestProcesses!.Single(p => p.Pid == 1).PrivateMemoryMb).IsEqualTo(1d);
+                await Assert.That(window.Samples[^1].TopMemory.Select(p => p.Pid).SequenceEqual([10, 9, 8])).IsTrue();
+                await Assert.That(window.Samples.All(p => p.TopCpu.Count <= 3)).IsTrue();
+            }
+            var unbounded = await host.ReadAsync(new(0, int.MaxValue, 0), stop.Token);
+            await Assert.That(unbounded.Samples[^2].TopCpu.Count).IsEqualTo(10);
         }
         finally
         {
