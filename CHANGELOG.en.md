@@ -1,5 +1,11 @@
 # What's new in KeepPC
 
+## 1.3.1
+
+- Each edition now uses the same ZIP for installation and updates. Launch `KeepPC.Desktop.exe` after extracting a new ZIP. Automatic updates from 1.2.1 and 1.3.0 keep your existing desktop executable name.
+- The .NET 11 ZIP uses the adjacent `keeppc.exe`. The standalone desktop EXE still extracts the CLI to your user profile.
+- If you use 1.2.1, save any history you need before closing the window. This release also includes the changes from 1.3.0, including a signed update mirror and lower memory usage for sample history.
+
 ## 1.3.0
 
 - Search the new offline feature guide for a CLI command or jump directly to a page. Filter the guide by release to see what changed.
