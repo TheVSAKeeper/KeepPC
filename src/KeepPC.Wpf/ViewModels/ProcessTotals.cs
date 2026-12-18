@@ -13,8 +13,7 @@ public sealed record ProcessTotals(string Cpu, string Memory, string Io, string 
         var disk = point.PhysicalDisks.Max(d => d.ActivePct);
         var rates = point.Devices.Network.Where(n => n.Connected != false)
             .Select(n => n.ReceiveBps + n.SendBps).OfType<double>().ToArray();
-        var io = entries.Where(p => p.HasReadRate == true && p.HasWriteRate == true)
-            .Select(p => p.ReadKbPerSec + p.WriteKbPerSec).ToArray();
+        var io = entries.Select(p => p.IoRate).OfType<double>().ToArray();
         return new(Percent(point.Cpu.ProcessorTimePct),
             Percent(memory.TotalGb > 0 ? 100 * memory.UsedGb / memory.TotalGb : null),
             io.Length == 0 ? "—" : ProcessRate.Bytes(io.Sum() * 1024),

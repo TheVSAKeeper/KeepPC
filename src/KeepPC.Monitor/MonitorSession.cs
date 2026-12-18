@@ -157,14 +157,23 @@ public sealed class MonitorSession
                     await pipe.DisposeAsync().ConfigureAwait(false);
                     throw;
                 }
-                clients.Add(ReplyAsync(pipe, history, stop.Token));
-                clients.RemoveAll(task => task.IsCompletedSuccessfully);
+                clients.Add(ServeClientAsync(pipe, history, stop.Token));
+                clients.RemoveAll(task => task.IsCompleted);
             }
         }
         finally
         {
             await stop.CancelAsync().ConfigureAwait(false);
             await Task.WhenAll(clients).ConfigureAwait(false);
+        }
+    }
+
+    private static async Task ServeClientAsync(NamedPipeServerStream pipe, SampleHistory history, CancellationToken token)
+    {
+        try { await ReplyAsync(pipe, history, token).ConfigureAwait(false); }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Trace.TraceError("History response failed: {0}", ex);
         }
     }
 
@@ -190,10 +199,10 @@ public sealed class MonitorSession
         }
     }
 
-    public async Task<HistoryReport> ReadAsync(HistoryQuery query, CancellationToken token)
+    public async Task<HistoryReport> ReadAsync(HistoryQuery query, CancellationToken token, Action? onWaiting = null)
     {
         query.Validate();
-        return await RequestAsync(query, token).ConfigureAwait(false);
+        return await RequestAsync(query, token, onWaiting).ConfigureAwait(false);
     }
 
     public async Task<HistoryReport> ReadForWindowAsync(int seconds, bool compact, CancellationToken token, int top = 3)
@@ -218,10 +227,11 @@ public sealed class MonitorSession
         return report with { Samples = samples, LatestProcesses = entries };
     }
 
-    private async Task<HistoryReport> RequestAsync(HistoryQuery query, CancellationToken token)
+    private async Task<HistoryReport> RequestAsync(HistoryQuery query, CancellationToken token, Action? onWaiting = null)
     {
         using var pipe = new NamedPipeClientStream(".", _name, PipeDirection.InOut,
             PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly, TokenImpersonationLevel.Identification);
+        int backoff = 16;
         while (true)
         {
             token.ThrowIfCancellationRequested();
@@ -235,7 +245,10 @@ public sealed class MonitorSession
                 if (!Mutex.TryOpenExisting(_name, out var owner))
                     throw new InvalidOperationException("Сборщик не запущен. Запустите keeppc monitor.", ex);
                 owner.Dispose();
-                await Task.Delay(TimeSpan.FromMilliseconds(1), token).ConfigureAwait(false);
+                onWaiting?.Invoke();
+                onWaiting = null;
+                await Task.Delay(backoff, token).ConfigureAwait(false);
+                backoff = Math.Min(1000, backoff * 2);
             }
         }
         var bytes = new byte[12];

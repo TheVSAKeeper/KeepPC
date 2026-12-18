@@ -213,6 +213,56 @@ public sealed class HistoryTests
     }
 
     [Test]
+    public async Task PeaksIgnoreIncompleteProcessRates()
+    {
+        var report = ShellTests.Report(Guid.NewGuid(), 1, 2);
+        var process = Sample(2, 1).Processes.Single() with { ReadKbPerSec = 12, HasWriteRate = true };
+        var incomplete = process with { CpuPct = 99, HasCpuRate = false, ReadKbPerSec = 200, HasWriteRate = false };
+        var peaks = (report with
+        {
+            Samples = [report.Samples[0] with { TopIo = [process], TopCpu = [process] },
+                report.Samples[1] with { TopIo = [incomplete], TopCpu = [incomplete] }]
+        }).Peaks();
+        var metrics = peaks.Samples.Single(p => p.Sequence == 1).PeakMetrics;
+        await Assert.That(metrics.Contains("ProcessIO") && metrics.Contains("ProcessCPU")).IsTrue();
+    }
+
+    [Test]
+    public async Task OwnerWithoutPipeReportsWaitingAndHonorsCancellation()
+    {
+        var name = $"KeepPC-tests-{Guid.NewGuid():N}";
+        using var owner = new Mutex(false, name);
+        using var stop = new CancellationTokenSource();
+        var host = new MonitorSession(name);
+        await Assert.That(() => host.ReadAsync(new(0, 1, 0), stop.Token, stop.Cancel)).Throws<OperationCanceledException>();
+    }
+
+    [Test]
+    public async Task InvalidResponseCannotBreakOtherClientsOrShutdown()
+    {
+        var host = new MonitorSession($"KeepPC-tests-{Guid.NewGuid():N}");
+        var clock = new Clock();
+        var history = new SampleHistory(TimeSpan.FromSeconds(1), TimeSpan.FromMinutes(1), clock);
+        history.Append(Sample(double.NaN, 1));
+        using var stop = new CancellationTokenSource();
+        var server = host.ServeAsync(history, stop.Token);
+        try
+        {
+            await Assert.That(() => host.ReadAsync(new(0, 1, 0), stop.Token)).Throws<System.Text.Json.JsonException>();
+            clock.Seconds = 60;
+            history.Append(Sample(42, 2));
+            var report = await host.ReadAsync(new(0, 1, 0), stop.Token);
+            await Assert.That(report.Samples.Single().Cpu.ProcessorTimePct).IsEqualTo(42d);
+        }
+        finally
+        {
+            await stop.CancelAsync();
+            try { await server; }
+            catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
+        }
+    }
+
+    [Test]
     public async Task TwoReadersAndRestart()
     {
         var host = new MonitorSession($"KeepPC-tests-{Guid.NewGuid():N}");

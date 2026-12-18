@@ -256,8 +256,7 @@ public sealed partial class ProcessesViewModel : ObservableObject
         group.All(p => p.HasCpuRate == true) ? group.Sum(p => p.CpuPct) : null;
 
     private static double? Io(ProcessLiveEntry[] group) =>
-        group.All(p => p.HasReadRate == true && p.HasWriteRate == true)
-            ? group.Sum(p => p.ReadKbPerSec + p.WriteKbPerSec) : null;
+        group.All(p => p.IoRate.HasValue) ? group.Sum(p => p.IoRate) : null;
 
     private ProcessRow Row(ProcessLiveEntry[] group)
     {

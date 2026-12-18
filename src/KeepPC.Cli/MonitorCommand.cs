@@ -78,7 +78,8 @@ internal static class MonitorCommand
                 return 0;
             }
 
-            var report = await session.ReadAsync(new HistoryQuery(last, top, pid), stop.Token).ConfigureAwait(false);
+            var report = await session.ReadAsync(new HistoryQuery(last, top, pid), stop.Token,
+                () => Console.Error.WriteLine("Ожидание подключения к сборщику. Для отмены нажмите Ctrl+C.")).ConfigureAwait(false);
             if (sampleKey != null) report = report.SelectSample(sampleKey);
             var view = command == "explain" ? report.Peaks() : report;
             if (json)

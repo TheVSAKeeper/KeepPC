@@ -60,7 +60,6 @@ internal sealed record ProcessProfile(string? Path, string? Isolation, ProcessDe
         new("Видеокарта", entry.Gpu is { } gpu ? $"{gpu.Busy:0.0} %" : missing),
         new("Потоки", entry.Threads.ToString("N0")),
         new("Дескрипторы", entry.Handles?.ToString("N0") ?? missing),
-        new("Ввод-вывод", entry.HasReadRate == true && entry.HasWriteRate == true
-            ? ProcessRate.Bytes((entry.ReadKbPerSec + entry.WriteKbPerSec) * 1024) : missing)
+        new("Ввод-вывод", entry.IoRate is double rate ? ProcessRate.Bytes(rate * 1024) : missing)
     ];
 }
