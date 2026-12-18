@@ -15,20 +15,12 @@ $sums = Get-Content -LiteralPath "$folder/SHA256SUMS.txt"
 if ($manifest.version -ne $version -or $manifest.variants.Count -ne 2 -or
     $manifest.components.Count -ne 1 -or $manifest.components[0].version -ne $version -or
     $manifest.components[0].asset -cne 'keeppc.exe' -or $manifest.components[0].id -cne 'cli' -or
-    $manifest.installer.asset -cne "$stem.exe" -or $sums.Count -ne 6) {
+    $manifest.installer.asset -cne "$stem.exe" -or $sums.Count -ne 4) {
   throw "Incorrect manifest for $tag."
 }
 foreach ($portable in $true, $false) {
   $variant = @($manifest.variants | Where-Object { $_.selfContained -is [bool] -and $_.selfContained -eq $portable })
-  $name = if ($portable) { "$stem-portable-update.zip" } else { "$stem-update.zip" }
-  $download = if ($portable) { "$stem-portable.zip" } else { "$stem.zip" }
-  $hash = (Get-FileHash -LiteralPath "$folder/$download").Hash
-  if ("$hash  $download" -notin $sums) { throw "Invalid checksum: $download" }
-  $zip = [IO.Compression.ZipFile]::OpenRead("$folder/$download")
-  try {
-    $expected = if ($portable) { 'KeepPC.exe', 'portable', 'cli/keeppc.exe' } else { 'KeepPC.exe' }
-    if (Compare-Object @($expected) @($zip.Entries.FullName) -CaseSensitive) { throw "Invalid layout: $download" }
-  } finally { $zip.Dispose() }
+  $name = if ($portable) { "$stem-portable.zip" } else { "$stem.zip" }
   if ($variant.Count -ne 1 -or $variant[0].asset -cne $name -or $variant[0].arch -cne 'x64' -or
       $variant[0].kind -ne 'directory' -or $variant[0].runtimeMajor -ne 11) { throw "Invalid variant: $name" }
 }

@@ -35,6 +35,11 @@ public static class BundledCli
             return;
         }
         if (embedded == null) return;
+        if (!paths.Portable &&
+            string.Equals(Path.GetFileName(paths.Desktop), ProductInstallation.DesktopFile, StringComparison.OrdinalIgnoreCase) &&
+            ProductInstallation.MatchesCli(paths.Desktop, Path.Combine(paths.Root, ProductInstallation.CliAsset)) &&
+            !File.Exists(paths.Cli) && !Directory.Exists(paths.Cli))
+            return;
         if (File.Exists(paths.Cli) || Directory.Exists(paths.Cli))
             throw new IOException("В папке уже есть другой keeppc.exe.");
 

@@ -115,8 +115,6 @@ jobs:
           files: |
             releases/v${{ needs.prepare.outputs.version }}/KeepPC-v${{ needs.prepare.outputs.version }}-win-x64-portable.zip
             releases/v${{ needs.prepare.outputs.version }}/KeepPC-v${{ needs.prepare.outputs.version }}-win-x64.zip
-            releases/v${{ needs.prepare.outputs.version }}/KeepPC-v${{ needs.prepare.outputs.version }}-win-x64-update.zip
-            releases/v${{ needs.prepare.outputs.version }}/KeepPC-v${{ needs.prepare.outputs.version }}-win-x64-portable-update.zip
             releases/v${{ needs.prepare.outputs.version }}/KeepPC-v${{ needs.prepare.outputs.version }}-win-x64.exe
             releases/v${{ needs.prepare.outputs.version }}/keeppc.exe
             releases/v${{ needs.prepare.outputs.version }}/SHA256SUMS.txt

@@ -151,6 +151,8 @@ public sealed class UpdateTests
         if (string.IsNullOrEmpty(path)) { Skip.Test("Requires a packaged release."); return; }
         var manifest = ReleaseManifest.Parse(await File.ReadAllTextAsync(Path.Combine(path, "update-manifest.json")))!;
         var variant = manifest.Select(UpdateKind.Directory, "x64", portable, 11)!;
+        var suffix = portable ? "-portable.zip" : ".zip";
+        await Assert.That(variant.AssetName).IsEqualTo($"KeepPC-v{manifest.Version.ToString(3)}-win-x64{suffix}");
         var archive = Path.Combine(path, variant.AssetName);
         var folder = Directory.CreateTempSubdirectory();
         try
@@ -158,6 +160,13 @@ public sealed class UpdateTests
             await ZipFile.ExtractToDirectoryAsync(archive, folder.FullName);
             var cli = Path.Combine(folder.FullName, "keeppc.exe");
             var product = ProductInstallation.FromCli(cli);
+            if (!portable)
+            {
+                using var embedded = File.OpenRead(cli);
+                var paths = BundledCli.PrepareStartup(product.Desktop!, embedded, Path.Combine(folder.FullName, "profile"));
+                await Assert.That(File.Exists(paths.Cli)).IsFalse();
+                await Assert.That(ProductInstallation.FromDesktop(product.Desktop!).Cli).IsEqualTo(cli);
+            }
             await Assert.That(product.SelfContained).IsEqualTo(portable);
             var services = new ServiceCollection();
             var current = new Version(0, 1, 0);
