@@ -44,14 +44,14 @@ public sealed partial class ProcessComparison : ObservableObject
     private static string Percent(double n) => $"{n:0.0} %";
     private static readonly Measure[] Measures =
     [
-        new("cpu", "ЦП", "Chart.Cpu", e => e.HasCpuRate == true ? e.CpuPct : null, Percent, true),
-        new("memory", "ОЗУ", "Chart.Memory", e => e.WorkingSetMb, Memory),
-        new("read", "Чтение", "Chart.Disk", e => e.HasReadRate == true ? e.ReadKbPerSec * 1024 : null, Rate),
-        new("write", "Запись", "Chart.Disk", e => e.HasWriteRate == true ? e.WriteKbPerSec * 1024 : null, Rate),
-        new("gpu", "GPU", "Chart.Graphics", e => e.Gpu?.Busy, Percent, true),
-        new("handles", "Дескрипторы", "Chart.Receive", e => e.Handles, n => n.ToString("N0")),
-        new("threads", "Потоки", "Chart.Receive", e => e.Threads, n => n.ToString("N0")),
-        new("private", "Частная память", "Chart.Memory", e => e.PrivateMemoryMb, Memory)
+        new("cpu", "ЦП", Themes.ChartPalette.Cpu, e => e.HasCpuRate == true ? e.CpuPct : null, Percent, true),
+        new("memory", "ОЗУ", Themes.ChartPalette.Memory, e => e.WorkingSetMb, Memory),
+        new("read", "Чтение", Themes.ChartPalette.Disk, e => e.HasReadRate == true ? e.ReadKbPerSec * 1024 : null, Rate),
+        new("write", "Запись", Themes.ChartPalette.Disk, e => e.HasWriteRate == true ? e.WriteKbPerSec * 1024 : null, Rate),
+        new("gpu", "GPU", Themes.ChartPalette.Graphics, e => e.Gpu?.Busy, Percent, true),
+        new("handles", "Дескрипторы", Themes.ChartPalette.Receive, e => e.Handles, n => n.ToString("N0")),
+        new("threads", "Потоки", Themes.ChartPalette.Receive, e => e.Threads, n => n.ToString("N0")),
+        new("private", "Частная память", Themes.ChartPalette.Memory, e => e.PrivateMemoryMb, Memory)
     ];
 
     private readonly List<Frame> _frames = [];

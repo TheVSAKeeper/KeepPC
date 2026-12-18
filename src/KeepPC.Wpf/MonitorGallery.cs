@@ -84,16 +84,16 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
             case "cpu-menu":
             case "cpu-activity":
             case "cpu-hover":
-                var cpu = dashboard.Rows.First(r => r.Metric.Key == "cpu");
+                var cpu = dashboard.Rows.First(r => r.Metric.Kind == ResourceKind.Cpu);
                 cpu.ModeIndex = 0;
                 dashboard.Selected = cpu;
                 break;
             case "total": dashboard.NextModeCommand.Execute(null); break;
-            case "graphics": dashboard.Selected = dashboard.Rows.FirstOrDefault(r => r.Metric.BrushKey == "Chart.Graphics"); break;
-            case "disk": dashboard.Selected = dashboard.Rows.FirstOrDefault(r => r.Metric.BrushKey == "Chart.Disk"); break;
+            case "graphics": dashboard.Selected = dashboard.Rows.FirstOrDefault(r => r.Metric.Kind == ResourceKind.Graphics); break;
+            case "disk": dashboard.Selected = dashboard.Rows.FirstOrDefault(r => r.Metric.Kind == ResourceKind.Disk); break;
             case "memory":
             case "cards":
-                dashboard.Selected = dashboard.Rows.FirstOrDefault(r => r.Metric.Key == "ram");
+                dashboard.Selected = dashboard.Rows.FirstOrDefault(r => r.Metric.Kind == ResourceKind.Memory);
                 break;
             case "hover":
             case "network":

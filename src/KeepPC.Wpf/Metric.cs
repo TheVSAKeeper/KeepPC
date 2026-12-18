@@ -2,9 +2,22 @@ using KeepPC.Monitor;
 
 namespace KeepPC.Wpf;
 
-internal sealed record Metric(string Key, string Title, string BrushKey, Func<HistoryPoint, double?> Read,
+internal enum ResourceKind
+{
+    None = 0,
+    Cpu = 1,
+    Memory = 2,
+    Graphics = 3,
+    Disk = 4,
+    Network = 5
+}
+
+internal sealed record Metric(string Key, string Title, ResourceKind Kind, Func<HistoryPoint, double?> Read,
     Func<HistoryPoint, double?>? Send = null, string? Subtitle = null)
 {
+    internal string CardGroup => Kind == ResourceKind.Network ? "Receive" : Kind.ToString();
+    internal string BrushKey => Themes.ChartPalette.For(Kind);
+
     internal static string Number(double? value) => value?.ToString("0.0") ?? "—";
     internal static string Speed(double? bps) => bps switch
     {
@@ -20,14 +33,14 @@ internal sealed record Metric(string Key, string Title, string BrushKey, Func<Hi
 
     internal static IEnumerable<Metric> Available(HistoryPoint latest)
     {
-        yield return new("cpu", "Процессор", "Chart.Cpu", p => p.Cpu.ProcessorTimePct);
-        yield return new("ram", "Память", "Chart.Memory", p => p.Memory.TotalGb > 0 ? 100 * p.Memory.UsedGb / p.Memory.TotalGb : null);
+        yield return new("cpu", "Процессор", ResourceKind.Cpu, p => p.Cpu.ProcessorTimePct);
+        yield return new("ram", "Память", ResourceKind.Memory, p => p.Memory.TotalGb > 0 ? 100 * p.Memory.UsedGb / p.Memory.TotalGb : null);
 
         int index = 0;
         foreach (var adapter in latest.Devices.Graphics.Where(g => g.Hardware != false))
         {
             var id = adapter.Id;
-            yield return new(id, $"Графика {index++}", "Chart.Graphics",
+            yield return new(id, $"Графика {index++}", ResourceKind.Graphics,
                 p => p.Devices.Graphics.FirstOrDefault(g => g.Id == id)?.BusyPct, Subtitle: adapter.Name);
         }
 
@@ -39,7 +52,7 @@ internal sealed record Metric(string Key, string Title, string BrushKey, Func<Hi
                 (not null, not null) => $"{disk.MediaType} ({disk.BusType})",
                 _ => disk.MediaType ?? disk.BusType
             };
-            yield return new("disk" + name, "Диск " + name, "Chart.Disk",
+            yield return new("disk" + name, "Диск " + name, ResourceKind.Disk,
                 p => p.PhysicalDisks.FirstOrDefault(d => d.Name == name)?.ActivePct, Subtitle: kind);
         }
 
@@ -47,7 +60,7 @@ internal sealed record Metric(string Key, string Title, string BrushKey, Func<Hi
         {
             string name = net.Name;
             string title = name.Contains("Ethernet") ? "Ethernet" : name.Contains("Wi-Fi") ? "Wi-Fi" : name;
-            yield return new("net" + name, title, "Chart.Receive",
+            yield return new("net" + name, title, ResourceKind.Network,
                 p => p.Devices.Network.FirstOrDefault(n => n.Name == name)?.ReceiveBps, p => p.Devices.Network.FirstOrDefault(n => n.Name == name)?.SendBps);
         }
     }

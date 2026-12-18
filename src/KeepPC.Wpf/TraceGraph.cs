@@ -272,10 +272,10 @@ public sealed class TraceGraph : Control
 
     private Brush[] GridColors(CpuGridTintMode mode)
     {
-        var graphics = (Brush)FindResource("Chart.Graphics");
-        var disk = (Brush)FindResource("Chart.Disk");
-        var memory = (Brush)FindResource("Chart.Memory");
-        var receive = (Brush)FindResource("Chart.Receive");
+        var graphics = (Brush)FindResource(Themes.ChartPalette.Graphics);
+        var disk = (Brush)FindResource(Themes.ChartPalette.Disk);
+        var memory = (Brush)FindResource(Themes.ChartPalette.Memory);
+        var receive = (Brush)FindResource(Themes.ChartPalette.Receive);
         return mode switch
         {
             CpuGridTintMode.ByL3Group => [memory, disk, Foreground, receive, graphics],
@@ -315,7 +315,7 @@ public sealed class TraceGraph : Control
             if (related) dc.PushOpacity(0.55);
             if (detail) dc.DrawLine(crosshair, new(x, bounds.Top), new(x, bounds.Bottom));
             if (hit.Processor < 0 && hit.Sample < graph.Secondary.Count)
-                Mark(graph.Secondary[hit.Sample], (Brush)FindResource("Chart.Send"));
+                Mark(graph.Secondary[hit.Sample], (Brush)FindResource(Themes.ChartPalette.Send));
             Mark(values[hit.Sample], Foreground);
             if (related) dc.Pop();
 
@@ -371,7 +371,7 @@ public sealed class TraceGraph : Control
             }
         }
         Draw(values, Foreground, false);
-        if (secondaryValues.Count != 0) Draw(secondaryValues, (Brush)FindResource("Chart.Send"), true);
+        if (secondaryValues.Count != 0) Draw(secondaryValues, (Brush)FindResource(Themes.ChartPalette.Send), true);
         if (detail && cursor >= 0 && cursor < values.Count)
         {
             double x = X(cursor);

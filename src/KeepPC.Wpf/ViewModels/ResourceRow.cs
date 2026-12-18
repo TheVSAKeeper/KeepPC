@@ -18,7 +18,7 @@ public sealed partial class ResourceRow : ObservableObject
         _showSubtitle = store?.GetBool(_prefix + ".subtitle", metric.Subtitle != null) ?? metric.Subtitle != null;
         var mode = store?.GetStringValue(_prefix + ".plot");
         ModeIndex = Math.Max(0, Fields.Modes.FindIndex(m => m.Key == mode));
-        if (metric.BrushKey == "Chart.Graphics")
+        if (metric.Kind == ResourceKind.Graphics)
         {
             GraphicsOptions = Fields.Modes.Where(m => m.Key.StartsWith("engine", StringComparison.Ordinal))
                 .Concat(Fields.Modes.Where(m => m.Key is "dedicated" or "shared")).ToArray();
@@ -71,7 +71,7 @@ public sealed partial class ResourceRow : ObservableObject
     internal ChartSeries Plot(HistoryPoint[] points, PlotMode mode, int cursor)
     {
         var values = points.Select(mode.Read).ToArray();
-        return new(Metric.Send != null && mode.Read == Metric.Send ? "Chart.Send" : Metric.BrushKey,
+        return new(Metric.Send != null && mode.Read == Metric.Send ? Themes.ChartPalette.Send : Metric.BrushKey,
             values, [], values.Max() is > 0 and double peak ? peak : 1, cursor)
         {
             Timestamp = i => points[i].CapturedAtUtc.LocalDateTime.ToString("HH:mm:ss"),

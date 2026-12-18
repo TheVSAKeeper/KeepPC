@@ -9,6 +9,19 @@ namespace KeepPC.Tests;
 public sealed class ResourceTests
 {
     [Test]
+    [Arguments(ResourceKind.Cpu, "Cpu")]
+    [Arguments(ResourceKind.Memory, "Memory")]
+    [Arguments(ResourceKind.Network, "Receive")]
+    [Arguments(ResourceKind.Graphics, "Graphics")]
+    [Arguments(ResourceKind.Disk, "Disk")]
+    internal async Task ResourceKindsPreserveCardSettings(ResourceKind kind, string group)
+    {
+        var metric = new Metric("test", "test", kind, _ => null);
+        await Assert.That(metric.CardGroup).IsEqualTo(group);
+        await Assert.That(metric.BrushKey).IsEqualTo("Chart." + group);
+    }
+
+    [Test]
     public async Task ProcessorProbeCreditsOnlyCompleteMatchingIntervals()
     {
         var activity = new ProcessorIntervals();

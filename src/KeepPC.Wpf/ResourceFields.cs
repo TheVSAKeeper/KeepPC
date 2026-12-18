@@ -61,11 +61,11 @@ internal sealed class ResourceFields
             if (plot) Modes.Add(new(title, read, format, Key: key));
         }
 
-        if (metric.Key == "cpu") Modes.Add(new("По ЦП", metric.Read, Percent, Split: true, Key: "processors"));
+        if (metric.Kind == ResourceKind.Cpu) Modes.Add(new("По ЦП", metric.Read, Percent, Split: true, Key: "processors"));
         Modes.Add(new("Общий", metric.Read, metric.Send == null ? Percent : Metric.Speed, Overview: true));
-        switch (metric.BrushKey)
+        switch (metric.Kind)
         {
-            case "Chart.Cpu":
+            case ResourceKind.Cpu:
                 Field("load", "Загрузка", metric.Read, "%", true, false);
                 Field("frequency", "Частота", p => p.Cpu.FrequencyMhz / 1000, "ГГц",
                     format: v => v.HasValue ? $"≈ {v:0.00} ГГц" : "—");
@@ -82,7 +82,7 @@ internal sealed class ResourceFields
                 Field("l3", "Кеш L3", p => p.Cpu.Topology?.L3Bytes / 1048576d, "МБ", false, false);
                 Cards.Add(new("uptime", "Время работы", p => p.Cpu.Uptime is TimeSpan t ? $"{t.Days} д {t.Hours:00}:{t.Minutes:00}:{t.Seconds:00}" : null));
                 break;
-            case "Chart.Memory":
+            case ResourceKind.Memory:
                 Field("load", "Использовано", metric.Read, "%", true, false);
                 Field("used", "Занято", p => p.Memory.UsedGb, "ГБ");
                 Field("free", "Доступно", p => p.Memory.FreeGb, "ГБ");
@@ -95,7 +95,7 @@ internal sealed class ResourceFields
                 Field("modified", "Изменено", p => p.Memory.ModifiedPageListMb, "МБ", false);
                 Field("writes", "Запись страниц", p => p.Memory.PageWritesPerSec, "оп/с", false);
                 break;
-            case "Chart.Graphics":
+            case ResourceKind.Graphics:
                 GraphicsActivity? Gpu(HistoryPoint p) => p.Devices.Graphics.FirstOrDefault(g => g.Id == metric.Key);
                 Field("busy", "Загрузка", metric.Read, "%", true, false);
                 Field("temperature", "Температура", p => Gpu(p)?.TemperatureC, "°C");
@@ -112,7 +112,7 @@ internal sealed class ResourceFields
                 }
                 Cards.Add(new("model", "Модель", p => Gpu(p)?.Name, false));
                 break;
-            case "Chart.Disk":
+            case ResourceKind.Disk:
                 var diskName = metric.Key[4..];
                 PhysicalDiskSummary? Disk(HistoryPoint p) => p.PhysicalDisks.FirstOrDefault(d => d.Name == diskName);
                 Field("active", "Активность", metric.Read, "%", true, false);
@@ -126,7 +126,7 @@ internal sealed class ResourceFields
                 Cards.Add(new("medium", "Носитель", p => Disk(p)?.MediaType));
                 Cards.Add(new("bus", "Интерфейс", p => Disk(p)?.BusType));
                 break;
-            case "Chart.Receive":
+            case ResourceKind.Network:
                 var netName = metric.Key[3..];
                 NetworkActivity? Net(HistoryPoint p) => p.Devices.Network.FirstOrDefault(n => n.Name == netName);
                 Field("receive", "Приём", metric.Read, "", format: Metric.Speed);

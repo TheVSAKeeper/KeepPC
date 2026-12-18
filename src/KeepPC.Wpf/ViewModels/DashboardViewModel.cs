@@ -120,7 +120,7 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
     private bool Available(PlotMode mode) => mode.Overview || (mode.Split
         ? _shown.Any(p => p.Cpu.Processors.Count > 0) : _shown.Any(p => mode.Read(p).HasValue));
 
-    private string CardKey(ResourceField field) => $"wpf.cards.{Selected!.Metric.BrushKey[6..]}.{field.Key}";
+    private string CardKey(ResourceField field) => $"wpf.cards.{Selected!.Metric.CardGroup}.{field.Key}";
 
     internal bool Visible(ResourceField field)
     {
@@ -145,7 +145,7 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
         var mode = Selected.Mode;
         string key = mode.Overview || mode.Split ? Selected.Fields.Cards[0].Key : mode.Key;
         var cards = Selected.Fields.Cards.Where(c => Visible(c) || c.Key == key && !mode.Overview && !mode.Split)
-            .Where(c => c.Key != "temperature" || Selected.Metric.BrushKey == "Chart.Graphics" ||
+            .Where(c => c.Key != "temperature" || Selected.Metric.Kind == ResourceKind.Graphics ||
                 Selected.HasTemperature)
             .OrderByDescending(c => c.Key == key)
             .Select(c => c.Card(Point, c.Key == key ? Current : null)).ToArray();
@@ -196,12 +196,12 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
     public bool Paused => _pause.Paused;
     public string PauseLabel => _pause.Label;
     public string RangeLabel => _seconds == 60 ? "60 с" : $"{_seconds / 60} мин";
-    public string LeaderLabel => Selected?.Metric.BrushKey switch
+    public string LeaderLabel => Selected?.Metric.Kind switch
     {
-        "Chart.Disk" => "Все диски",
-        "Chart.Receive" => "Все сетевые адаптеры",
-        "Chart.Graphics" => Selected.Title,
-        "Chart.Memory" => "Частная память",
+        ResourceKind.Disk => "Все диски",
+        ResourceKind.Network => "Все сетевые адаптеры",
+        ResourceKind.Graphics => Selected.Title,
+        ResourceKind.Memory => "Частная память",
         _ => "ЦП"
     };
     public string Status => _error != null ? "Нет связи" : !Ready ? "Подключение…" :
@@ -310,7 +310,7 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
             Resources = metrics.Select(metric =>
             {
                 // A GPU LUID can change across boots. Distinguish duplicate models by occurrence.
-                string key = metric.BrushKey == "Chart.Graphics" && metric.Subtitle != null
+                string key = metric.Kind == ResourceKind.Graphics && metric.Subtitle != null
                     ? "gpu:" + metric.Subtitle : metric.Key;
                 int ordinal = occurrences.GetValueOrDefault(key);
                 occurrences[key] = ordinal + 1;
@@ -352,22 +352,22 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
         if (ReferenceEquals(_heldMetric, metric)) return;
         _heldMetric = null;
         LeaderTime = point.CapturedAtUtc;
-        IReadOnlyList<ProcessLiveEntry> entries = metric.BrushKey switch
+        IReadOnlyList<ProcessLiveEntry> entries = metric.Kind switch
         {
-            "Chart.Memory" => point.TopMemory,
-            "Chart.Disk" => point.TopDisk,
-            "Chart.Receive" => point.TopNetwork,
-            "Chart.Graphics" => point.TopGraphics.GetValueOrDefault(metric.Key) ?? [],
+            ResourceKind.Memory => point.TopMemory,
+            ResourceKind.Disk => point.TopDisk,
+            ResourceKind.Network => point.TopNetwork,
+            ResourceKind.Graphics => point.TopGraphics.GetValueOrDefault(metric.Key) ?? [],
             _ => point.TopCpu
         };
         if (entries.Count > _leaderCount) entries = entries.Take(_leaderCount).ToArray();
         EmptyLeaders = entries.Count == 0 ? "Нет данных за этот замер" : "Нет активности";
-        Leaders = metric.BrushKey switch
+        Leaders = metric.Kind switch
         {
-            "Chart.Memory" => entries.Where(p => p.PrivateMemoryMb > 0).Select(p => new Leader(p, $"{p.PrivateMemoryMb:N1} МБ")).ToArray(),
-            "Chart.Disk" => entries.Where(p => p.DiskBytesPerSec > 0).Select(p => new Leader(p, ProcessRate.Bytes(p.DiskBytesPerSec))).ToArray(),
-            "Chart.Receive" => entries.Where(p => p.NetworkBitsPerSec > 0).Select(p => new Leader(p, Metric.Speed(p.NetworkBitsPerSec))).ToArray(),
-            "Chart.Graphics" => entries.Where(p => p.Gpu?.Adapters.GetValueOrDefault(metric.Key) > 0)
+            ResourceKind.Memory => entries.Where(p => p.PrivateMemoryMb > 0).Select(p => new Leader(p, $"{p.PrivateMemoryMb:N1} МБ")).ToArray(),
+            ResourceKind.Disk => entries.Where(p => p.DiskBytesPerSec > 0).Select(p => new Leader(p, ProcessRate.Bytes(p.DiskBytesPerSec))).ToArray(),
+            ResourceKind.Network => entries.Where(p => p.NetworkBitsPerSec > 0).Select(p => new Leader(p, Metric.Speed(p.NetworkBitsPerSec))).ToArray(),
+            ResourceKind.Graphics => entries.Where(p => p.Gpu?.Adapters.GetValueOrDefault(metric.Key) > 0)
                 .Select(p => new Leader(p, $"{Metric.Number(p.Gpu!.Adapters[metric.Key])} %")).ToArray(),
             _ => entries.Where(p => p.CpuPct > 0).Select(p => new Leader(p, $"{p.CpuPct:0.0} %")).ToArray()
         };
@@ -389,7 +389,7 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
         foreach (var row in Rows)
         {
             row.Value = row.Reading(point);
-            if (row.MiniKey == "overview" && row.Metric.BrushKey == "Chart.Graphics" &&
+            if (row.MiniKey == "overview" && row.Metric.Kind == ResourceKind.Graphics &&
                 point.Devices.Graphics.FirstOrDefault(g => g.Id == row.Metric.Key)?.TemperatureC is double c)
                 row.Value += $" · {c:0.0} °C";
         }
