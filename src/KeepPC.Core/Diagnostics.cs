@@ -35,7 +35,8 @@ public static class Diagnostics
             items.Add(new AnomalyItem(
                 d.WriteMbPerSec >= 80.0 ? AnomalySeverity.Critical : AnomalySeverity.Warning,
                 "DiskIO",
-                $"Диск {d.Name}: запись {d.WriteMbPerSec?.ToString("F1") ?? "н/д"} МБ/с, очередь {d.QueueLength?.ToString("F0") ?? "н/д"}") { Subject = d.Name });
+                $"Диск {d.Name}: запись {d.WriteMbPerSec?.ToString("F1") ?? "н/д"} МБ/с, очередь {d.QueueLength?.ToString("F0") ?? "н/д"}")
+            { Subject = d.Name });
         }
 
         foreach (var p in processes.Where(p => p.TotalWriteGb >= 50.0 || p.WriteRate >= 10_240.0).OrderByDescending(p => p.WriteRate).Take(5))
@@ -43,7 +44,8 @@ public static class Diagnostics
             items.Add(new AnomalyItem(
                 p.TotalWriteGb >= 200.0 || p.WriteRate >= 25_600.0 ? AnomalySeverity.Critical : AnomalySeverity.Warning,
                 "ProcessWrite",
-                $"{p.Name} (PID {p.Pid}): текущая запись {(p.WriteRate / 1024.0)?.ToString("F1") ?? "н/д"} МБ/с, накоплено {p.TotalWriteGb:F1} ГБ") { Subject = $"{p.Name}/{p.Pid}/{p.StartedAtUtc?.UtcTicks}" });
+                $"{p.Name} (PID {p.Pid}): текущая запись {(p.WriteRate / 1024.0)?.ToString("F1") ?? "н/д"} МБ/с, накоплено {p.TotalWriteGb:F1} ГБ")
+            { Subject = $"{p.Name}/{p.Pid}/{p.StartedAtUtc?.UtcTicks}" });
         }
 
         if (HasCpuSkew(cpu))
@@ -51,7 +53,8 @@ public static class Diagnostics
             items.Add(new AnomalyItem(
                 AnomalySeverity.Warning,
                 "CpuCounter",
-                $"Перекос счётчиков ЦП: ProcTime={cpu.ProcessorTimePct:F0}% vs ProcUtil={cpu.ProcessorUtilityPct:F0}%") { Subject = "machine" });
+                $"Перекос счётчиков ЦП: ProcTime={cpu.ProcessorTimePct:F0}% vs ProcUtil={cpu.ProcessorUtilityPct:F0}%")
+            { Subject = "machine" });
         }
 
         foreach (var p in processes.Where(p => p.PrivateMemoryMb >= 2048.0 && p.PrivateMemoryMb >= p.WorkingSetMb * 2.0).Take(3))
@@ -59,7 +62,8 @@ public static class Diagnostics
             items.Add(new AnomalyItem(
                 AnomalySeverity.Warning,
                 "Memory",
-                $"{p.Name} (PID {p.Pid}): PrivateMemory {p.PrivateMemoryMb:F0} МБ при WorkingSet {p.WorkingSetMb:F0} МБ") { Subject = $"{p.Name}/{p.Pid}/{p.StartedAtUtc?.UtcTicks}" });
+                $"{p.Name} (PID {p.Pid}): PrivateMemory {p.PrivateMemoryMb:F0} МБ при WorkingSet {p.WorkingSetMb:F0} МБ")
+            { Subject = $"{p.Name}/{p.Pid}/{p.StartedAtUtc?.UtcTicks}" });
         }
 
         var oneCore = 100.0 / Math.Max(1, cpu.LogicalProcessors);
@@ -69,7 +73,8 @@ public static class Diagnostics
             items.Add(new AnomalyItem(
                 AnomalySeverity.Warning,
                 "CpuSpinner",
-                $"Процессы с загрузкой ~1 ядра и >512 МБ RAM: {string.Join(", ", heavySpinners.Select(p => $"{p.Name}({p.Pid})"))}") { Subject = "machine" });
+                $"Процессы с загрузкой ~1 ядра и >512 МБ RAM: {string.Join(", ", heavySpinners.Select(p => $"{p.Name}({p.Pid})"))}")
+            { Subject = "machine" });
         }
 
         if (memory.FreeGb < 4.0)

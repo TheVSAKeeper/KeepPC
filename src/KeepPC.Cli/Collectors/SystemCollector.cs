@@ -270,7 +270,8 @@ public static partial class SystemCollector
             after.ProcessCount - before.ProcessCount,
             volDeltas,
             resolved,
-            added) { ChangedAnomalies = changed };
+            added)
+        { ChangedAnomalies = changed };
     }
 
     private static bool SameIssue(AnomalyItem previous, AnomalyItem current)
