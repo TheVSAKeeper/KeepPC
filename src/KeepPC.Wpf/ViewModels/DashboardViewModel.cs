@@ -154,25 +154,6 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
         OnPropertyChanged(nameof(Cards));
     }
 
-    private ProcessorSeries[] ProcessorCharts()
-    {
-        var groups = _shown[^1].Cpu.Topology?.Groups;
-        var series = new Dictionary<(int, int), ProcessorSeries>();
-        for (int i = 0; i < _shown.Length; i++)
-        {
-            foreach (var cpu in _shown[i].Cpu.Processors)
-            {
-                var key = (cpu.Group, cpu.Number);
-                if (!series.TryGetValue(key, out var line))
-                    series[key] = line = new(cpu.Group, cpu.Number, new double?[_shown.Length])
-                    {
-                        Affinity = groups?.FirstOrDefault(g => g.Contains(cpu.Group, cpu.Number))
-                    };
-                line.Values[i] = cpu.BusyPct;
-            }
-        }
-        return series.Values.OrderBy(line => line.Group).ThenBy(line => line.Number).ToArray();
-    }
     private bool _hidden;
     private string? _error;
     private string? _feedback;
@@ -399,13 +380,13 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
         {
             var lines = mode.Split
                 ? ReferenceEquals(Chart?.Values, Selected.Chart.Values) && Chart.Processors.Count > 0
-                    ? Chart.Processors : ProcessorCharts()
+                    ? Chart.Processors : ChartValues.Processors(_shown, Chart)
                 : [];
             Chart = Selected.Chart with { Cursor = Cursor, Processors = lines };
         }
         else
         {
-            Chart = Selected.Plot(_shown, mode, Cursor);
+            Chart = Selected.Plot(_shown, mode, Cursor, Chart);
         }
         var plots = mode.Overview ? Selected.GraphicsPlots : [];
         if (!ReferenceEquals(plots, GraphicsPlots))

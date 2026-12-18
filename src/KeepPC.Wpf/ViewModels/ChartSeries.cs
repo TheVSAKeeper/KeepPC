@@ -14,15 +14,16 @@ public sealed record ChartSeries(string BrushKey, IReadOnlyList<double?> Values,
         if (processor >= 0 && processor < Processors.Count)
         {
             var line = Processors[processor];
-            return $"{Timestamp?.Invoke(index)}   {line.Label}   {Metric.Number(index < line.Values.Length ? line.Values[index] : null)} %";
+            return $"{Timestamp?.Invoke(index)}   {line.Label}   {Metric.Number(index < line.Values.Count ? line.Values[index] : null)} %";
         }
         return $"{Timestamp?.Invoke(index)}   {Label?.Invoke(index)}";
     }
     public IReadOnlyList<ProcessorSeries> Processors { get; init; } = [];
 }
 
-public sealed record ProcessorSeries(int Group, int Number, double?[] Values)
+public sealed record ProcessorSeries(int Group, int Number, IReadOnlyList<double?> Values)
 {
+    internal long LastSeen { get; set; }
     public CoreAffinity? Affinity { get; init; }
     public string Label => (Group == 0 ? $"ЦП {Number}" : $"ЦП {Group}:{Number}") +
         (Affinity is { } core ? $" · Ядро {core.Core}" : "");

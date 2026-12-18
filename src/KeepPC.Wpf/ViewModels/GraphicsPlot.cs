@@ -14,7 +14,7 @@ public sealed partial class GraphicsPlot : ObservableObject
 
     internal void Update(ResourceRow row, HistoryPoint[] points, int cursor)
     {
-        var chart = row.Plot(points, Mode, cursor);
+        var chart = row.Plot(points, Mode, cursor, Chart);
         Chart = Memory ? chart : chart with { Maximum = 100 };
         Value = chart.Values[cursor] == null ? "Нет данных" : Mode.Format(chart.Values[cursor]);
     }

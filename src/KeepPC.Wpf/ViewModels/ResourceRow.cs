@@ -68,9 +68,9 @@ public sealed partial class ResourceRow : ObservableObject
     internal string Reading(HistoryPoint point) => _miniMode.Overview ? Metric.Value(point) :
         $"{_miniMode.Title} · {_miniMode.Format(_miniMode.Read(point))}";
 
-    internal ChartSeries Plot(HistoryPoint[] points, PlotMode mode, int cursor)
+    internal ChartSeries Plot(HistoryPoint[] points, PlotMode mode, int cursor, ChartSeries? previous)
     {
-        var values = points.Select(mode.Read).ToArray();
+        var values = ChartValues.Project(points, mode.Read, previous?.Values);
         return new(Metric.Send != null && mode.Read == Metric.Send ? Themes.ChartPalette.Send : Metric.BrushKey,
             values, [], values.Max() is > 0 and double peak ? peak : 1, cursor)
         {
@@ -96,18 +96,21 @@ public sealed partial class ResourceRow : ObservableObject
     internal void Update(HistoryPoint[] points)
     {
         if (!HasTemperature && Fields.Modes.Find(m => m.Key == "temperature") is { } sensor)
-            HasTemperature = points.Any(p => sensor.Read(p).HasValue);
-        var values = points.Select(Metric.Read).ToArray();
-        var sent = Metric.Send == null ? [] : points.Select(Metric.Send).ToArray();
-        double maximum = sent.Length == 0 ? 100 : Math.Max(1, Math.Max(values.Max() ?? 0, sent.Max() ?? 0));
-        Chart = new(Metric.BrushKey, values, sent, maximum, -1)
+        {
+            int common = (Chart?.Values as ChartValues)?.Overlap(points) ?? 0;
+            for (int i = common; i < points.Length && !HasTemperature; i++) HasTemperature = sensor.Read(points[i]).HasValue;
+        }
+        var values = ChartValues.Project(points, Metric.Read, Chart?.Values);
+        var sent = Metric.Send == null ? null : ChartValues.Project(points, Metric.Send, Chart?.Secondary);
+        double maximum = sent == null ? 100 : Math.Max(1, Math.Max(values.Max() ?? 0, sent.Max() ?? 0));
+        Chart = new(Metric.BrushKey, values, sent is null ? [] : sent, maximum, -1)
         {
             Timestamp = i => points[i].CapturedAtUtc.LocalDateTime.ToString("HH:mm:ss"),
             BreakBefore = i => points[i].StartsCollectorRun || (i > 0 && points[i - 1].SourceSessionId != points[i].SourceSessionId),
-            Label = i => sent.Length == 0
+            Label = i => sent == null
                 ? $"{Title}   {Metric.Value(points[i])}"
                 : $"Приём {Metric.Speed(values[i])}   Отправка {Metric.Speed(sent[i])}"
         };
-        MiniChart = _miniMode.Overview ? Chart : Plot(points, _miniMode, -1);
+        MiniChart = _miniMode.Overview ? Chart : Plot(points, _miniMode, -1, MiniChart);
     }
 }

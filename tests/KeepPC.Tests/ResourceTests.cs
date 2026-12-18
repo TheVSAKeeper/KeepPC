@@ -22,6 +22,44 @@ public sealed class ResourceTests
     }
 
     [Test]
+    public async Task MovingChartsOnlyProjectNewPointsAndKeepPublishedValues()
+    {
+        var points = Report(Guid.NewGuid(), Enumerable.Range(1, 350).ToArray()).Samples.ToArray();
+        int reads = 0;
+        double? Read(KeepPC.Monitor.HistoryPoint point)
+        {
+            reads++;
+            return point.Sequence % 7 == 0 ? null : point.Sequence;
+        }
+        var original = ChartValues.Project(points[..130], Read, null);
+        var chart = original;
+        for (int i = 1; i <= 220; i++)
+            chart = ChartValues.Project(points[i..(i + 130)], Read, chart);
+        await Assert.That(reads).IsEqualTo(350);
+        await Assert.That(original.SequenceEqual(points[..130].Select(Read))).IsTrue();
+        await Assert.That(chart.SequenceEqual(points[220..].Select(Read))).IsTrue();
+        var expanded = ChartValues.Project(points, Read, chart);
+        await Assert.That(expanded.SequenceEqual(points.Select(Read))).IsTrue();
+        var other = ChartValues.Project(points, p => -p.Sequence, expanded);
+        await Assert.That(other[0]).IsEqualTo(-1d);
+    }
+
+    [Test]
+    public async Task ProcessorChartsDropExpiredCoresAndKeepMissingIntervals()
+    {
+        var points = Report(Guid.NewGuid(), 1, 2, 3, 4).Samples.Select(p => p with
+        {
+            Cpu = p.Cpu with { Processors = p.Sequence == 3 ? [] : [new(0, p.Sequence == 1 ? 0 : 1, p.Sequence)] }
+        }).ToArray();
+        var original = ChartValues.Processors(points[..3], null);
+        var chart = new ChartSeries("Chart.Cpu", [], [], 100, -1) { Processors = original };
+        var next = ChartValues.Processors(points[1..], chart);
+        await Assert.That(next.Single().Number).IsEqualTo(1);
+        await Assert.That(next[0].Values.SequenceEqual([2d, null, 4d])).IsTrue();
+        await Assert.That(original[1].Values.SequenceEqual([null, 2d, null])).IsTrue();
+    }
+
+    [Test]
     public async Task ProcessorProbeCreditsOnlyCompleteMatchingIntervals()
     {
         var activity = new ProcessorIntervals();

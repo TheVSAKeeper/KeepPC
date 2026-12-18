@@ -60,7 +60,7 @@ internal sealed class CpuReadingTip : StackPanel
             _topology.Visibility = _topology.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         }
         _time.Text = time;
-        _load.Text = index < line.Values.Length && line.Values[index] is double load ? $"{Metric.Number(load)} %" : "Нет данных";
+        _load.Text = index < line.Values.Count && line.Values[index] is double load ? $"{Metric.Number(load)} %" : "Нет данных";
         ShowActivity(activity);
     }
 
