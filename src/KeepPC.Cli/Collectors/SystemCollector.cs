@@ -27,10 +27,10 @@ public static partial class SystemCollector
         var volumes = CollectVolumes();
         var gpu = CollectGpu();
 
-        var topCpu = sample.Processes.OrderByDescending(p => p.CpuPct).Take(8).ToList();
+        var topCpu = sample.Processes.Where(p => p.CpuRate.HasValue).OrderByDescending(p => p.CpuPct).Take(8).ToList();
         var topIo = sample.Processes
-            .Where(p => p.ReadKbPerSec + p.WriteKbPerSec > 50)
-            .OrderByDescending(p => p.ReadKbPerSec + p.WriteKbPerSec)
+            .Where(p => p.IoRate > 50)
+            .OrderByDescending(p => p.IoRate)
             .Take(8)
             .ToList();
         var topMem = sample.Processes.OrderByDescending(p => p.PrivateMemoryMb).Take(8).ToList();
@@ -79,8 +79,8 @@ public static partial class SystemCollector
         var eventLogs = EventLogCollector.CollectFileSummaries();
 
         var topLiveIo = sample.Processes
-            .Where(p => p.ReadKbPerSec + p.WriteKbPerSec > 50)
-            .OrderByDescending(p => p.ReadKbPerSec + p.WriteKbPerSec)
+            .Where(p => p.IoRate > 50)
+            .OrderByDescending(p => p.IoRate)
             .Take(12)
             .ToList();
         var topCumWrite = sample.Processes
@@ -125,7 +125,7 @@ public static partial class SystemCollector
             .ToList();
 
         var spinners = sample.Processes
-            .Where(p => p.CpuPct >= oneCorePct * 0.85)
+            .Where(p => p.CpuRate >= oneCorePct * 0.85)
             .OrderByDescending(p => p.CpuPct)
             .Take(12)
             .ToList();
@@ -147,7 +147,7 @@ public static partial class SystemCollector
             "Idle", "System", "Registry", "smss", "csrss", "wininit", "winlogon", "explorer", "svchost", "dwm"
         };
         var orphans = sample.Processes
-            .Where(p => !p.ParentAlive && p.ParentPid > 4 && !ignoredOrphanNames.Contains(p.Name) && (p.PrivateMemoryMb >= 20 || p.CpuPct >= 0.5 || IsMonitoredProcess(p.Name)))
+            .Where(p => !p.ParentAlive && p.ParentPid > 4 && !ignoredOrphanNames.Contains(p.Name) && (p.PrivateMemoryMb >= 20 || p.CpuRate >= 0.5 || IsMonitoredProcess(p.Name)))
             .OrderByDescending(p => p.PrivateMemoryMb)
             .Take(15)
             .ToList();

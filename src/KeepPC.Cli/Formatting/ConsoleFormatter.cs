@@ -31,8 +31,8 @@ public static class ConsoleFormatter
         }
 
         AppendAnomalies(sb, r.Anomalies);
-        AppendProcessSection(sb, "Top CPU", r.TopCpu.Take(5), p => $"{p.Name}({p.Pid}) CPU={p.CpuPct:F1}% WS={p.WorkingSetMb:F0}MB PM={p.PrivateMemoryMb:F0}MB");
-        AppendProcessSection(sb, "Top I/O", r.TopIo.Take(5), p => $"{p.Name}({p.Pid}) R={p.ReadKbPerSec:F0}KB/s W={p.WriteKbPerSec:F0}KB/s TotW={p.TotalWriteGb:F2}GB");
+        AppendProcessSection(sb, "Top CPU", r.TopCpu.Take(5), p => $"{p.Name}({p.Pid}) CPU={p.CpuRate?.ToString("F1") ?? "n/a"}% WS={p.WorkingSetMb:F0}MB PM={p.PrivateMemoryMb:F0}MB");
+        AppendProcessSection(sb, "Top I/O", r.TopIo.Take(5), p => $"{p.Name}({p.Pid}) R={p.ReadRate?.ToString("F0") ?? "n/a"}KB/s W={p.WriteRate?.ToString("F0") ?? "n/a"}KB/s TotW={p.TotalWriteGb:F2}GB");
         AppendProcessSection(sb, "Top Cumulative Write", r.TopCumulativeWrite.Take(5), p => $"{p.Name}({p.Pid}) Write={p.TotalWriteGb:F2}GB Read={p.TotalReadGb:F2}GB");
         return sb.ToString().TrimEnd();
     }
@@ -59,7 +59,7 @@ public static class ConsoleFormatter
         }
 
         AppendAnomalies(sb, r.Anomalies);
-        AppendProcessSection(sb, "Top Live I/O", r.TopLiveIo.Take(8), p => $"{p.Name}({p.Pid}) R={p.ReadKbPerSec:F0}KB/s W={p.WriteKbPerSec:F0}KB/s");
+        AppendProcessSection(sb, "Top Live I/O", r.TopLiveIo.Take(8), p => $"{p.Name}({p.Pid}) R={p.ReadRate?.ToString("F0") ?? "n/a"}KB/s W={p.WriteRate?.ToString("F0") ?? "n/a"}KB/s");
         AppendProcessSection(sb, "Top Cumulative Write", r.TopCumulativeWrite.Take(8), p => $"{p.Name}({p.Pid}) Write={p.TotalWriteGb:F2}GB Read={p.TotalReadGb:F2}GB");
         return sb.ToString().TrimEnd();
     }
@@ -74,10 +74,10 @@ public static class ConsoleFormatter
             sb.AppendLine($"  {g.Name} x{g.Count}: PM={g.SumPrivateMemoryMb:F0}MB WS={g.SumWorkingSetMb:F0}MB Handles={g.SumHandles?.ToString() ?? "—"} Threads={g.SumThreads}");
         }
 
-        AppendProcessSection(sb, "Single-core spinners", r.SingleCoreSpinners, p => $"{p.Name}({p.Pid}) CPU={p.CpuPct:F1}% PM={p.PrivateMemoryMb:F0}MB TotW={p.TotalWriteGb:F2}GB");
+        AppendProcessSection(sb, "Single-core spinners", r.SingleCoreSpinners, p => $"{p.Name}({p.Pid}) CPU={p.CpuRate?.ToString("F1") ?? "n/a"}% PM={p.PrivateMemoryMb:F0}MB TotW={p.TotalWriteGb:F2}GB");
         AppendProcessSection(sb, "High Handles/Threads", r.HighHandlesOrThreads, p => $"{p.Name}({p.Pid}) Handles={p.Handles?.ToString() ?? "—"} Threads={p.Threads} PM={p.PrivateMemoryMb:F0}MB");
         AppendProcessSection(sb, "PrivateMemory >> WorkingSet", r.PrivateMemoryOutliers, p => $"{p.Name}({p.Pid}) PM={p.PrivateMemoryMb:F0}MB WS={p.WorkingSetMb:F0}MB");
-        AppendProcessSection(sb, "Orphaned (Parent <DEAD>)", r.OrphanedInteresting, p => $"{p.Name}({p.Pid}) Parent={p.ParentName} PM={p.PrivateMemoryMb:F0}MB CPU={p.CpuPct:F1}%");
+        AppendProcessSection(sb, "Orphaned (Parent <DEAD>)", r.OrphanedInteresting, p => $"{p.Name}({p.Pid}) Parent={p.ParentName} PM={p.PrivateMemoryMb:F0}MB CPU={p.CpuRate?.ToString("F1") ?? "n/a"}%");
         return sb.ToString().TrimEnd();
     }
 

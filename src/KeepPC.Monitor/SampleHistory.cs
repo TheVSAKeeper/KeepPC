@@ -84,9 +84,9 @@ internal sealed class SampleHistory(TimeSpan period, TimeSpan retention, TimePro
             var processes = sample.Processes.Where(p => query.Pid == 0 || p.Pid == query.Pid).ToArray();
             return new HistoryPoint(entry.Sequence, sample.CapturedAtUtc, sample.Elapsed, sample.Cpu,
                 sample.Memory, sample.PhysicalDisks, sample.Processes.Count,
-                processes.Where(p => p.HasCpuRate == true).OrderByDescending(p => p.CpuPct).Take(query.Top).ToArray(),
-                processes.Where(p => p.HasReadRate == true && p.HasWriteRate == true)
-                    .OrderByDescending(p => p.ReadKbPerSec + p.WriteKbPerSec).Take(query.Top).ToArray(),
+                processes.Where(p => p.CpuRate.HasValue).OrderByDescending(p => p.CpuPct).Take(query.Top).ToArray(),
+                processes.Where(p => p.IoRate.HasValue)
+                    .OrderByDescending(p => p.IoRate).Take(query.Top).ToArray(),
                 processes.OrderByDescending(p => p.PrivateMemoryMb)
                     .Take(fullLatestMemory && entry.Sequence == last ? processes.Length : query.Top).ToArray(),
                 Diagnostics.EvaluateSnapshotAnomalies(sample.Cpu, sample.Memory, [], sample.PhysicalDisks, processes))

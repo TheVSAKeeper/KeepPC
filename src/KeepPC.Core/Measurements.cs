@@ -84,6 +84,15 @@ public sealed record ProcessLiveEntry(
     public bool? HasCpuRate { get; init; }
     public bool? HasReadRate { get; init; }
     public bool? HasWriteRate { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public double? CpuRate => HasCpuRate == true ? CpuPct : null;
+    [System.Text.Json.Serialization.JsonIgnore]
+    public double? ReadRate => HasReadRate == true ? ReadKbPerSec : null;
+    [System.Text.Json.Serialization.JsonIgnore]
+    public double? WriteRate => HasWriteRate == true ? WriteKbPerSec : null;
+    [System.Text.Json.Serialization.JsonIgnore]
+    public double? IoRate => ReadRate + WriteRate;
 }
 
 public sealed record ProcessGpu(double Busy, string Engine)

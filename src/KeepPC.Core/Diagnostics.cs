@@ -35,15 +35,15 @@ public static class Diagnostics
             items.Add(new AnomalyItem(
                 d.WriteMbPerSec >= 80.0 ? AnomalySeverity.Critical : AnomalySeverity.Warning,
                 "DiskIO",
-                $"Диск {d.Name}: запись {d.WriteMbPerSec:F1} МБ/с, очередь {d.QueueLength:F0}"));
+                $"Диск {d.Name}: запись {d.WriteMbPerSec?.ToString("F1") ?? "н/д"} МБ/с, очередь {d.QueueLength?.ToString("F0") ?? "н/д"}"));
         }
 
-        foreach (var p in processes.Where(p => p.TotalWriteGb >= 50.0 || p.WriteKbPerSec >= 10_240.0).OrderByDescending(p => p.WriteKbPerSec).Take(5))
+        foreach (var p in processes.Where(p => p.TotalWriteGb >= 50.0 || p.WriteRate >= 10_240.0).OrderByDescending(p => p.WriteRate).Take(5))
         {
             items.Add(new AnomalyItem(
-                p.TotalWriteGb >= 200.0 || p.WriteKbPerSec >= 25_600.0 ? AnomalySeverity.Critical : AnomalySeverity.Warning,
+                p.TotalWriteGb >= 200.0 || p.WriteRate >= 25_600.0 ? AnomalySeverity.Critical : AnomalySeverity.Warning,
                 "ProcessWrite",
-                $"{p.Name} (PID {p.Pid}): текущая запись {p.WriteKbPerSec / 1024.0:F1} МБ/с, накоплено {p.TotalWriteGb:F1} ГБ"));
+                $"{p.Name} (PID {p.Pid}): текущая запись {(p.WriteRate / 1024.0)?.ToString("F1") ?? "н/д"} МБ/с, накоплено {p.TotalWriteGb:F1} ГБ"));
         }
 
         if (HasCpuSkew(cpu))
@@ -63,7 +63,7 @@ public static class Diagnostics
         }
 
         var oneCore = 100.0 / Math.Max(1, cpu.LogicalProcessors);
-        var heavySpinners = processes.Where(p => p.CpuPct >= oneCore * 0.9 && p.Threads <= 8 && p.PrivateMemoryMb >= 512.0).ToList();
+        var heavySpinners = processes.Where(p => p.CpuRate >= oneCore * 0.9 && p.Threads <= 8 && p.PrivateMemoryMb >= 512.0).ToList();
         if (heavySpinners.Count > 0)
         {
             items.Add(new AnomalyItem(
