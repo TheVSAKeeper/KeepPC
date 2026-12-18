@@ -44,8 +44,11 @@ internal readonly struct StoredProcess : IProcessDiagnostics
         Read = 2,
         Write = 4,
         Disk = 8,
-        Network = 16
+        Network = 16,
+        GpuIdle = 32
     }
+
+    private static readonly ProcessGpu IdleGpu = new(0, "");
 
     internal ProcessIdentity Identity { get; }
     internal ProcessGpu? Gpu { get; }
@@ -87,7 +90,8 @@ internal readonly struct StoredProcess : IProcessDiagnostics
             | (entry.TotalReadGb.HasValue ? Present.Read : Present.None)
             | (entry.TotalWriteGb.HasValue ? Present.Write : Present.None)
             | (entry.DiskBytesPerSec.HasValue ? Present.Disk : Present.None)
-            | (entry.NetworkBitsPerSec.HasValue ? Present.Network : Present.None);
+            | (entry.NetworkBitsPerSec.HasValue ? Present.Network : Present.None)
+            | (entry.Gpu is { Busy: 0 } ? Present.GpuIdle : Present.None);
     }
 
     internal ProcessLiveEntry Restore() => new(Pid, Identity.ParentPid, Name, Identity.ParentName,
@@ -95,7 +99,7 @@ internal readonly struct StoredProcess : IProcessDiagnostics
         Threads, _read, _write, _present.HasFlag(Present.Read) ? _totalRead : null, TotalWriteGb)
     {
         StartedAtUtc = StartedAtUtc,
-        Gpu = Gpu,
+        Gpu = _present.HasFlag(Present.GpuIdle) ? IdleGpu : Gpu,
         DiskBytesPerSec = Disk,
         NetworkBitsPerSec = Network,
         HasCpuRate = _availability.Cpu,

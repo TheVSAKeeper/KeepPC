@@ -54,7 +54,7 @@ public sealed class HistoryTests
     }
 
     [Test]
-    public async Task HistoryKeepsOnlyActiveGpuProcessesWithoutChangingLiveZeros()
+    public async Task HistoryDistinguishesIdleGpuFromMissingMeasurements()
     {
         var clock = new Clock();
         var history = new SampleHistory(TimeSpan.FromSeconds(1), TimeSpan.FromMinutes(1), clock);
@@ -63,7 +63,7 @@ public sealed class HistoryTests
         var busy = idle with { Pid = 2, Gpu = new(0.001, "3D") { Adapters = new() { ["a"] = 0, ["b"] = 0.001 } } };
         history.Append(sample with
         {
-            Processes = [idle, busy],
+            Processes = [idle, busy, idle with { Pid = 3, Gpu = null }],
             Devices = new([], [new("a", 0, null), new("b", 15, null)])
         });
         var live = history.Read(new(0, 3, 0), latestOnly: true);
@@ -71,11 +71,16 @@ public sealed class HistoryTests
         clock.Seconds++;
         history.Append(sample);
         var point = history.Read(new(0, 3, 0)).Samples[0];
-        await Assert.That(point.TopMemory.Single(p => p.Pid == idle.Pid).Gpu).IsNull();
+        var zero = point.TopMemory.Single(p => p.Pid == idle.Pid).Gpu;
+        await Assert.That(zero?.Busy).IsEqualTo(0d);
+        await Assert.That(zero!.Adapters).IsEmpty();
+        await Assert.That(point.TopMemory.Single(p => p.Pid == 3).Gpu).IsNull();
         await Assert.That(point.TopGraphics["a"]).IsEmpty();
         await Assert.That(point.TopGraphics["b"].Single()).IsEqualTo(busy);
         var filtered = history.Read(new(0, 3, idle.Pid)).Samples[0];
-        await Assert.That(filtered.TopMemory.Single().Gpu).IsNull();
+        await Assert.That(filtered.TopMemory.Single().Gpu?.Busy).IsEqualTo(0d);
+        await Assert.That(ReferenceEquals(filtered.TopMemory.Single().Gpu, zero)).IsTrue();
+        await Assert.That(history.Read(new(0, 3, 3)).Samples[0].TopMemory.Single().Gpu).IsNull();
         await Assert.That(filtered.Devices).IsEqualTo(point.Devices);
     }
 
