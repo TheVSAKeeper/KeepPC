@@ -161,6 +161,7 @@ public partial class App : Application
                 return;
             }
             ShutdownMode = ShutdownMode.OnMainWindowClose;
+            window.Closed += (_, _) => _logging.CreateLogger<App>().LogInformation("Окно KeepPC закрыто");
             if (seconds == 0)
             {
                 _services.GetRequiredService<PreferencesViewModel>().AdministratorRestartRequested += RestartAsAdministrator;
