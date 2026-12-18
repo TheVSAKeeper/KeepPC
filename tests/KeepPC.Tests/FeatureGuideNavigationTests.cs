@@ -7,6 +7,17 @@ namespace KeepPC.Tests;
 public sealed class FeatureGuideNavigationTests
 {
     [Test]
+    public async Task OnlyMonitoringPagesStayInTheUpperGroup()
+    {
+        PackScheme.Ensure();
+        using var services = App.ConfigureServices(new MemorySettings());
+        var shell = (MonitorShellViewModel)services.GetService(typeof(MonitorShellViewModel))!;
+        var upper = shell.Sections.TakeWhile(item => !item.StartsBottomGroup).Select(item => item.Key);
+        await Assert.That(string.Join(",", upper)).IsEqualTo("monitor,processes,comparison");
+        await Assert.That(shell.Sections.Single(item => item.StartsBottomGroup).Key).IsEqualTo("logs");
+    }
+
+    [Test]
     public async Task AboutOpensFeatureGuideAndRestoresItAsLastPage()
     {
         PackScheme.Ensure();

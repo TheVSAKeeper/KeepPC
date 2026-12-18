@@ -69,7 +69,7 @@ public sealed partial class MonitorShellViewModel : ShellViewModelBase
         Sections.Add(new("Монитор", PackIconLucideKind.Activity, dashboard, key: "monitor"));
         Sections.Add(new("Процессы", PackIconLucideKind.List, processes, key: "processes"));
         Sections.Add(new("Сравнение", PackIconLucideKind.GitCompare, processes.Comparison, key: "comparison"));
-        Sections.Add(new("Логи", PackIconLucideKind.ScrollText, logs, key: "logs"));
+        Sections.Add(new("Логи", PackIconLucideKind.ScrollText, logs, key: "logs") { StartsBottomGroup = true });
         Sections.Add(new("Диагностика", PackIconLucideKind.Gauge, diagnostics, key: "diagnostics"));
         Sections.Add(new("Возможности", PackIconLucideKind.BookOpen, new FeatureGuideViewModel(clipboard, OpenGuideTarget), key: "features"));
         Sections.Add(new("О программе", PackIconLucideKind.Info, about, key: "about"));
