@@ -91,7 +91,7 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
                 var profile = path == null ? new ProcessProfile(null, null, null, [], [], false) :
                     new ProcessProfile(path, "Нет", new(null, "Example Software", "Studio Editor", "3.1"),
                         ["Session  ·  PID 80", "Explorer  ·  PID 100"], ["Renderer  ·  PID 40100", "Worker  ·  PID 40200"], true);
-                var properties = new Views.ProcessPropertiesWindow(window, entry, profile);
+                var properties = new Views.ProcessPropertiesWindow(window, entry, profile, point.CapturedAtUtc);
                 properties.Readings.Update(point.CapturedAtUtc, path == null ? [] : [entry]);
                 if (item.Name == "properties-paused")
                 {

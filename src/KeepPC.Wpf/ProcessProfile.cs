@@ -50,17 +50,17 @@ internal sealed record ProcessProfile(string? Path, string? Isolation, ProcessDe
         }
     }
 
-    internal static ResourceCard[] Statistics(ProcessLiveEntry entry) =>
+    internal static ResourceCard[] Statistics(ProcessLiveEntry entry, string missing) =>
     [
-        new("Процессор", entry.HasCpuRate == true ? $"{entry.CpuPct:0.0} %" : "Нет данных"),
+        new("Процессор", entry.HasCpuRate == true ? $"{entry.CpuPct:0.0} %" : missing),
         new("Рабочий набор", $"{entry.WorkingSetMb:N1} МБ"),
         new("Частная память", $"{entry.PrivateMemoryMb:N1} МБ"),
-        new("Диск", ProcessRate.Bytes(entry.DiskBytesPerSec)),
-        new("Сеть", Metric.Speed(entry.NetworkBitsPerSec)),
-        new("Видеокарта", entry.Gpu is { } gpu ? $"{gpu.Busy:0.0} %" : "Нет данных"),
+        new("Диск", entry.DiskBytesPerSec.HasValue ? ProcessRate.Bytes(entry.DiskBytesPerSec) : missing),
+        new("Сеть", entry.NetworkBitsPerSec.HasValue ? Metric.Speed(entry.NetworkBitsPerSec) : missing),
+        new("Видеокарта", entry.Gpu is { } gpu ? $"{gpu.Busy:0.0} %" : missing),
         new("Потоки", entry.Threads.ToString("N0")),
-        new("Дескрипторы", entry.Handles?.ToString("N0") ?? "Нет данных"),
+        new("Дескрипторы", entry.Handles?.ToString("N0") ?? missing),
         new("Ввод-вывод", entry.HasReadRate == true && entry.HasWriteRate == true
-            ? ProcessRate.Bytes((entry.ReadKbPerSec + entry.WriteKbPerSec) * 1024) : "Нет данных")
+            ? ProcessRate.Bytes((entry.ReadKbPerSec + entry.WriteKbPerSec) * 1024) : missing)
     ];
 }

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using KeepPC.Core;
 using KeepPC.Wpf;
 using KeepPC.Wpf.ViewModels;
@@ -28,9 +29,11 @@ public sealed class ResourceTests
     [Test]
     public async Task PropertyPauseCanBeLatchedWhileShiftIsHeld()
     {
+        using var process = Process.GetCurrentProcess();
         var time = DateTimeOffset.UtcNow;
-        var entry = new ProcessLiveEntry(7, 0, "Test", "", false, 1, 2, 3, null, 1, 0, 0, 0, 0) { StartedAtUtc = time };
-        var readings = new ProcessReadings(entry);
+        var entry = new ProcessLiveEntry(process.Id, 0, "Test", "", false, 1, 2, 3, null, 1, 0, 0, 0, 0)
+        { StartedAtUtc = new DateTimeOffset(process.StartTime) };
+        var readings = new ProcessReadings(entry, time);
         readings.Update(time, [entry]);
         readings.SetShiftPause(true);
         var next = entry with { Threads = 12 };
@@ -41,17 +44,19 @@ public sealed class ResourceTests
         readings.Update(time.AddSeconds(2), []);
         readings.Clear("Нет связи");
         await Assert.That(readings.Paused).IsTrue();
-        await Assert.That(readings.Cards.Count).IsEqualTo(9);
+        await Assert.That(readings.Cards.Single(c => c.Title == "Потоки").Value).IsEqualTo("1");
         readings.TogglePauseCommand.Execute(null);
         await Assert.That(readings.Status).IsEqualTo("Нет связи");
-        await Assert.That(readings.Cards.Count).IsEqualTo(0);
+        await Assert.That(readings.Cards.Count).IsEqualTo(readings.OriginalCards.Length);
+        await Assert.That(readings.Cards.All(c => c.Value == "–")).IsTrue();
         readings.Update(time.AddSeconds(3), [next]);
         await Assert.That(readings.Cards.Single(c => c.Title == "Потоки").Value).IsEqualTo("12");
         await Assert.That(readings.OriginalCards.Single(c => c.Title == "Потоки").Value).IsEqualTo("1");
         readings.Update(time.AddSeconds(4), [entry with { StartedAtUtc = time.AddSeconds(2) }]);
-        await Assert.That(readings.Cards.Count).IsEqualTo(0);
+        await Assert.That(readings.UseOriginal).IsTrue();
+        await Assert.That(readings.CanUseCurrent).IsFalse();
         readings.Update(time.AddSeconds(5), [entry with { StartedAtUtc = null }]);
-        await Assert.That(readings.Cards.Count).IsEqualTo(0);
+        await Assert.That(readings.Cards.Single(c => c.Title == "Потоки").Value).IsEqualTo("12");
     }
 
     [Test]

@@ -23,14 +23,22 @@ public sealed class ProcessPageTests
         var page = new ProcessesViewModel { Grouped = false };
         page.Display([entry], Point, new HashSet<int>());
         var row = page.SelectedRow = page.Rows.Single();
-        page.Display([entry with { TotalReadGb = 55 }], Point, new HashSet<int>());
+        var latest = Point with { CapturedAtUtc = Point.CapturedAtUtc.AddSeconds(1) };
+        page.Display([entry with { TotalReadGb = 55 }], latest, new HashSet<int>());
         await Assert.That(ReferenceEquals(row, page.Rows.Single())).IsTrue();
-        await Assert.That(page.EntryFor(row)!.TotalReadGb).IsEqualTo(55d);
+        var live = page.SampleFor(row)!.Value;
+        await Assert.That(live.Entry.TotalReadGb).IsEqualTo(55d);
+        await Assert.That(live.Time).IsEqualTo(latest.CapturedAtUtc);
+        await Assert.That(live.PreferOriginal).IsFalse();
+        page.SetShiftPause(true);
+        page.Display([entry], Point, new HashSet<int>());
+        await Assert.That(page.SampleFor(row)).IsEqualTo((live.Entry, live.Time, true));
+        page.SetShiftPause(false);
         page.Display([Entry(2, "Browser"), entry with { WorkingSetMb = 500 }], Point, new HashSet<int>());
         await Assert.That(page.SelectedRow!.Memory).IsEqualTo(500d);
         page.Display([entry with { StartedAtUtc = DateTimeOffset.UnixEpoch.AddSeconds(5) }], Point, new HashSet<int>());
         await Assert.That(page.SelectedRow).IsNull();
-        await Assert.That(page.EntryFor(row)).IsNull();
+        await Assert.That(page.SampleFor(row)).IsNull();
     }
 
     [Test]
@@ -89,15 +97,20 @@ public sealed class ProcessPageTests
         page = new ProcessesViewModel(store) { Comparing = true };
         page.Display([b, a], Point, new HashSet<int>());
         page.Search = "1";
+        var column = page.Comparison.Columns[0];
         await Assert.That(page.Comparison.Columns[0].Pid).IsEqualTo(2);
+        await Assert.That(column.Sample).IsEqualTo((b, Point.CapturedAtUtc, false));
         await Assert.That(page.Comparison.Columns[0].Stats.Values[0].Text).IsEqualTo("—");
         await Assert.That(page.Comparison.Columns[1].Stats.Values[0].Highest).IsFalse();
         await Assert.That(page.Comparison.Columns[0].Stats.Values[1].Highest).IsTrue();
         page.PauseCommand.Execute(null);
         page.Display([a], Point, new HashSet<int>());
         await Assert.That(page.Comparing).IsTrue();
+        await Assert.That(column.Sample).IsEqualTo((b, Point.CapturedAtUtc, true));
         page.PauseCommand.Execute(null);
-        page.Display([a with { WorkingSetMb = 100 }, b], Point, new HashSet<int>());
+        var later = Point with { Sequence = 2, CapturedAtUtc = Point.CapturedAtUtc.AddSeconds(1) };
+        page.Display([a with { WorkingSetMb = 100 }, b], later, new HashSet<int>());
+        await Assert.That(column.Sample).IsEqualTo((b, later.CapturedAtUtc, false));
         await Assert.That(page.Comparison.Columns[1].Stats.Values[1].Highest).IsTrue();
         page.Display([a, b with { StartedAtUtc = DateTimeOffset.UtcNow }], Point, new HashSet<int>());
         await Assert.That(page.Comparison.Columns.Count).IsEqualTo(0);

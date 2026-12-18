@@ -156,7 +156,9 @@
           <StackPanel MinWidth="138">
            <Button x:Name="Header" Height="40" Margin="3" Padding="6,0" HorizontalContentAlignment="Stretch"
                    Command="{Binding DataContext.UseBaselineCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding Pid}"
-                   ToolTip="{Binding Label, StringFormat={}Сравнить с {0}}" AutomationProperties.Name="{Binding Label}">
+                   ToolTip="{Binding Label, StringFormat={}Сравнить с {0}}" AutomationProperties.Name="{Binding Label}"
+                   ContextMenuOpening="OpenProcess">
+            <Button.ContextMenu><ContextMenu/></Button.ContextMenu>
             <DockPanel>
              <Grid Height="21" Width="21" VerticalAlignment="Center" Margin="0,0,7,0">
               <Path x:Name="Fallback" Visibility="Collapsed" Stroke="{DynamicResource Fg.Secondary}" Stretch="Uniform" Data="M1,3 H17 V15 H1 Z M1,6 H17" StrokeThickness="1.5"/>

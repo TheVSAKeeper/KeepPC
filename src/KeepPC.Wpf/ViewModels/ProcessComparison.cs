@@ -16,6 +16,7 @@ public sealed partial class ComparisonColumn(string name, int pid) : ObservableO
     public string Name { get; } = name;
     public int Pid { get; } = pid;
     public string Label => $"{Name}  ·  PID {Pid}";
+    internal (ProcessLiveEntry Entry, DateTimeOffset Time, bool PreferOriginal) Sample { get; set; }
     [ObservableProperty] private ImageSource? _icon;
     [ObservableProperty] private ComparisonStats _stats = null!;
 }
@@ -141,7 +142,7 @@ public sealed partial class ProcessComparison : ObservableObject
         Window = Scale = "";
     }
 
-    internal void Observe(ProcessLiveEntry[] entries, HistoryPoint point, IReadOnlyDictionary<int, ProcessDetail> details)
+    internal void Observe(ProcessLiveEntry[] entries, HistoryPoint point, IReadOnlyDictionary<int, ProcessDetail> details, bool paused)
     {
         if (entries.Length < 2) { Reset(); return; }
         if (_frames.Count > 0 && (point.Sequence < _frames[^1].Sequence || point.CapturedAtUtc < _frames[^1].Time))
@@ -154,8 +155,12 @@ public sealed partial class ProcessComparison : ObservableObject
             _baseline = Math.Max(0, Array.FindIndex(_keys, key => $"{key.Pid}:{key.Started}" == saved));
             Columns = entries.Select(e => new ComparisonColumn(e.Name, e.Pid)).ToArray();
         }
-        foreach (var column in Columns)
+        for (int i = 0; i < Columns.Count; i++)
+        {
+            var column = Columns[i];
+            column.Sample = (entries[i], point.CapturedAtUtc, paused);
             if (details.GetValueOrDefault(column.Pid)?.Icon is { } icon) column.Icon = icon;
+        }
         if (_frames.Count > 0 && point.Sequence == _frames[^1].Sequence) _frames.RemoveAt(_frames.Count - 1);
         _frames.RemoveAll(f => point.CapturedAtUtc - f.Time > TimeSpan.FromMinutes(1));
         _frames.Add(new(point.Sequence, point.CapturedAtUtc, Measures.Select(m => entries.Select(m.Read).ToArray()).ToArray()));

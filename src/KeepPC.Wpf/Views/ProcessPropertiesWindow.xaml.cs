@@ -8,17 +8,16 @@ namespace KeepPC.Wpf.Views;
 
 public partial class ProcessPropertiesWindow : Window
 {
-    internal ProcessPropertiesWindow(Window owner, ProcessLiveEntry entry, ProcessProfile profile)
+    internal ProcessPropertiesWindow(Window owner, ProcessLiveEntry entry, ProcessProfile profile,
+        DateTimeOffset? sampleTime = null, bool preferOriginal = false)
     {
         InitializeComponent();
         WindowChromeTheming.Attach(this);
         Owner = owner;
         ProcessName.Text = entry.Name;
-        Readings = new(entry);
+        Readings = new(entry, sampleTime, preferOriginal);
         DataContext = Readings;
         ShiftPause.Attach(this, Readings.SetShiftPause);
-        SourcePicker.ItemsSource = new[] { "Сейчас", "Исходный замер" };
-        SourcePicker.SelectedIndex = profile.Live ? 0 : 1;
         Title = $"Свойства процесса · {entry.Name}";
         AppIcon.Source = profile.File?.Icon;
         if (AppIcon.Source != null) Fallback.Visibility = Visibility.Collapsed;
@@ -81,12 +80,14 @@ public partial class ProcessPropertiesWindow : Window
         return children;
     }
 
-    internal static async Task OpenAsync(DependencyObject source, ProcessLiveEntry entry)
+    internal static async Task OpenAsync(DependencyObject source, ProcessLiveEntry entry,
+        DateTimeOffset? sampleTime = null, bool preferOriginal = false)
     {
         if (Window.GetWindow(source) is not { } owner) return;
         var profile = await Task.Run(() => ProcessProfile.Read(entry));
         if (owner is not MainWindow { IsVisible: true, IsEnabled: true } main) return;
-        var dialog = new ProcessPropertiesWindow(owner, entry, profile);
+        var dialog = new ProcessPropertiesWindow(owner, entry, profile, sampleTime, preferOriginal);
+        if (!profile.Live) dialog.Readings.CheckForExit();
         main.Feed.Readings = dialog.Readings;
         try { dialog.ShowDialog(); }
         finally { main.Feed.Readings = null; }

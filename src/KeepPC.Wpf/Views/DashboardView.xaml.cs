@@ -165,7 +165,8 @@ public partial class DashboardView : UserControl, IView<DashboardViewModel>
 
     private void OpenLeader(object sender, RoutedEventArgs args)
     {
-        if (sender is Button { DataContext: Leader leader }) _ = ProcessPropertiesWindow.OpenAsync(this, leader.Entry);
+        if (sender is Button { DataContext: Leader leader } && DataContext is DashboardViewModel vm)
+            _ = ProcessPropertiesWindow.OpenAsync(this, leader.Entry, vm.LeaderTime, vm.Paused);
     }
 
     private void Pick(object sender, MouseButtonEventArgs e)

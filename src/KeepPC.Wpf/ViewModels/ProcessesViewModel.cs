@@ -86,6 +86,9 @@ public sealed partial class ProcessesViewModel : ObservableObject
         ? _entries.FirstOrDefault(e => e.Pid == pid && e.StartedAtUtc == row.StartedAtUtc && e.Name == row.Name)
         : null;
 
+    internal (ProcessLiveEntry Entry, DateTimeOffset Time, bool PreferOriginal)? SampleFor(ProcessRow row) =>
+        _point is { } point && EntryFor(row) is { } entry ? (entry, point.CapturedAtUtc, Paused) : null;
+
     public ObservableCollection<ProcessRow> Rows { get; } = [];
     public string Status { get; private set; } = "Ожидание замера…";
     public bool Paused => _pause.Paused;
@@ -167,7 +170,7 @@ public sealed partial class ProcessesViewModel : ObservableObject
         {
             Editor.Update(_entries);
             if (!CanCompare) Comparison.ShowWaiting(_selection.WaitingNames);
-            if (_point != null) Comparison.Observe(_selection.Selected(_entries), _point, _details);
+            if (_point != null) Comparison.Observe(_selection.Selected(_entries), _point, _details, Paused);
             Status = $"{(Paused ? "Пауза   ·   " : "")}{_time}   ·   Выбрано процессов: {_selection.LiveCount}{_selection.Waiting}";
             OnPropertyChanged(nameof(Status));
             return;
