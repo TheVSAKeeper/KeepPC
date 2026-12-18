@@ -10,7 +10,7 @@ public static class ProcessRate
 
     public static string Bytes(double? value)
     {
-        if (value is not double rate) return "—";
+        if (value is not double rate) return "–";
         int unit = 0;
         while (rate >= 1024 && unit < Units.Length - 1) { rate /= 1024; unit++; }
         return $"{rate:0.0} {Units[unit]}";

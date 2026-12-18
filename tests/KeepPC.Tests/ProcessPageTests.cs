@@ -100,7 +100,7 @@ public sealed class ProcessPageTests
         var column = page.Comparison.Columns[0];
         await Assert.That(page.Comparison.Columns[0].Pid).IsEqualTo(2);
         await Assert.That(column.Sample).IsEqualTo((b, Point.CapturedAtUtc, false));
-        await Assert.That(page.Comparison.Columns[0].Stats.Values[0].Text).IsEqualTo("—");
+        await Assert.That(page.Comparison.Columns[0].Stats.Values[0].Text).IsEqualTo("–");
         await Assert.That(page.Comparison.Columns[1].Stats.Values[0].Highest).IsFalse();
         await Assert.That(page.Comparison.Columns[0].Stats.Values[1].Highest).IsTrue();
         page.PauseCommand.Execute(null);
@@ -234,7 +234,7 @@ public sealed class ProcessPageTests
         Sample(61, 0);
         await Assert.That(a.Stats.Chart.Maximum).IsEqualTo(10d);
         await Assert.That(a.Stats.Above).IsEqualTo("2 из 2");
-        await Assert.That(b.Stats.Change).IsEqualTo("—");
+        await Assert.That(b.Stats.Change).IsEqualTo("–");
         comparison.MetricIndex = 1;
         await Assert.That(b.Stats.Chart.Maximum).IsEqualTo(200d);
         page = new ProcessesViewModel(settings) { Comparing = true };
@@ -315,7 +315,7 @@ public sealed class ProcessPageTests
             await Assert.That(view.Rows[0].Pid).IsEqualTo("2");
             await Assert.That(view.Rows[0].CanClose).IsFalse();
             await Assert.That(view.Rows[1].CanClose).IsTrue();
-            await Assert.That(view.Rows[2].Cells[0].Text).IsEqualTo("—");
+            await Assert.That(view.Rows[2].Cells[0].Text).IsEqualTo("–");
             view.Grouped = true;
             await Assert.That(view.Rows[1].Cells[0].Text).IsEqualTo("109");
             await Assert.That(view.Rows[1].CanClose).IsFalse();
@@ -456,7 +456,7 @@ public sealed class ProcessPageTests
         page.SortCommand.Execute(key);
         await Assert.That(column.Direction).IsEqualTo(System.ComponentModel.ListSortDirection.Ascending);
         await Assert.That(page.Rows[0].Pid).IsEqualTo("1");
-        await Assert.That(page.Rows[2].CpuText).IsEqualTo("—");
+        await Assert.That(page.Rows[2].CpuText).IsEqualTo("–");
         page.PauseCommand.Execute(null);
         page.Display([], Point, new HashSet<int>());
         await Assert.That(page.Rows.Count).IsEqualTo(0);

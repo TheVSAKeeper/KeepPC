@@ -27,11 +27,11 @@ public sealed partial class ProcessComparison : ObservableObject
     private sealed record Measure(string Key, string Title, string Brush, Func<ProcessLiveEntry, double?> Read,
         Func<double, string> Format, bool Percent = false)
     {
-        public string Text(double? value) => value.HasValue ? Format(value.Value) : "—";
+        public string Text(double? value) => value.HasValue ? Format(value.Value) : "–";
 
         public string Difference(double? delta)
         {
-            if (delta is not double number) return "—";
+            if (delta is not double number) return "–";
             if (number == 0) return "=";
             var magnitude = Math.Abs(number);
             string amount = Percent ? $"{magnitude:0.0} п. п." : Format(magnitude);
@@ -222,10 +222,10 @@ public sealed partial class ProcessComparison : ObservableObject
                 paired++;
                 if (observed > reference) above++;
             }
-            string frequency = index == _baseline ? "—" : paired == 0 ? "—" : $"{above} из {paired}";
+            string frequency = index == _baseline ? "–" : paired == 0 ? "–" : $"{above} из {paired}";
             string heading = index == _baseline ? "Выбранный" : Options.Differences ? "Разница" : "Сейчас";
             Columns[index].Stats = new(index == _baseline, heading, plot, metric.Text(samples.Average()),
-                metric.Text(peak), samples.Length > 1 ? metric.Difference(samples[^1] - samples[0]) : "—", frequency, coverage, rows[index]);
+                metric.Text(peak), samples.Length > 1 ? metric.Difference(samples[^1] - samples[0]) : "–", frequency, coverage, rows[index]);
         }
     }
 }

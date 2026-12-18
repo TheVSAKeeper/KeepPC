@@ -171,7 +171,7 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
     internal bool Disconnected => _error != null;
     public long LastSequence => _report?.LastSequence ?? 0;
     public string Heading => Selected?.Title ?? "Процессор";
-    public string Current => Selected != null && Point != null ? Selected.Mode.Format(Selected.Mode.Read(Point)) : "—";
+    public string Current => Selected != null && Point != null ? Selected.Mode.Format(Selected.Mode.Read(Point)) : "–";
     public int LastIndex => Math.Max(0, _shown.Length - 1);
     public bool Ready => Point != null && _error == null;
     public bool Paused => _pause.Paused;
@@ -403,7 +403,7 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
         Hover(null);
         UpdateLeaders(point, metric);
         var hint = Chart.Processors.Count > 0 ? "Наведите на график, чтобы увидеть номер ЦП и нагрузку. Нажмите для паузы." :
-            metric.Send != null && mode.Overview ? "Сплошная линия показывает приём, пунктирная — отправку." :
+            metric.Send != null && mode.Overview ? "Сплошная линия показывает приём, пунктирная – отправку." :
             "Выберите точку на графике для просмотра процессов.";
         SampleHint = point.Anomalies.Count == 0 ? hint :
             $"{hint}\n\nПредупреждения: {point.Anomalies.Count}\n" +
@@ -433,7 +433,7 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
         {
             Time = (source ?? Chart)?.Reading(i, processor) ?? "";
         }
-        else Time = $"{_shown[0].CapturedAtUtc.LocalDateTime:HH:mm:ss}   —   {_shown[^1].CapturedAtUtc.LocalDateTime:HH:mm:ss}";
+        else Time = $"{_shown[0].CapturedAtUtc.LocalDateTime:HH:mm:ss}   –   {_shown[^1].CapturedAtUtc.LocalDateTime:HH:mm:ss}";
     }
 
     [RelayCommand]

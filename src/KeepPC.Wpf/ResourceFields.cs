@@ -45,7 +45,7 @@ internal sealed class ResourceFields
 
     public ResourceFields(Metric metric)
     {
-        static string Percent(double? value) => value.HasValue ? $"{value:0.0} %" : "—";
+        static string Percent(double? value) => value.HasValue ? $"{value:0.0} %" : "–";
         static string Rate(double? value) => ProcessRate.Bytes(value * 1048576);
         void Field(string key, string title, Func<HistoryPoint, double?> read, string unit, bool visible = true,
             bool plot = true, Func<double?, string>? format = null)
@@ -68,7 +68,7 @@ internal sealed class ResourceFields
             case ResourceKind.Cpu:
                 Field("load", "Загрузка", metric.Read, "%", true, false);
                 Field("frequency", "Частота", p => p.Cpu.FrequencyMhz / 1000, "ГГц",
-                    format: v => v.HasValue ? $"≈ {v:0.00} ГГц" : "—");
+                    format: v => v.HasValue ? $"≈ {v:0.00} ГГц" : "–");
                 Field("temperature", "Макс. температура (Core Temp)", p => p.Cpu.CoreTempMaxC, "°C");
                 Field("utility", "ProcUtil", p => p.Cpu.ProcessorUtilityPct, "%", false);
                 Field("processes", "Процессы", p => p.ProcessCount, "");

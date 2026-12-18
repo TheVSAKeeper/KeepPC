@@ -14,7 +14,7 @@ public sealed partial class ProcessesViewModel : ObservableObject
     private IReadOnlyDictionary<int, string[]> _titles = new Dictionary<int, string[]>();
     private IReadOnlySet<int> _windows = new HashSet<int>();
     private readonly HashSet<string> _expanded = new(StringComparer.OrdinalIgnoreCase);
-    public ProcessTotals Totals { get; private set; } = new("—", "—", "—", "—", "—");
+    public ProcessTotals Totals { get; private set; } = new("–", "–", "–", "–", "–");
     private string _sort = "Name";
     private bool _descending;
     private string _search = "";
@@ -412,11 +412,11 @@ public sealed partial class ProcessesViewModel : ObservableObject
             column.Direction = Direction(column.Key);
             column.Total = column.Key switch
             {
-                "Handles" => ProcessLiveEntry.CountHandles(_entries)?.ToString("N0") ?? "—",
+                "Handles" => ProcessLiveEntry.CountHandles(_entries)?.ToString("N0") ?? "–",
                 "Cpu" => Totals.Cpu,
                 "Memory" => Totals.Memory,
                 "Io" => Totals.Io,
-                "Gpu" => _point?.Devices.Graphics.Max(g => g.BusyPct) is double busy ? $"{busy:0.0}%" : "—",
+                "Gpu" => _point?.Devices.Graphics.Max(g => g.BusyPct) is double busy ? $"{busy:0.0}%" : "–",
                 "Disk" => Totals.Disk,
                 "Network" => Totals.Network,
                 _ => null
@@ -462,7 +462,7 @@ public sealed partial class ProcessesViewModel : ObservableObject
 
     private ProcessCell Cell(ProcessColumn column, ProcessRow row)
     {
-        static string Percent(double? value, double total) => value.HasValue && total > 0 ? $"{100 * value / total:0.0}%" : "—";
+        static string Percent(double? value, double total) => value.HasValue && total > 0 ? $"{100 * value / total:0.0}%" : "–";
         var extra = Extra(column.Key, row.Members);
         var number = extra as double?;
         string? text = column.Key switch
@@ -478,6 +478,6 @@ public sealed partial class ProcessesViewModel : ObservableObject
             _ => extra?.ToString()
         };
         var bar = column.Key switch { "Cpu" => row.CpuBar, "Memory" => row.MemoryBar, "Io" => row.IoBar, _ => 0 };
-        return new(column, text ?? "—", bar, column.Key);
+        return new(column, text ?? "–", bar, column.Key);
     }
 }

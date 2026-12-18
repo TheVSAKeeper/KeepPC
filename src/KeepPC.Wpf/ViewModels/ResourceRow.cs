@@ -88,7 +88,7 @@ public sealed partial class ResourceRow : ObservableObject
     internal Metric Metric { get; }
     public string Title => Metric.Title;
     public string? Subtitle => Metric.Subtitle;
-    [ObservableProperty] private string _value = "—";
+    [ObservableProperty] private string _value = "–";
     [ObservableProperty] private ChartSeries? _chart;
 
     internal bool HasTemperature { get; private set; }
