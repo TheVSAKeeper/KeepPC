@@ -193,8 +193,13 @@ internal sealed class DeviceInventory : IDisposable
     {
         if (!_disks.TryGetValue(disk.Name, out var info))
             _disks[disk.Name] = info = ReadDisk(disk.Name);
-        return disk with { MediaType = info.Media, BusType = info.Bus, CapacityBytes = info.Capacity,
-            TemperatureC = info.Media == "SSD" || info.Bus == "NVMe" ? ReadTemperature(disk.Name) : null };
+        return disk with
+        {
+            MediaType = info.Media,
+            BusType = info.Bus,
+            CapacityBytes = info.Capacity,
+            TemperatureC = info.Media == "SSD" || info.Bus == "NVMe" ? ReadTemperature(disk.Name) : null
+        };
     }
 
     private readonly byte[] _temperature = new byte[512];
