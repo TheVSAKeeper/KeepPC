@@ -5,18 +5,18 @@ namespace KeepPC.Wpf;
 internal sealed record Metric(string Key, string Title, string BrushKey, Func<HistoryPoint, double?> Read,
     Func<HistoryPoint, double?>? Send = null, string? Subtitle = null)
 {
-    internal static string Number(double? value) => value?.ToString("0.#") ?? "—";
+    internal static string Number(double? value) => value?.ToString("0.0") ?? "—";
     internal static string Speed(double? bps) => bps switch
     {
         null => "—",
-        >= 1e9 => $"{bps / 1e9:0.#} Гбит/с",
-        >= 1e6 => $"{bps / 1e6:0.#} Мбит/с",
-        >= 1e3 => $"{bps / 1e3:0.#} кбит/с",
-        _ => $"{bps:0} бит/с"
+        >= 1e9 => $"{bps / 1e9:0.0} Гбит/с",
+        >= 1e6 => $"{bps / 1e6:0.0} Мбит/с",
+        >= 1e3 => $"{bps / 1e3:0.0} кбит/с",
+        _ => $"{bps:0.0} бит/с"
     };
 
     internal string Value(HistoryPoint p) => Send != null ? Speed(Read(p)) :
-        Read(p) is double value ? $"{value:0.#} %" : "—";
+        Read(p) is double value ? $"{value:0.0} %" : "—";
 
     internal static IEnumerable<Metric> Available(HistoryPoint latest)
     {

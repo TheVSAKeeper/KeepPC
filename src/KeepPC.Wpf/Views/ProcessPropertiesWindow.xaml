@@ -1,7 +1,7 @@
 <Window x:Class="KeepPC.Wpf.Views.ProcessPropertiesWindow"
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
- xmlns:ks="https://schemas.keepshell.dev/wpf" xmlns:local="clr-namespace:KeepPC.Wpf"
+ xmlns:views="clr-namespace:KeepPC.Wpf.Views" xmlns:ks="https://schemas.keepshell.dev/wpf" xmlns:local="clr-namespace:KeepPC.Wpf"
  Style="{StaticResource StyledDialog.Window}" Title="Свойства процесса" WindowStartupLocation="CenterOwner"
  ShowInTaskbar="False" Width="570" Height="685" MinWidth="340" MinHeight="320" ResizeMode="CanResize">
  <Window.Resources>
@@ -15,7 +15,7 @@
    <Setter Property="BorderBrush" Value="{DynamicResource Border.Subtle}"/>
    <Setter Property="BorderThickness" Value="1"/>
    <Setter Property="CornerRadius" Value="{DynamicResource Radius.S}"/>
-   <Setter Property="Padding" Value="10,7"/>
+   <Setter Property="Padding" Value="6,5"/>
   </Style>
   <Style x:Key="Branch" TargetType="Expander" BasedOn="{StaticResource Expander.Section}">
    <Setter Property="Template">
@@ -36,11 +36,11 @@
          </ControlTemplate>
         </ToggleButton.Template>
         <DockPanel>
-         <ks:VectorIcon x:Name="Arrow" Kind="ChevronRight" Width="14" Height="14" Foreground="{DynamicResource Fg.Secondary}"/>
+         <ks:VectorIcon x:Name="Arrow" Kind="ChevronRight" Width="11" Height="11" VerticalAlignment="Center" HorizontalAlignment="Center" Foreground="{DynamicResource Fg.Secondary}"/>
          <ContentPresenter ContentSource="Header"/>
         </DockPanel>
        </ToggleButton>
-       <ContentPresenter x:Name="Descendants" Margin="16,0,0,0" Visibility="Collapsed"/>
+       <ContentPresenter x:Name="Descendants" Margin="12,0,0,0" Visibility="Collapsed"/>
       </StackPanel>
       <ControlTemplate.Triggers>
        <Trigger Property="IsExpanded" Value="True">
@@ -58,7 +58,7 @@
       <Border Style="{StaticResource Group}" Padding="8,4" Margin="0,0,4,4">
        <StackPanel>
         <TextBlock Text="{Binding Title}" Style="{StaticResource Monitor.Sub}" TextWrapping="Wrap"/>
-        <TextBlock Text="{Binding Value}" FontSize="{DynamicResource Font.Size.L}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+        <TextBlock ToolTip="{Binding Value}" TextTrimming="CharacterEllipsis" Typography.NumeralAlignment="Tabular" Text="{Binding Value}" FontSize="{DynamicResource Font.Size.L}" FontWeight="SemiBold" TextWrapping="NoWrap"/>
        </StackPanel>
       </Border>
      </DataTemplate></Setter.Value></Setter>
@@ -97,22 +97,32 @@
     <TextBlock Text="Расположение файла" Style="{StaticResource Section}"/>
     <TextBox x:Name="ImagePath" AutomationProperties.Name="Путь к исполняемому файлу" IsReadOnly="True" TextWrapping="Wrap"
              Padding="8,6" Background="{DynamicResource Bg.Surface}" Foreground="{DynamicResource Fg.Primary}" BorderBrush="{DynamicResource Border.Subtle}"/>
-    <Expander x:Name="Hierarchy" Header="Дерево процессов" Style="{StaticResource Expander.Section}" IsExpanded="True" Margin="0,10,0,0">
-    <Border Style="{StaticResource Group}">
+    <Expander x:Name="Hierarchy" Style="{StaticResource Branch}" IsExpanded="True" Margin="0,10,0,0">
+    <Expander.Header><TextBlock Text="Дерево процессов" Style="{StaticResource Section}" Margin="5,2,0,2"/></Expander.Header>
+    <Border Style="{StaticResource Group}" Margin="-12,2,0,0">
      <StackPanel>
       <TextBlock x:Name="ParentAtSample" Style="{StaticResource Monitor.Sub}" TextWrapping="Wrap"/>
       <StackPanel x:Name="Tree" Margin="0,4,0,0"/>
      </StackPanel>
     </Border>
     </Expander>
-    <DockPanel Margin="0,6,0,6">
-     <TextBlock Text="Ресурсы" Style="{StaticResource Section}" Margin="0,0,10,0"/>
-     <TextBlock Text="{Binding Status}" Style="{StaticResource Monitor.Sub}" VerticalAlignment="Center" TextWrapping="Wrap"/>
-    </DockPanel>
-    <ItemsControl ItemsSource="{Binding Cards}" Style="{StaticResource Cards}"/>
-    <Expander x:Name="Snapshot" Header="Исходный замер" Style="{StaticResource Expander.Section}" Margin="0,6,0,0">
-     <ItemsControl x:Name="Statistics" Style="{StaticResource Cards}"/>
-    </Expander>
+    <WrapPanel Margin="0,10,0,6">
+     <TextBlock Text="Ресурсы" Style="{StaticResource Section}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+     <views:RequiredSegments x:Name="SourcePicker" Style="{StaticResource Monitor.Segments}" VerticalAlignment="Center" AutomationProperties.Name="Источник показателей"/>
+     <TextBlock Text="{Binding Status}" Margin="8,0,0,0" TextWrapping="Wrap">
+      <TextBlock.Style><Style TargetType="TextBlock" BasedOn="{StaticResource Monitor.Sub}">
+       <Style.Triggers><DataTrigger Binding="{Binding SelectedIndex, ElementName=SourcePicker}" Value="1"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers>
+      </Style></TextBlock.Style>
+     </TextBlock>
+    </WrapPanel>
+    <ItemsControl>
+     <ItemsControl.Style><Style TargetType="ItemsControl" BasedOn="{StaticResource Cards}">
+      <Setter Property="ItemsSource" Value="{Binding Cards}"/>
+      <Style.Triggers><DataTrigger Binding="{Binding SelectedIndex, ElementName=SourcePicker}" Value="1">
+       <Setter Property="ItemsSource" Value="{Binding OriginalCards}"/>
+      </DataTrigger></Style.Triggers>
+     </Style></ItemsControl.Style>
+    </ItemsControl>
    </StackPanel>
   </ScrollViewer>
  </DockPanel>

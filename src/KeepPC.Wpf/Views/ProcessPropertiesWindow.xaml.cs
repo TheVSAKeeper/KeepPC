@@ -17,7 +17,8 @@ public partial class ProcessPropertiesWindow : Window
         Readings = new(entry);
         DataContext = Readings;
         ShiftPause.Attach(this, Readings.SetShiftPause);
-        Snapshot.IsExpanded = !profile.Live;
+        SourcePicker.ItemsSource = new[] { "Сейчас", "Исходный замер" };
+        SourcePicker.SelectedIndex = profile.Live ? 0 : 1;
         Title = $"Свойства процесса · {entry.Name}";
         AppIcon.Source = profile.File?.Icon;
         if (AppIcon.Source != null) Fallback.Visibility = Visibility.Collapsed;
@@ -38,13 +39,12 @@ public partial class ProcessPropertiesWindow : Window
         if (profile.Children.Count > 0)
         {
             var children = AddBranch(branch, selected, true);
-            foreach (string child in profile.Children) children.Children.Add(Label(child));
+            foreach (string child in profile.Children) children.Children.Add(Label(child, leaf: true));
         }
-        else branch.Children.Add(Label(selected, true));
+        else branch.Children.Add(Label(selected, true, leaf: true));
         Status.Text = profile.Live
             ? $"Дочерние процессы при открытии · {profile.Children.Count}   ·   Изоляция {profile.Isolation ?? "неизвестна"}"
             : "Текущая иерархия недоступна. Показаны сведения из замера.";
-        Statistics.ItemsSource = ProcessProfile.Statistics(entry);
     }
 
     internal ProcessReadings Readings { get; }
@@ -56,9 +56,9 @@ public partial class ProcessPropertiesWindow : Window
             buttons.Children.Insert(0, (Button)FindResource("PauseButton"));
     }
 
-    private static TextBlock Label(string text, bool current = false)
+    private static TextBlock Label(string text, bool current = false, bool leaf = false)
     {
-        var label = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(4, 2, 0, 2) };
+        var label = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(leaf ? 17 : 4, 1, 0, 1), VerticalAlignment = VerticalAlignment.Center };
         if (current)
         {
             label.FontWeight = FontWeights.SemiBold;

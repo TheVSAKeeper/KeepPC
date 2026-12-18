@@ -45,7 +45,7 @@ public sealed class ShellTests
         };
         dashboard.Display(report with { Samples = [point] });
         await Assert.That(dashboard.Rows.Count).IsEqualTo(6);
-        await Assert.That(dashboard.Rows.Single(r => r.Subtitle == "Card").Value).Contains("37 °C");
+        await Assert.That(dashboard.Rows.Single(r => r.Subtitle == "Card").Value).Contains($"{37:0.0} °C");
         await Assert.That(dashboard.Rows.Any(r => r.Subtitle == "SSD (NVMe)")).IsTrue();
         await Assert.That(dashboard.Rows.Any(r => r.Title == "LAN")).IsTrue();
         await Assert.That(dashboard.Rows.Any(r => r.Title == "Unknown")).IsTrue();
@@ -135,10 +135,10 @@ public sealed class ShellTests
         reopened.Display(report);
         await Assert.That(reopened.Rows[2].MiniOverride).IsFalse();
         await Assert.That(reopened.Rows[2].ShowValue).IsFalse();
-        await Assert.That(reopened.Rows[2].Value).Contains("8 МБ/с");
+        await Assert.That(reopened.Rows[2].Value).Contains($"{8:0.0} МБ/с");
         await Assert.That(reopened.Rows[3].MiniOverride).IsNull();
         await Assert.That(reopened.Rows[3].ShowValue).IsTrue();
-        await Assert.That(reopened.Rows[3].Value).IsEqualTo("25 %");
+        await Assert.That(reopened.Rows[3].Value).IsEqualTo($"{25:0.0} %");
     }
 
     [Test]
@@ -155,13 +155,13 @@ public sealed class ShellTests
         });
         dashboard.Selected = dashboard.Rows.Single(r => r.Title == "LAN");
         dashboard.Seek(0);
-        await Assert.That(dashboard.Chart!.Reading(1)).Contains("Приём 2 кбит/с   Отправка 6 кбит/с");
+        await Assert.That(dashboard.Chart!.Reading(1)).Contains($"Приём {2:0.0} кбит/с   Отправка {6:0.0} кбит/с");
         dashboard.CycleMode(-1);
-        await Assert.That(dashboard.Current).IsEqualTo("4 кбит/с");
+        await Assert.That(dashboard.Current).IsEqualTo($"{4:0.0} кбит/с");
         dashboard.CycleMode(-1);
         await Assert.That(dashboard.ModeLabel).IsEqualTo("Отправка");
         await Assert.That(dashboard.Chart!.Maximum).IsEqualTo(6000d);
-        await Assert.That(dashboard.Chart.Reading(1)).Contains("Отправка   6 кбит/с");
+        await Assert.That(dashboard.Chart.Reading(1)).Contains($"Отправка   {6:0.0} кбит/с");
         await Assert.That(dashboard.Cursor).IsEqualTo(0);
         await Assert.That(dashboard.Paused).IsTrue();
         dashboard.CycleMode(1);
@@ -190,12 +190,12 @@ public sealed class ShellTests
         reopened.Display(report);
         await Assert.That(reopened.Selected).IsEqualTo(reopened.Rows[^1]);
         reopened.Seek(0);
-        await Assert.That(reopened.Cards.Single(c => c.Title == "Суммарно").Value).IsEqualTo("3 МБ/с");
+        await Assert.That(reopened.Cards.Single(c => c.Title == "Суммарно").Value).IsEqualTo($"{3:0.0} МБ/с");
         await Assert.That(reopened.Cards.Any(c => c.Title == "Запись")).IsFalse();
         reopened.CycleMode(1);
-        await Assert.That(reopened.Current).IsEqualTo("1 МБ/с");
+        await Assert.That(reopened.Current).IsEqualTo($"{1:0.0} МБ/с");
         reopened.Seek(1);
-        await Assert.That(reopened.Current).IsEqualTo("2 МБ/с");
+        await Assert.That(reopened.Current).IsEqualTo($"{2:0.0} МБ/с");
         reopened.CycleMode(-1);
         reopened.CycleMode(-1);
         await Assert.That(reopened.ModeLabel).IsEqualTo("Суммарно");
@@ -224,7 +224,7 @@ public sealed class ShellTests
         dashboard.CopyCommand.Execute(null);
         await Assert.That(clipboard.Text).IsNull();
         dashboard.TogglePauseCommand.Execute(null);
-        await Assert.That(dashboard.Current).IsEqualTo("4 %");
+        await Assert.That(dashboard.Current).IsEqualTo($"{4:0.0} %");
         await Assert.That(dashboard.Chart!.Values.Count).IsEqualTo(3);
     }
 
@@ -239,7 +239,7 @@ public sealed class ShellTests
         dashboard.Display(Report(Guid.NewGuid(), 1));
         await Assert.That(dashboard.Paused).IsFalse();
         await Assert.That(dashboard.CanCopy).IsTrue();
-        await Assert.That(dashboard.Current).IsEqualTo("1 %");
+        await Assert.That(dashboard.Current).IsEqualTo($"{1:0.0} %");
     }
 
     [Test]
@@ -253,14 +253,14 @@ public sealed class ShellTests
         dashboard.Display(Report(id, 1, 2));
         shell.ShiftHeld = true;
         dashboard.Display(Report(id, 1, 2, 3));
-        await Assert.That(dashboard.Current).IsEqualTo("2 %");
+        await Assert.That(dashboard.Current).IsEqualTo($"{2:0.0} %");
         shell.ShiftHeld = false;
-        await Assert.That(dashboard.Current).IsEqualTo("3 %");
+        await Assert.That(dashboard.Current).IsEqualTo($"{3:0.0} %");
         shell.ShiftHeld = true;
         dashboard.Seek(0);
         shell.ShiftHeld = false;
         await Assert.That(dashboard.Paused).IsTrue();
-        await Assert.That(dashboard.Current).IsEqualTo("1 %");
+        await Assert.That(dashboard.Current).IsEqualTo($"{1:0.0} %");
     }
 
     [Test]

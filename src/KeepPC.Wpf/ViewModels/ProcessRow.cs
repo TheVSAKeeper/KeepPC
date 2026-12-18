@@ -17,7 +17,7 @@ public sealed record ProcessRow(string Name, string? Pid, double? Cpu, double? M
     public double IoBar { get; init; }
     public string? ExpandLabel => Group == null ? null : $"{(Expanded ? "Свернуть" : "Развернуть")} {(Pid == null ? "группу" : "окна")} {Name}";
     public bool Heading => Memory == null;
-    public string? CpuText => Heading ? null : Cpu is null ? Metric.Number(null) : $"{Cpu:0.#} %";
+    public string? CpuText => Heading ? null : Cpu is null ? Metric.Number(null) : $"{Cpu:0.0} %";
     public ImageSource? Icon { get; init; }
     public IReadOnlyList<ProcessCell> Cells { get; init; } = [];
     public IReadOnlyList<ProcessLiveEntry> Members { get; init; } = [];

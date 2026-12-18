@@ -358,12 +358,12 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
         EmptyLeaders = entries.Count == 0 ? "Нет данных за этот замер" : "Нет активности";
         Leaders = metric.BrushKey switch
         {
-            "Chart.Memory" => entries.Where(p => p.PrivateMemoryMb > 0).Select(p => new Leader(p, $"{p.PrivateMemoryMb:N0} МБ")).ToArray(),
+            "Chart.Memory" => entries.Where(p => p.PrivateMemoryMb > 0).Select(p => new Leader(p, $"{p.PrivateMemoryMb:N1} МБ")).ToArray(),
             "Chart.Disk" => entries.Where(p => p.DiskBytesPerSec > 0).Select(p => new Leader(p, ProcessRate.Bytes(p.DiskBytesPerSec))).ToArray(),
             "Chart.Receive" => entries.Where(p => p.NetworkBitsPerSec > 0).Select(p => new Leader(p, Metric.Speed(p.NetworkBitsPerSec))).ToArray(),
             "Chart.Graphics" => entries.Where(p => p.Gpu?.Adapters.GetValueOrDefault(metric.Key) > 0)
                 .Select(p => new Leader(p, $"{Metric.Number(p.Gpu!.Adapters[metric.Key])} %")).ToArray(),
-            _ => entries.Where(p => p.CpuPct > 0).Select(p => new Leader(p, $"{p.CpuPct:0.#} %")).ToArray()
+            _ => entries.Where(p => p.CpuPct > 0).Select(p => new Leader(p, $"{p.CpuPct:0.0} %")).ToArray()
         };
     }
 
@@ -385,7 +385,7 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
             row.Value = row.Reading(point);
             if (row.MiniKey == "overview" && row.Metric.BrushKey == "Chart.Graphics" &&
                 point.Devices.Graphics.FirstOrDefault(g => g.Id == row.Metric.Key)?.TemperatureC is double c)
-                row.Value += $" · {c:0} °C";
+                row.Value += $" · {c:0.0} °C";
         }
         if (!Available(Selected.Mode)) Selected.ModeIndex = Selected.Fields.Modes.FindIndex(m => m.Overview);
         var mode = Selected.Mode;

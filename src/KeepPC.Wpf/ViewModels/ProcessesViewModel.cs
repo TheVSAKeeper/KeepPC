@@ -413,7 +413,7 @@ public sealed partial class ProcessesViewModel : ObservableObject
                 "Cpu" => Totals.Cpu,
                 "Memory" => Totals.Memory,
                 "Io" => Totals.Io,
-                "Gpu" => _point?.Devices.Graphics.Max(g => g.BusyPct) is double busy ? $"{busy:0}%" : "—",
+                "Gpu" => _point?.Devices.Graphics.Max(g => g.BusyPct) is double busy ? $"{busy:0.0}%" : "—",
                 "Disk" => Totals.Disk,
                 "Network" => Totals.Network,
                 _ => null
@@ -459,7 +459,7 @@ public sealed partial class ProcessesViewModel : ObservableObject
 
     private ProcessCell Cell(ProcessColumn column, ProcessRow row)
     {
-        static string Percent(double? value, double total) => value.HasValue && total > 0 ? $"{100 * value / total:0.##}%" : "—";
+        static string Percent(double? value, double total) => value.HasValue && total > 0 ? $"{100 * value / total:0.0}%" : "—";
         var extra = Extra(column.Key, row.Members);
         var number = extra as double?;
         string? text = column.Key switch
@@ -470,7 +470,7 @@ public sealed partial class ProcessesViewModel : ObservableObject
             "Io" => ProcessRate.Bytes(row.Io * 1024),
             "Disk" => column.Percent ? Percent(number, _diskTotal) : ProcessRate.Bytes(number),
             "Network" => column.Percent ? Percent(number, _networkTotal) : Metric.Speed(number),
-            "Gpu" when number != null => $"{number:0.#}%",
+            "Gpu" when number != null => $"{number:0.0}%",
             "Power" or "Trend" when number != null => $"{number:N1} Мтакт/с",
             _ => extra?.ToString()
         };

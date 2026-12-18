@@ -42,6 +42,19 @@
                  AutomationProperties.Name="Разница" ToolTip="Показать разницу с выбранным процессом">
     <ks:VectorIcon Kind="GitCompare" VerticalAlignment="Center"/>
    </ToggleButton>
+   <DockPanel DockPanel.Dock="Left" Margin="0,0,5,0" DataContext="{Binding DataContext.Processes, RelativeSource={RelativeSource AncestorType=Window}}"
+              Visibility="{Binding HasComparison, Converter={StaticResource BoolToVisibility}}">
+    <ToggleButton Style="{StaticResource ToggleButton.Toolbar}" IsChecked="{Binding Editor.Expanded}" ToolTip="Состав сравнения" AutomationProperties.Name="Состав сравнения" Padding="7,4">
+     <StackPanel Orientation="Horizontal">
+      <ks:VectorIcon Kind="ListTree" Width="15" Height="15" VerticalAlignment="Center"/>
+      <TextBlock Text="{Binding Editor.Members.Length}" Margin="5,0,0,0" VerticalAlignment="Center"/>
+     </StackPanel>
+    </ToggleButton>
+    <Button Margin="4,0,0,0" Command="{Binding ClearComparisonCommand}" ToolTip="Очистить сравнение" AutomationProperties.Name="Очистить сравнение" Padding="6,4"
+            Visibility="{Binding Editor.Expanded, Converter={StaticResource BoolToVisibility}}">
+     <ks:VectorIcon Kind="X" Width="12" Height="12"/>
+    </Button>
+   </DockPanel>
    <Grid Visibility="{Binding Ready, Converter={StaticResource BoolToVisibility}}">
     <DockPanel Visibility="{Binding Options.ShowTrend, Converter={StaticResource BoolToVisibility}}">
        <TextBlock DockPanel.Dock="Right" Text="с" VerticalAlignment="Center" Margin="5,0,2,0"/>
@@ -60,17 +73,11 @@
   <Grid>
   <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
    <StackPanel>
-    <StackPanel Margin="0,2,0,8" DataContext="{Binding DataContext.Processes.Editor, RelativeSource={RelativeSource AncestorType=Window}}">
+    <StackPanel Margin="0,0,0,3" DataContext="{Binding DataContext.Processes.Editor, RelativeSource={RelativeSource AncestorType=Window}}">
      <StackPanel.Style><Style TargetType="StackPanel"><Style.Triggers>
       <DataTrigger Binding="{Binding Members.Length}" Value="0"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
      </Style.Triggers></Style></StackPanel.Style>
-     <ToggleButton IsChecked="{Binding Expanded}" Style="{StaticResource ToggleButton.Toolbar}" HorizontalAlignment="Left" Padding="8,5" AutomationProperties.Name="Состав сравнения">
-      <StackPanel Orientation="Horizontal">
-       <ks:VectorIcon Kind="ListTree" Width="16" Height="16" Margin="0,0,6,0"/>
-       <TextBlock Text="Состав сравнения"/>
-      </StackPanel>
-     </ToggleButton>
-     <StackPanel x:Name="EditorPanel" Margin="4,6,4,0" Visibility="{Binding Expanded, Converter={StaticResource BoolToVisibility}}">
+     <StackPanel x:Name="EditorPanel" Visibility="{Binding Expanded, Converter={StaticResource BoolToVisibility}}">
       <ItemsControl ItemsSource="{Binding Members}">
        <ItemsControl.ItemTemplate><DataTemplate>
         <DockPanel Margin="0,2">
@@ -106,10 +113,9 @@
         </ListBox>
        </StackPanel>
       </Border>
-      <Button Content="Очистить сравнение" Command="{Binding DataContext.Processes.ClearComparisonCommand, RelativeSource={RelativeSource AncestorType=Window}}" HorizontalAlignment="Left" Margin="0,5"/>
      </StackPanel>
     </StackPanel>
-    <StackPanel Margin="0,20,0,0">
+    <StackPanel Margin="0,6,0,0">
      <StackPanel.Style><Style TargetType="StackPanel"><Style.Triggers>
       <DataTrigger Binding="{Binding Ready}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
      </Style.Triggers></Style></StackPanel.Style>

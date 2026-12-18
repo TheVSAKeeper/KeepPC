@@ -211,12 +211,12 @@ public sealed class ProcessPageTests
         var a = comparison.Columns[0];
         var b = comparison.Columns[1];
         await Assert.That(b.Stats.Above).IsEqualTo("1 из 2");
-        await Assert.That(b.Stats.Change).IsEqualTo("−35 п. п.");
+        await Assert.That(b.Stats.Change).IsEqualTo($"−{35:0.0} п. п.");
         await Assert.That(b.Stats.Chart.Values.Count).IsEqualTo(4);
         await Assert.That(b.Stats.Chart.Values[2]).IsNull();
         await Assert.That(a.Stats.Chart.Maximum).IsEqualTo(40d);
         comparison.UseBaselineCommand.Execute(20);
-        await Assert.That(a.Stats.Values[0].Difference).IsEqualTo("+5 п. п.");
+        await Assert.That(a.Stats.Values[0].Difference).IsEqualTo($"+{5:0.0} п. п.");
         await Assert.That(b.Stats.Baseline).IsTrue();
         Sample(61, 0);
         await Assert.That(a.Stats.Chart.Maximum).IsEqualTo(10d);
@@ -267,11 +267,11 @@ public sealed class ProcessPageTests
         await Assert.That(view.Options.Seconds).IsEqualTo(15);
         await Assert.That(view.Options.ShowTrend).IsFalse();
         await Assert.That(view.Options.Compact).IsTrue();
-        await Assert.That(view.Columns[0].Stats.Values[0].Display).IsEqualTo("−10 п. п.");
-        await Assert.That(view.Columns[1].Stats.Values[0].Display).IsEqualTo("20 %");
+        await Assert.That(view.Columns[0].Stats.Values[0].Display).IsEqualTo($"−{10:0.0} п. п.");
+        await Assert.That(view.Columns[1].Stats.Values[0].Display).IsEqualTo($"{20:0.0} %");
         view.Options.ResetCommand.Execute(null);
         await Assert.That(view.VisibleMetrics.Count).IsEqualTo(8);
-        await Assert.That(view.Columns[0].Stats.Values[0].Display).IsEqualTo("10 %");
+        await Assert.That(view.Columns[0].Stats.Values[0].Display).IsEqualTo($"{10:0.0} %");
         await Assert.That(view.Options.ShowTrend).IsTrue();
     }
 
@@ -316,13 +316,13 @@ public sealed class ProcessPageTests
     }
 
     [Test]
-    [Arguments(0d, "0 Б/с")]
-    [Arguments(512d, "512 Б/с")]
-    [Arguments(1024d, "1 КБ/с")]
-    [Arguments(1048576d, "1 МБ/с")]
-    [Arguments(1073741824d, "1 ГБ/с")]
-    public async Task RatesChooseUnits(double value, string expected) =>
-        await Assert.That(ProcessRate.Bytes(value)).IsEqualTo(expected);
+    [Arguments(0d, 0d, "Б/с")]
+    [Arguments(512d, 512d, "Б/с")]
+    [Arguments(1024d, 1d, "КБ/с")]
+    [Arguments(1048576d, 1d, "МБ/с")]
+    [Arguments(1073741824d, 1d, "ГБ/с")]
+    public async Task RatesChooseUnits(double value, double amount, string unit) =>
+        await Assert.That(ProcessRate.Bytes(value)).IsEqualTo($"{amount:0.0} {unit}");
 
     [Test]
     public async Task ColumnSelectionSurvivesReopeningAndUsesNumericSort()
@@ -340,7 +340,7 @@ public sealed class ProcessPageTests
             Point, new HashSet<int>());
         page.SortCommand.Execute("Disk");
         await Assert.That(page.Rows[0].Pid).IsEqualTo("2");
-        await Assert.That(page.Rows[0].Cells.Single(c => c.Key == "Disk").Text).IsEqualTo("75%");
+        await Assert.That(page.Rows[0].Cells.Single(c => c.Key == "Disk").Text).IsEqualTo($"{75:0.0}%");
         page.Columns.Single(c => c.Key == "Disk").Visible = false;
         await Assert.That(page.NameDirection).IsNotNull();
     }
@@ -358,9 +358,9 @@ public sealed class ProcessPageTests
         var second = Entry(2, "app") with { DiskBytesPerSec = 2048 };
         string? Value(string key) => page.Rows.Single(r => !r.Heading).Cells.Single(c => c.Key == key).Text;
         page.Display([first], Point, new HashSet<int>());
-        await Assert.That(Value("Network")).IsEqualTo("0 бит/с");
+        await Assert.That(Value("Network")).IsEqualTo($"{0:0.0} бит/с");
         page.Display([first, second], Point, new HashSet<int>());
-        await Assert.That(Value("Disk")).IsEqualTo("3 КБ/с");
+        await Assert.That(Value("Disk")).IsEqualTo($"{3:0.0} КБ/с");
         await Assert.That(Value("Network")).IsEqualTo(Metric.Number(null));
     }
 
@@ -372,10 +372,10 @@ public sealed class ProcessPageTests
         page.Search = "a";
         page.PauseCommand.Execute(null);
         page.Display([], Point with { Cpu = new(80, null, null, 8) }, new HashSet<int>());
-        await Assert.That(page.Totals.Cpu).IsEqualTo("14%");
-        await Assert.That(page.Totals.Memory).IsEqualTo("50%");
-        await Assert.That(page.Totals.Io).IsEqualTo("6 КБ/с");
-        await Assert.That(page.Totals.Devices).IsEqualTo("Диск 27%    Сеть 1 кбит/с");
+        await Assert.That(page.Totals.Cpu).IsEqualTo($"{14:0.0}%");
+        await Assert.That(page.Totals.Memory).IsEqualTo($"{50:0.0}%");
+        await Assert.That(page.Totals.Io).IsEqualTo($"{6:0.0} КБ/с");
+        await Assert.That(page.Totals.Devices).IsEqualTo($"Диск {27:0.0}%    Сеть {1:0.0} кбит/с");
     }
 
     [Test]

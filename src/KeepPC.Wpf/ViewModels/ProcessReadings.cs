@@ -15,6 +15,7 @@ internal sealed partial class ProcessReadings(ProcessLiveEntry original) : Obser
     public bool Paused => _pause.Paused;
     public string PauseLabel => _pause.Label;
     public string Status => Paused ? $"Пауза   ·   {_status}" : _status;
+    public ResourceCard[] OriginalCards { get; } = ProcessProfile.Statistics(original);
     public ObservableCollection<ResourceCard> Cards { get; } = [];
 
     [RelayCommand]

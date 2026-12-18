@@ -33,14 +33,14 @@ public sealed partial class ProcessComparison : ObservableObject
             if (delta is not double number) return "—";
             if (number == 0) return "=";
             var magnitude = Math.Abs(number);
-            string amount = Percent ? $"{magnitude:0.##} п. п." : Format(magnitude);
+            string amount = Percent ? $"{magnitude:0.0} п. п." : Format(magnitude);
             return (number > 0 ? "+" : "−") + amount;
         }
     }
 
     private static string Memory(double n) => $"{n:N1} МБ";
     private static string Rate(double n) => ProcessRate.Bytes(n);
-    private static string Percent(double n) => $"{n:0.##} %";
+    private static string Percent(double n) => $"{n:0.0} %";
     private static readonly Measure[] Measures =
     [
         new("cpu", "ЦП", "Chart.Cpu", e => e.HasCpuRate == true ? e.CpuPct : null, Percent, true),

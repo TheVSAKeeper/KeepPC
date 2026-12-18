@@ -43,12 +43,18 @@ internal sealed class ResourceFields
 
     public ResourceFields(Metric metric)
     {
-        static string Percent(double? value) => value.HasValue ? $"{value:0.#} %" : "—";
+        static string Percent(double? value) => value.HasValue ? $"{value:0.0} %" : "—";
         static string Rate(double? value) => ProcessRate.Bytes(value * 1048576);
         void Field(string key, string title, Func<HistoryPoint, double?> read, string unit, bool visible = true,
             bool plot = true, Func<double?, string>? format = null)
         {
-            format ??= v => v.HasValue ? $"{v:0.##} {unit}".TrimEnd() : "—";
+            format ??= v => v == null ? Metric.Number(null) : key switch
+            {
+                "processes" or "threads" or "handles" or "logical" or "cores" or "sockets" => v.Value.ToString("N0"),
+                "queue" => v.Value.ToString("0.00"),
+                "response" => $"{v:0.00} {unit}",
+                _ => $"{Metric.Number(v)} {unit}".TrimEnd()
+            };
             Cards.Add(new(key, title, p => format(read(p)), visible) { ReadMb = unit == "МБ" ? read : null });
             if (plot) Modes.Add(new(title, read, format, Key: key));
         }

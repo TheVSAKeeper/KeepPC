@@ -52,12 +52,12 @@ internal sealed record ProcessProfile(string? Path, string? Isolation, ProcessDe
 
     internal static ResourceCard[] Statistics(ProcessLiveEntry entry) =>
     [
-        new("Процессор", entry.HasCpuRate == true ? $"{entry.CpuPct:0.#} %" : "Нет данных"),
-        new("Рабочий набор", $"{entry.WorkingSetMb:N0} МБ"),
-        new("Частная память", $"{entry.PrivateMemoryMb:N0} МБ"),
+        new("Процессор", entry.HasCpuRate == true ? $"{entry.CpuPct:0.0} %" : "Нет данных"),
+        new("Рабочий набор", $"{entry.WorkingSetMb:N1} МБ"),
+        new("Частная память", $"{entry.PrivateMemoryMb:N1} МБ"),
         new("Диск", ProcessRate.Bytes(entry.DiskBytesPerSec)),
         new("Сеть", Metric.Speed(entry.NetworkBitsPerSec)),
-        new("Видеокарта", entry.Gpu is { } gpu ? $"{gpu.Busy:0.#} %" : "Нет данных"),
+        new("Видеокарта", entry.Gpu is { } gpu ? $"{gpu.Busy:0.0} %" : "Нет данных"),
         new("Потоки", entry.Threads.ToString("N0")),
         new("Дескрипторы", entry.Handles?.ToString("N0") ?? "Нет данных"),
         new("Ввод-вывод", entry.HasReadRate == true && entry.HasWriteRate == true

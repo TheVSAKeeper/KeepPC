@@ -29,6 +29,7 @@ public sealed class ResourceTests
         await Assert.That(readings.Cards.Count).IsEqualTo(0);
         readings.Update(time.AddSeconds(3), [next]);
         await Assert.That(readings.Cards.Single(c => c.Title == "Потоки").Value).IsEqualTo("12");
+        await Assert.That(readings.OriginalCards.Single(c => c.Title == "Потоки").Value).IsEqualTo("1");
         readings.Update(time.AddSeconds(4), [entry with { StartedAtUtc = time.AddSeconds(2) }]);
         await Assert.That(readings.Cards.Count).IsEqualTo(0);
         readings.Update(time.AddSeconds(5), [entry with { StartedAtUtc = null }]);
@@ -63,7 +64,7 @@ public sealed class ResourceTests
         dashboard.Selected = dashboard.Rows[^1];
         var card = dashboard.Cards.Single(c => c.Title == "Выделенная память");
         await Assert.That(card.Caption).IsEqualTo("Выделенная");
-        await Assert.That(card.Value).IsEqualTo($"{mb:0.##} МБ");
+        await Assert.That(card.Value).IsEqualTo($"{mb:0.0} МБ");
         await Assert.That(card.Amount + card.Unit).IsEqualTo(expectedGb.HasValue ? $"{expectedGb:0.00} ГБ" : card.Value);
         await Assert.That(dashboard.Cards.Single(c => c.Title == "Общая память").Caption).IsEqualTo("Общая");
     }
@@ -91,7 +92,7 @@ public sealed class ResourceTests
         dashboard.Display(report);
         dashboard.Selected = dashboard.Rows[^1];
         await Assert.That(dashboard.GraphicsPlots.Count).IsEqualTo(6);
-        await Assert.That(dashboard.GraphicsPlots[0].Value).IsEqualTo("0 %");
+        await Assert.That(dashboard.GraphicsPlots[0].Value).IsEqualTo($"{0:0.0} %");
         await Assert.That(dashboard.GraphicsPlots[1].Chart!.Values.Single()).IsNull();
         dashboard.SetGraphics(dashboard.GraphicsPlots[1].Mode, false);
         var restored = new DashboardViewModel(new ClipboardDouble(), new(), store);
@@ -175,7 +176,7 @@ public sealed class ResourceTests
         dashboard.SetResource(dashboard.Rows[1], false);
         dashboard.Seek(0);
         dashboard.CycleResource(-1);
-        await Assert.That(dashboard.Leaders.Single().Value).IsEqualTo("1 кбит/с");
+        await Assert.That(dashboard.Leaders.Single().Value).IsEqualTo($"{1:0.0} кбит/с");
         await Assert.That(dashboard.Paused).IsTrue();
         dashboard.CycleResource(1);
         await Assert.That(dashboard.Selected).IsEqualTo(dashboard.Rows[0]);
