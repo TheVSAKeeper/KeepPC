@@ -1,5 +1,18 @@
 namespace KeepPC.Core;
 
+public interface IProcessDiagnostics
+{
+    public int Pid { get; }
+    public string Name { get; }
+    public DateTimeOffset? StartedAtUtc { get; }
+    public int Threads { get; }
+    public double PrivateMemoryMb { get; }
+    public double WorkingSetMb { get; }
+    public double? TotalWriteGb { get; }
+    public double? WriteRate { get; }
+    public double? CpuRate { get; }
+}
+
 public static class Diagnostics
 {
     public static double? Round(double? value, int digits) =>
@@ -14,7 +27,12 @@ public static class Diagnostics
         MemorySummary memory,
         IReadOnlyList<VolumeSummary> volumes,
         IReadOnlyList<PhysicalDiskSummary> disks,
-        IReadOnlyList<ProcessLiveEntry> processes)
+        IReadOnlyList<ProcessLiveEntry> processes) =>
+        EvaluateAnomalies(cpu, memory, volumes, disks, processes);
+
+    public static List<AnomalyItem> EvaluateAnomalies<T>(CpuSummary cpu, MemorySummary memory,
+        IReadOnlyList<VolumeSummary> volumes, IReadOnlyList<PhysicalDiskSummary> disks,
+        IReadOnlyList<T> processes) where T : IProcessDiagnostics
     {
         var items = new List<AnomalyItem>();
 

@@ -20,6 +20,90 @@ public sealed class HistoryTests
                 { HasCpuRate = cpu.HasValue, HasReadRate = true, HasWriteRate = false }], null, null);
 
     [Test]
+    [Arguments(null, true, false)]
+    [Arguments(true, true, true)]
+    [Arguments(false, false, null)]
+    public async Task PackedMeasurementsRoundTripWithoutLosingAvailability(bool? cpu, bool? read, bool? write)
+    {
+        var clock = new Clock();
+        var history = new SampleHistory(TimeSpan.FromSeconds(1), TimeSpan.FromMinutes(1), clock);
+        var sample = Sample(2, 1);
+        var process = new ProcessLiveEntry(42, 17, "Editor", "Launcher", true, 12.345, 234.5, 3456.7,
+            cpu == true ? 0 : null, 3, 0, 12345.6, read == true ? 0 : null, write == true ? null : 51.2)
+        {
+            StartedAtUtc = DateTimeOffset.UnixEpoch.AddTicks(123),
+            Gpu = new(65, "Copy") { Adapters = new() { ["card"] = 65 } },
+            DiskBytesPerSec = read == true ? null : 0,
+            NetworkBitsPerSec = write == true ? 123.456 : null,
+            HasCpuRate = cpu,
+            HasReadRate = read,
+            HasWriteRate = write
+        };
+        history.Append(sample with { Processes = [process], Devices = new([], [new("card", 70, null)]) });
+        clock.Seconds++;
+        history.Append(sample);
+        var point = history.Read(new(0, 1, 0)).Samples[0];
+        await Assert.That(point.TopMemory.Single()).IsEqualTo(process);
+        await Assert.That(point.TopCpu.Count).IsEqualTo(cpu == true ? 1 : 0);
+        await Assert.That(point.TopIo.Count).IsEqualTo(process.IoRate.HasValue ? 1 : 0);
+        await Assert.That(point.TopDisk.Count).IsEqualTo(process.DiskBytesPerSec.HasValue ? 1 : 0);
+        await Assert.That(point.TopNetwork.Count).IsEqualTo(process.NetworkBitsPerSec.HasValue ? 1 : 0);
+        await Assert.That(point.TopGraphics["card"].Single()).IsEqualTo(process);
+        var expected = Diagnostics.EvaluateSnapshotAnomalies(sample.Cpu, sample.Memory, [], [], [process]);
+        await Assert.That(point.Anomalies.SequenceEqual(expected)).IsTrue();
+    }
+
+    [Test]
+    public async Task IdentitySharingStopsAtParentChangesExitAndPidReuse()
+    {
+        var history = new ProcessHistory();
+        var first = Sample(2, 42).Processes[0] with { StartedAtUtc = DateTimeOffset.UnixEpoch, ParentPid = 7, ParentName = "editor" };
+        var original = history.Pack([first])[0];
+        var changed = history.Pack([first with { Threads = 12 }])[0];
+        await Assert.That(ReferenceEquals(original.Identity, changed.Identity)).IsTrue();
+        var orphan = first with { ParentAlive = false, ParentName = "<DEAD:7>" };
+        var next = history.Pack([orphan])[0];
+        await Assert.That(next.Restore()).IsEqualTo(orphan);
+        var replacement = orphan with { StartedAtUtc = DateTimeOffset.UnixEpoch.AddTicks(1) };
+        var reused = history.Pack([replacement])[0];
+        await Assert.That(reused.Restore()).IsEqualTo(replacement);
+        history.Pack([]);
+        await Assert.That(ReferenceEquals(history.Pack([replacement])[0].Identity, reused.Identity)).IsFalse();
+        await Assert.That(original.Restore()).IsEqualTo(first);
+    }
+
+    [Test]
+    public async Task HistoricalRankingsKeepTieOrderAndCanRecoverProcessesOutsideTop()
+    {
+        var clock = new Clock();
+        var history = new SampleHistory(TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(3), clock);
+        var sample = Sample(2, 1);
+        var entries = new[] { 4, 3, 2, 1 }.Select(pid => sample.Processes[0] with
+        {
+            Pid = pid,
+            PrivateMemoryMb = pid == 1 ? 21 : 20,
+            TotalWriteGb = pid == 2 ? 99 : 0
+        }).ToArray();
+        history.Append(sample with { Processes = entries });
+        clock.Seconds++;
+        history.Append(Sample(42, 2));
+        var report = history.Read(new(0, 2, 0));
+        await Assert.That(report.Samples[0].TopMemory.Select(p => p.Pid).SequenceEqual([1, 4])).IsTrue();
+        await Assert.That(report.Samples[0].TopCpu.Select(p => p.Pid).SequenceEqual([4, 3])).IsTrue();
+        await Assert.That(report.Samples[0].Anomalies.Single().Category).IsEqualTo("ProcessWrite");
+        var filtered = history.Read(new(0, 1, 2));
+        await Assert.That(filtered.Samples[0].TopMemory.Single()).IsEqualTo(entries[2]);
+        await Assert.That(filtered.Samples[0].ProcessCount).IsEqualTo(4);
+        await Assert.That(filtered.Samples[1].TopMemory.Single().CpuRate).IsEqualTo(42d);
+        await Assert.That(history.Read(new(0, 1, 3)).Samples[0].Anomalies.Count).IsEqualTo(0);
+        clock.Seconds = 4;
+        var empty = history.Read(new(0, 1, 0), latestOnly: true);
+        await Assert.That(empty.LatestProcesses).IsNull();
+        await Assert.That(empty.Samples.Count).IsEqualTo(0);
+        await Assert.That(filtered.Samples[0].TopMemory.Single()).IsEqualTo(entries[2]);
+    }
+
+    [Test]
     public async Task OnlyLiveViewReceivesFullProcessListBeyondTop()
     {
         var history = new SampleHistory(TimeSpan.FromSeconds(1), TimeSpan.FromMinutes(1), new Clock());

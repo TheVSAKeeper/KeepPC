@@ -65,6 +65,14 @@ public sealed record VolumeSummary(string Drive, string Label, double SizeGb, do
 public sealed record PhysicalDiskSummary(string Name, double? ReadMbPerSec, double? WriteMbPerSec, double? QueueLength, double? ActivePct,
     string? MediaType = null, string? BusType = null, double? ResponseMs = null, long? CapacityBytes = null, double? TemperatureC = null);
 
+public readonly record struct ProcessRateAvailability(bool? Cpu, bool? Read, bool? Write)
+{
+    public double? CpuRate(double value) => Cpu == true ? value : null;
+    public double? ReadRate(double value) => Read == true ? value : null;
+    public double? WriteRate(double value) => Write == true ? value : null;
+    public double? IoRate(double read, double write) => ReadRate(read) + WriteRate(write);
+}
+
 public sealed record ProcessLiveEntry(
     int Pid,
     int ParentPid,
@@ -79,7 +87,7 @@ public sealed record ProcessLiveEntry(
     double ReadKbPerSec,
     double WriteKbPerSec,
     double? TotalReadGb,
-    double? TotalWriteGb)
+    double? TotalWriteGb) : IProcessDiagnostics
 {
     public static long? CountHandles(IEnumerable<ProcessLiveEntry> processes)
     {
@@ -102,13 +110,15 @@ public sealed record ProcessLiveEntry(
     public bool? HasWriteRate { get; init; }
 
     [System.Text.Json.Serialization.JsonIgnore]
-    public double? CpuRate => HasCpuRate == true ? CpuPct : null;
+    public ProcessRateAvailability Availability => new(HasCpuRate, HasReadRate, HasWriteRate);
     [System.Text.Json.Serialization.JsonIgnore]
-    public double? ReadRate => HasReadRate == true ? ReadKbPerSec : null;
+    public double? CpuRate => Availability.CpuRate(CpuPct);
     [System.Text.Json.Serialization.JsonIgnore]
-    public double? WriteRate => HasWriteRate == true ? WriteKbPerSec : null;
+    public double? ReadRate => Availability.ReadRate(ReadKbPerSec);
     [System.Text.Json.Serialization.JsonIgnore]
-    public double? IoRate => ReadRate + WriteRate;
+    public double? WriteRate => Availability.WriteRate(WriteKbPerSec);
+    [System.Text.Json.Serialization.JsonIgnore]
+    public double? IoRate => Availability.IoRate(ReadKbPerSec, WriteKbPerSec);
 }
 
 public sealed record ProcessGpu(double Busy, string Engine)

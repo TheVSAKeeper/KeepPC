@@ -37,7 +37,10 @@ public sealed record HistoryReport(int Version, Guid SessionId, long LastSequenc
 
 internal sealed class SampleHistory(TimeSpan period, TimeSpan retention, TimeProvider clock)
 {
-    private readonly record struct Entry(long Sequence, long Timestamp, LiveSample? Sample, HistoryPoint? Saved);
+    private readonly record struct Entry(long Timestamp, HistoryPoint Point, StoredProcess[]? Processes);
+
+    private readonly ProcessHistory _processes = new();
+    private IReadOnlyList<ProcessLiveEntry>? _latestProcesses;
 
     private readonly Queue<Entry> _samples = new();
     private readonly Lock _gate = new();
@@ -45,7 +48,6 @@ internal sealed class SampleHistory(TimeSpan period, TimeSpan retention, TimePro
     private long _start = clock.GetTimestamp();
     private long _sequence;
     private bool _startsRun = true;
-    private long _firstLiveSequence;
     private IReadOnlyDictionary<int, ProcessActivity>? _activity;
 
     public void Append(LiveSample sample)
@@ -54,13 +56,19 @@ internal sealed class SampleHistory(TimeSpan period, TimeSpan retention, TimePro
         {
             var now = clock.GetTimestamp();
             Trim(now);
-            _activity = sample.Activity;
-            _samples.Enqueue(new Entry(++_sequence, now, sample with { Activity = null }, null));
-            if (_startsRun)
+            var rows = _processes.Pack(sample.Processes);
+            var point = new HistoryPoint(++_sequence, sample.CapturedAtUtc, sample.Elapsed, sample.Cpu, sample.Memory,
+                sample.PhysicalDisks, rows.Length, [], [], [], [])
             {
-                _firstLiveSequence = _sequence;
-                _startsRun = false;
-            }
+                SessionElapsed = clock.GetElapsedTime(_start, now),
+                SourceSessionId = _session,
+                StartsCollectorRun = _startsRun,
+                Devices = sample.Devices
+            };
+            _samples.Enqueue(new(now, point, rows));
+            _startsRun = false;
+            _activity = sample.Activity;
+            _latestProcesses = sample.Processes;
         }
     }
 
@@ -75,17 +83,12 @@ internal sealed class SampleHistory(TimeSpan period, TimeSpan retention, TimePro
         }
     }
 
-    private CheckpointSample Archive(Entry entry)
+    private static CheckpointSample Archive(Entry entry)
     {
-        if (entry.Saved is { } saved)
-            return CheckpointSample.From(entry.Timestamp, saved.Sequence, saved.SourceSessionId!.Value,
-                saved.StartsCollectorRun, saved.CapturedAtUtc, saved.Elapsed, saved.Cpu, saved.Memory,
-                saved.PhysicalDisks, saved.ProcessCount, saved.Devices);
-
-        var sample = entry.Sample!;
-        return CheckpointSample.From(entry.Timestamp, entry.Sequence, _session, entry.Sequence == _firstLiveSequence,
-            sample.CapturedAtUtc, sample.Elapsed, sample.Cpu, sample.Memory, sample.PhysicalDisks,
-            sample.Processes.Count, sample.Devices);
+        var point = entry.Point;
+        return CheckpointSample.From(entry.Timestamp, point.Sequence, point.SourceSessionId!.Value,
+            point.StartsCollectorRun, point.CapturedAtUtc, point.Elapsed, point.Cpu, point.Memory,
+            point.PhysicalDisks, point.ProcessCount, point.Devices);
     }
 
     internal void ValidateCheckpoint(HistoryCheckpoint checkpoint, string owner, Guid boot) =>
@@ -102,8 +105,7 @@ internal sealed class SampleHistory(TimeSpan period, TimeSpan retention, TimePro
             foreach (var item in checkpoint.Samples)
             {
                 if (clock.GetElapsedTime(item.Timestamp, now) < retention)
-                    _samples.Enqueue(new Entry(item.Sequence, item.Timestamp, null,
-                        item.ToPoint(clock.GetElapsedTime(_start, item.Timestamp))));
+                    _samples.Enqueue(new Entry(item.Timestamp, item.ToPoint(clock.GetElapsedTime(_start, item.Timestamp)), null));
             }
         }
     }
@@ -114,12 +116,19 @@ internal sealed class SampleHistory(TimeSpan period, TimeSpan retention, TimePro
         {
             _samples.Dequeue();
         }
+        if (_samples.Count == 0 && _latestProcesses != null)
+        {
+            _latestProcesses = null;
+            _activity = null;
+            _processes.Clear();
+        }
     }
 
     public HistoryReport Read(HistoryQuery query, bool latestOnly = false, bool fullLatestMemory = false)
     {
         query.Validate();
         Entry[] selected;
+        IReadOnlyList<ProcessLiveEntry>? live;
         IReadOnlyDictionary<int, ProcessActivity>? activity;
         long first, last;
         DateTimeOffset? oldest;
@@ -129,50 +138,28 @@ internal sealed class SampleHistory(TimeSpan period, TimeSpan retention, TimePro
             var now = clock.GetTimestamp();
             Trim(now);
             last = _sequence;
+            live = _latestProcesses;
             activity = (latestOnly || fullLatestMemory) && query.Pid == 0 ? _activity : null;
-            first = _samples.Count == 0 ? last + 1 : _samples.Peek().Sequence;
-            oldest = _samples.Count == 0 ? null : CapturedAt(_samples.Peek());
-            latest = _samples.Count == 0 ? null : CapturedAt(_samples.Last());
+            first = _samples.Count == 0 ? last + 1 : _samples.Peek().Point.Sequence;
+            oldest = _samples.Count == 0 ? null : _samples.Peek().Point.CapturedAtUtc;
+            latest = _samples.Count == 0 ? null : _samples.Last().Point.CapturedAtUtc;
             selected = latestOnly ? _samples.TakeLast(1).ToArray() : _samples.Where(item => query.Seconds == 0 ||
                 clock.GetElapsedTime(item.Timestamp, now).TotalSeconds < query.Seconds).ToArray();
         }
 
         // Sorting and diagnosis never hold up the sampler.
-        var points = selected.Select(entry =>
-        {
-            if (entry.Saved is { } saved) return saved;
-            var sample = entry.Sample!;
-            var processes = sample.Processes.Where(p => query.Pid == 0 || p.Pid == query.Pid).ToArray();
-            return new HistoryPoint(entry.Sequence, sample.CapturedAtUtc, sample.Elapsed, sample.Cpu,
-                sample.Memory, sample.PhysicalDisks, sample.Processes.Count,
-                processes.Where(p => p.CpuRate.HasValue).OrderByDescending(p => p.CpuPct).Take(query.Top).ToArray(),
-                processes.Where(p => p.IoRate.HasValue)
-                    .OrderByDescending(p => p.IoRate).Take(query.Top).ToArray(),
-                processes.OrderByDescending(p => p.PrivateMemoryMb)
-                    .Take(fullLatestMemory && entry.Sequence == last ? processes.Length : query.Top).ToArray(),
-                Diagnostics.EvaluateSnapshotAnomalies(sample.Cpu, sample.Memory, [], sample.PhysicalDisks, processes))
-            {
-                SessionElapsed = clock.GetElapsedTime(_start, entry.Timestamp),
-                SourceSessionId = _session,
-                StartsCollectorRun = entry.Sequence == _firstLiveSequence,
-                Devices = sample.Devices,
-                TopDisk = processes.Where(p => p.DiskBytesPerSec.HasValue).OrderByDescending(p => p.DiskBytesPerSec).Take(query.Top).ToArray(),
-                TopNetwork = processes.Where(p => p.NetworkBitsPerSec.HasValue).OrderByDescending(p => p.NetworkBitsPerSec).Take(query.Top).ToArray(),
-                TopGraphics = sample.Devices.Graphics.Where(g => g.Hardware != false).ToDictionary(g => g.Id,
-                    g => processes.Where(p => p.Gpu?.Adapters.ContainsKey(g.Id) == true)
-                        .OrderByDescending(p => p.Gpu!.Adapters[g.Id]).Take(query.Top).ToArray())
-            };
-        }).ToArray();
+        var rankings = new ProcessRankings(query);
+        var points = selected.Select(entry => entry.Processes == null ? entry.Point :
+            rankings.Read(entry.Point, entry.Processes,
+                entry.Point.Sequence == last ? live : null, fullLatestMemory)).ToArray();
         return new HistoryReport(1, _session, last, period, retention, oldest, latest, points)
         {
             WindowActivity = selected.Length > 0 ? activity : null,
             SupportsWindowQuery = true,
             OldestAvailableSequence = first,
-            LatestProcesses = latestOnly && selected.Length != 0 && query.Pid == 0 ? selected[^1].Sample?.Processes : null
+            LatestProcesses = latestOnly && selected.Length != 0 && query.Pid == 0 ? live : null
         };
     }
-
-    private static DateTimeOffset CapturedAt(Entry entry) => entry.Sample?.CapturedAtUtc ?? entry.Saved!.CapturedAtUtc;
 }
 
 public readonly record struct HistoryQuery(int Seconds, int Top, int Pid)
