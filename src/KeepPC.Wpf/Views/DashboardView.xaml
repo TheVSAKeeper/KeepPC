@@ -217,7 +217,7 @@
        </WrapPanel.ToolTip>
        <TextBlock Text="Процессы ПК" Margin="0,0,10,0" VerticalAlignment="Center" FontSize="{DynamicResource Font.Size.L}" FontWeight="SemiBold"/>
        <TextBlock Text="{Binding LeaderLabel}" Style="{StaticResource Monitor.Sub}" TextWrapping="Wrap"/>
-       <TextBlock Text="Нет данных за этот замер" Margin="8,0,0,0">
+       <TextBlock Text="{Binding EmptyLeaders}" Margin="8,0,0,0">
         <TextBlock.Style>
          <Style TargetType="TextBlock" BasedOn="{StaticResource Monitor.Sub}">
           <Setter Property="Visibility" Value="Collapsed"/>

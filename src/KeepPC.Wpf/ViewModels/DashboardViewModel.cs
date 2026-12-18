@@ -343,15 +343,29 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
         UpdateDetail();
     }
 
-    private static Leader[] Ranked(HistoryPoint point, Metric metric) => metric.BrushKey switch
+    [ObservableProperty] private string _emptyLeaders = "";
+
+    private void UpdateLeaders(HistoryPoint point, Metric metric)
     {
-        "Chart.Memory" => point.TopMemory.Select(p => new Leader(p, $"{p.PrivateMemoryMb:N0} МБ")).ToArray(),
-        "Chart.Disk" => point.TopDisk.Select(p => new Leader(p, ProcessRate.Bytes(p.DiskBytesPerSec))).ToArray(),
-        "Chart.Receive" => point.TopNetwork.Select(p => new Leader(p, Metric.Speed(p.NetworkBitsPerSec))).ToArray(),
-        "Chart.Graphics" => point.TopGraphics.TryGetValue(metric.Key, out var processes)
-            ? processes.Select(p => new Leader(p, $"{Metric.Number(p.Gpu?.Adapters.GetValueOrDefault(metric.Key))} %")).ToArray() : [],
-        _ => point.TopCpu.Select(p => new Leader(p, $"{p.CpuPct:0.#} %")).ToArray()
-    };
+        IReadOnlyList<ProcessLiveEntry> entries = metric.BrushKey switch
+        {
+            "Chart.Memory" => point.TopMemory,
+            "Chart.Disk" => point.TopDisk,
+            "Chart.Receive" => point.TopNetwork,
+            "Chart.Graphics" => point.TopGraphics.GetValueOrDefault(metric.Key) ?? [],
+            _ => point.TopCpu
+        };
+        EmptyLeaders = entries.Count == 0 ? "Нет данных за этот замер" : "Нет активности";
+        Leaders = metric.BrushKey switch
+        {
+            "Chart.Memory" => entries.Where(p => p.PrivateMemoryMb > 0).Select(p => new Leader(p, $"{p.PrivateMemoryMb:N0} МБ")).ToArray(),
+            "Chart.Disk" => entries.Where(p => p.DiskBytesPerSec > 0).Select(p => new Leader(p, ProcessRate.Bytes(p.DiskBytesPerSec))).ToArray(),
+            "Chart.Receive" => entries.Where(p => p.NetworkBitsPerSec > 0).Select(p => new Leader(p, Metric.Speed(p.NetworkBitsPerSec))).ToArray(),
+            "Chart.Graphics" => entries.Where(p => p.Gpu?.Adapters.GetValueOrDefault(metric.Key) > 0)
+                .Select(p => new Leader(p, $"{Metric.Number(p.Gpu!.Adapters[metric.Key])} %")).ToArray(),
+            _ => entries.Where(p => p.CpuPct > 0).Select(p => new Leader(p, $"{p.CpuPct:0.#} %")).ToArray()
+        };
+    }
 
     internal void SetGraphics(PlotMode plot, bool visible)
     {
@@ -400,7 +414,7 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
         Description = metric.Send != null ? metric.Key[3..] : metric.Subtitle ?? "";
         UpdateCards();
         Hover(null);
-        Leaders = Ranked(point, metric);
+        UpdateLeaders(point, metric);
         var hint = Chart.Processors.Count > 0 ? "Наведите на график, чтобы увидеть номер ЦП и нагрузку. Нажмите для паузы." :
             metric.Send != null && mode.Overview ? "Сплошная линия показывает приём, пунктирная — отправку." :
             "Выберите точку на графике для просмотра процессов.";

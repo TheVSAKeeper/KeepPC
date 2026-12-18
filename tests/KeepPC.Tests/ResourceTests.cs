@@ -139,6 +139,26 @@ public sealed class ResourceTests
     }
 
     [Test]
+    [Arguments(null, 0, "Нет данных за этот замер")]
+    [Arguments(0d, 0, "Нет активности")]
+    [Arguments(0.001, 1, "")]
+    public async Task NetworkLeadersUseRawActivity(double? rate, int count, string message)
+    {
+        var dashboard = new DashboardViewModel(new ClipboardDouble(), new());
+        var report = Report(Guid.NewGuid(), 1);
+        var process = new ProcessLiveEntry(7, 0, "Test", "", false, 1, 2, 3, null, 1, 0, 0, 0, 0);
+        var point = report.Samples[0] with
+        {
+            Devices = new([new("LAN", 0, 0, true)], []),
+            TopNetwork = rate.HasValue ? [process with { NetworkBitsPerSec = rate }] : []
+        };
+        dashboard.Display(report with { Samples = [point] });
+        dashboard.Selected = dashboard.Rows[^1];
+        await Assert.That(dashboard.Leaders.Count).IsEqualTo(count);
+        if (count == 0) await Assert.That(dashboard.EmptyLeaders).IsEqualTo(message);
+    }
+
+    [Test]
     public async Task WheelSkipsHiddenResourcesAndKeepsThePausedSample()
     {
         var dashboard = new DashboardViewModel(new ClipboardDouble(), new());
