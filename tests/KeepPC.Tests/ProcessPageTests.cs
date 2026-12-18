@@ -242,7 +242,7 @@ public sealed class ProcessPageTests
         icon.Freeze();
         var details = new Dictionary<int, ProcessDetail>
         {
-            [10] = new(icon, null, null, null, false, null, null, null, null)
+            [10] = new(icon, null, null, null, false, null, null)
         };
         page.Display([first, second], Point, new HashSet<int>(), details);
         page.MarkCommand.Execute(page.Rows[0]);
@@ -336,14 +336,32 @@ public sealed class ProcessPageTests
         page = new ProcessesViewModel(settings);
         await Assert.That(page.VisibleColumns.Any(c => c.Key == "Io")).IsFalse();
         await Assert.That(page.VisibleColumns.Single(c => c.Key == "Disk").Percent).IsTrue();
-        var detail = new ProcessDetail(null, null, null, null, false, 1024, 0, 0, 0);
-        page.Display([Entry(1, "a"), Entry(2, "b")], Point, new HashSet<int>(),
-            new Dictionary<int, ProcessDetail> { [1] = detail, [2] = detail with { Disk = 3072 } });
+        page.Display([Entry(1, "a") with { DiskBytesPerSec = 1024 }, Entry(2, "b") with { DiskBytesPerSec = 3072 }],
+            Point, new HashSet<int>());
         page.SortCommand.Execute("Disk");
         await Assert.That(page.Rows[0].Pid).IsEqualTo("2");
         await Assert.That(page.Rows[0].Cells.Single(c => c.Key == "Disk").Text).IsEqualTo("75%");
         page.Columns.Single(c => c.Key == "Disk").Visible = false;
         await Assert.That(page.NameDirection).IsNotNull();
+    }
+
+    [Test]
+    public async Task DeviceColumnsUseTheSampleEvenWithoutWindowsMetadata()
+    {
+        var page = new ProcessesViewModel();
+        foreach (var column in page.Columns.Where(c => c.Key is "Disk" or "Network"))
+        {
+            column.Visible = true;
+            column.Percent = false;
+        }
+        var first = Entry(1, "app") with { DiskBytesPerSec = 1024, NetworkBitsPerSec = 0 };
+        var second = Entry(2, "app") with { DiskBytesPerSec = 2048 };
+        string? Value(string key) => page.Rows.Single(r => !r.Heading).Cells.Single(c => c.Key == key).Text;
+        page.Display([first], Point, new HashSet<int>());
+        await Assert.That(Value("Network")).IsEqualTo("0 бит/с");
+        page.Display([first, second], Point, new HashSet<int>());
+        await Assert.That(Value("Disk")).IsEqualTo("3 КБ/с");
+        await Assert.That(Value("Network")).IsEqualTo(Metric.Number(null));
     }
 
     [Test]

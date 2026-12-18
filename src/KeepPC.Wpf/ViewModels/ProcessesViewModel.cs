@@ -404,8 +404,8 @@ public sealed partial class ProcessesViewModel : ObservableObject
     private void UpdateHeaders()
     {
         OnPropertyChanged(nameof(DeviceSummary));
-        _diskTotal = _details.Values.Sum(d => d.Disk ?? 0);
-        _networkTotal = _details.Values.Sum(d => d.Network ?? 0);
+        _diskTotal = _entries.Sum(e => e.DiskBytesPerSec ?? 0);
+        _networkTotal = _entries.Sum(e => e.NetworkBitsPerSec ?? 0);
         foreach (var column in Columns)
         {
             column.Direction = Direction(column.Key);
@@ -429,12 +429,12 @@ public sealed partial class ProcessesViewModel : ObservableObject
     {
         var first = group[0];
         var info = Detail(first);
-        double? Sum(Func<ProcessDetail, double?> select)
+        double? Sum(Func<ProcessLiveEntry, double?> select)
         {
             double total = 0;
             foreach (var entry in group)
             {
-                if (Detail(entry) is not { } detail || select(detail) is not double amount) return null;
+                if (select(entry) is not double amount) return null;
                 total += amount;
             }
             return total;
@@ -449,10 +449,10 @@ public sealed partial class ProcessesViewModel : ObservableObject
             "Command" => group.Count == 1 ? info?.Command : null,
             "Image" => info?.ImageName ?? first.Name,
             "Isolation" => group.All(p => Detail(p)?.Isolation == info?.Isolation) ? info?.Isolation : null,
-            "Disk" => Sum(d => d.Disk),
-            "Network" => Sum(d => d.Network),
-            "Power" => Sum(d => d.Power),
-            "Trend" => Sum(d => d.Trend),
+            "Disk" => Sum(e => e.DiskBytesPerSec),
+            "Network" => Sum(e => e.NetworkBitsPerSec),
+            "Power" => Sum(e => Detail(e)?.Power),
+            "Trend" => Sum(e => Detail(e)?.Trend),
             "Gpu" => group.Max(p => p.Gpu?.Busy),
             "Engine" => group.MaxBy(p => p.Gpu?.Busy)?.Gpu?.Engine,
             _ => null

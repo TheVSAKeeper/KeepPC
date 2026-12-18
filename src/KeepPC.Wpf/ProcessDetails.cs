@@ -13,7 +13,7 @@ using Microsoft.Win32.SafeHandles;
 namespace KeepPC.Wpf;
 
 public sealed record ProcessDetail(ImageSource? Icon, string? Publisher, string? Command, string? Isolation,
-    bool? Suspended, double? Disk, double? Network, double? Power, double? Trend, string? ImageName = null);
+    bool? Suspended, double? Power, double? Trend, string? ImageName = null);
 
 internal sealed class ProcessDetails
 {
@@ -66,7 +66,7 @@ internal sealed class ProcessDetails
                     }
                 }
             }
-            result[pid] = new(file?.Icon, file?.Publisher, identity.Command, identity.Isolation, suspended, entry.DiskBytesPerSec, entry.NetworkBitsPerSec, power, trend, Path.GetFileName(identity.Path));
+            result[pid] = new(file?.Icon, file?.Publisher, identity.Command, identity.Isolation, suspended, power, trend, Path.GetFileName(identity.Path));
         }
         _identities = identities;
         _files = files;
