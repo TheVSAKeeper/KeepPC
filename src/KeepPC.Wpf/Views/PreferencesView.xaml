@@ -44,6 +44,22 @@
       <CheckBox Style="{StaticResource Monitor.Switch}" Tag="Pin" Content="Поверх других окон" Margin="0,8" IsChecked="{Binding Pinned, Mode=TwoWay}"/>
       <CheckBox Style="{StaticResource Monitor.Switch}" Tag="Scaling" Content="Запоминать размер и положение окна" Margin="0,8" IsChecked="{Binding RememberPosition, Mode=TwoWay}"/>
       <CheckBox Style="{StaticResource Monitor.Switch}" Tag="PanelLeft" Content="Свернуть меню до значков" Margin="0,8" IsChecked="{Binding Collapsed, Mode=TwoWay}"/>
+      <TextBlock Text="Права администратора" FontWeight="SemiBold" Margin="0,12,0,4" TextWrapping="Wrap"/>
+      <TextBlock Text="Нужны для замера процессов на отдельном логическом ЦП. Windows запросит подтверждение при запуске."
+                 Style="{StaticResource Monitor.Sub}" TextWrapping="Wrap"/>
+      <CheckBox Style="{StaticResource Monitor.Switch}" Tag="Shield" Content="Запрашивать при запуске" Margin="0,8" IsChecked="{Binding StartElevated, Mode=TwoWay}"/>
+      <TextBlock Text="KeepPC запущен от имени администратора" TextWrapping="Wrap" Foreground="{DynamicResource Accent.Text}"
+                 Visibility="{Binding IsAdministrator, Converter={StaticResource BoolToVisibility}}"/>
+      <Button HorizontalAlignment="Left" Command="{Binding RestartAsAdministratorCommand}">
+       <Button.Style>
+        <Style TargetType="Button" BasedOn="{StaticResource Monitor.Button}">
+         <Style.Triggers>
+          <DataTrigger Binding="{Binding IsAdministrator}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+         </Style.Triggers>
+        </Style>
+       </Button.Style>
+       <TextBlock Text="Перезапустить от имени администратора" TextWrapping="Wrap"/>
+      </Button>
      </StackPanel>
     </HeaderedContentControl>
     <HeaderedContentControl Style="{StaticResource Form.Panel}" Header="{Binding Sections[monitor].Title}"

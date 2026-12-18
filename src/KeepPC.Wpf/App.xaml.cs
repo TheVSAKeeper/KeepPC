@@ -122,8 +122,15 @@ public partial class App : Application
             _logging = KeepShellLogging.Bootstrap(new() { LogsDirectory = Path.Combine(directory, "logs"), FileNamePrefix = "keeppc-" });
             if (startupError != null) _logging.CreateLogger<App>().LogError(startupError, "Не удалось распаковать CLI");
             _settings = new SettingsStore(Path.Combine(directory, "monitor.toml"));
+            if (AdministratorStart.ShouldRequest(_settings.GetBool("wpf.window.startElevated"), AdministratorStart.IsElevated, e.Args)
+                && AdministratorStart.TryStart(ex => _logging.CreateLogger<App>().LogWarning(ex, "Недоступен запуск от имени администратора")))
+            {
+                Shutdown();
+                return;
+            }
             var preview = gallery != null ? new GalleryUpdates() : null;
             _services = ConfigureServices(_settings, _logging, preview);
+            if (gallery != null) _services.GetRequiredService<PreferencesViewModel>().IsAdministrator = false;
             var loader = _services.GetRequiredService<ThemePackLoader>();
             var startupTheme = loader.Restore(_settings) ?? PreferencesViewModel.DefaultTheme;
             loader.RegisterInstalled();
@@ -156,6 +163,7 @@ public partial class App : Application
             ShutdownMode = ShutdownMode.OnMainWindowClose;
             if (seconds == 0)
             {
+                _services.GetRequiredService<PreferencesViewModel>().AdministratorRestartRequested += RestartAsAdministrator;
                 var environment = _services.GetRequiredService<IUpdateEnvironment>();
                 if (environment.Kind == UpdateKind.Directory)
                 {
@@ -183,6 +191,25 @@ public partial class App : Application
             if (e.Args.Length == 0) MessageBox.Show("Не удалось открыть монитор. Подробности в журнале KeepPC.", "KeepPC");
             Shutdown(1);
         }
+    }
+
+    private void RestartAsAdministrator(object? sender, EventArgs e)
+    {
+        if (_services == null || AdministratorStart.IsElevated || MainWindow == null) return;
+        var dialogs = _services.GetRequiredService<IDialogService>();
+        if (_services.GetRequiredService<IUpdateCoordinator>().PreparedUpdate != null)
+        {
+            dialogs.Error("Перезапуск KeepPC", "Сначала установите подготовленное обновление.");
+            return;
+        }
+        if (!dialogs.Confirm("Перезапустить от имени администратора?",
+            "История собственного сборщика будет очищена. Сохраните нужные замеры перед перезапуском.")) return;
+        _settings?.Flush();
+        if (AdministratorStart.TryStart(ex =>
+        {
+            _logging?.CreateLogger<App>().LogWarning(ex, "Ошибка запуска от имени администратора");
+            dialogs.Error("Перезапуск KeepPC", "Не удалось запустить KeepPC от имени администратора. Текущее окно останется открытым.");
+        })) MainWindow.Close();
     }
 
     private void RestartToUpdate(Window window)

@@ -21,7 +21,7 @@ public sealed partial class PreferencesViewModel : ShellPreferencesBase
     internal SettingsSection? GuideSectionToFocus { get; set; }
     public SettingsSectionList Sections { get; } = new(
         new("appearance", "Вид", PackIconLucideKind.Palette, "тема темы оформление каталог пакеты zip цвет шрифт масштаб заголовки кнопки заголовок"),
-        new("window", "Окно", PackIconLucideKind.AppWindow, "поверх закрепить положение меню навигация"),
+        new("window", "Окно", PackIconLucideKind.AppWindow, "поверх закрепить положение меню навигация запуск администратор права ядра"),
         new("sampling", "Сбор данных", PackIconLucideKind.Timer, "период частота интервал замеры нагрузка история диагностика фон"),
         new("updates", "Версии", PackIconLucideKind.Download, "обновления версия загрузка GitHub CLI"),
         new("monitor", "Монитор", PackIconLucideKind.Activity, "графики процессы предупреждения ресурсы процессор сетка L3 ядра цвет"));
@@ -32,6 +32,12 @@ public sealed partial class PreferencesViewModel : ShellPreferencesBase
     [ObservableProperty] private bool _pinned;
     [ObservableProperty] private bool _collapsed;
     [ObservableProperty] private bool _rememberPosition;
+    [ObservableProperty] private bool _startElevated;
+    public bool IsAdministrator { get; internal set; } = AdministratorStart.IsElevated;
+    internal event EventHandler? AdministratorRestartRequested;
+
+    [RelayCommand]
+    private void RestartAsAdministrator() => AdministratorRestartRequested?.Invoke(this, EventArgs.Empty);
     [ObservableProperty] private bool _miniCharts;
     [ObservableProperty] private CpuGridTintMode _cpuGridTintMode;
     [ObservableProperty] private CpuGridTintStrength _cpuGridTintStrength;
@@ -74,6 +80,7 @@ public sealed partial class PreferencesViewModel : ShellPreferencesBase
         Bind("window", "pinned", false, nameof(Pinned), () => Pinned, v => Pinned = v);
         Bind("window", "collapsed", true, nameof(Collapsed), () => Collapsed, v => Collapsed = v);
         Bind("window", "remember", true, nameof(RememberPosition), () => RememberPosition, v => RememberPosition = v);
+        Bind("window", "startElevated", false, nameof(StartElevated), () => StartElevated, v => StartElevated = v);
         Bind("monitor", "miniCharts", true, nameof(MiniCharts), () => MiniCharts, v => MiniCharts = v);
         Bind("monitor", "cpuGridTintMode", (int)CpuGridTintMode.Auto, nameof(CpuGridTintMode),
             () => (int)CpuGridTintMode, v => CpuGridTintMode = (CpuGridTintMode)v,

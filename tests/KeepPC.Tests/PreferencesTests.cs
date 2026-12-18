@@ -8,6 +8,29 @@ namespace KeepPC.Tests;
 public sealed class PreferencesTests
 {
     [Test]
+    public async Task ElevationIsOptInAndOnlyForOrdinaryLaunches()
+    {
+        PackScheme.Ensure();
+        var store = new MemorySettings();
+        using var themes = new ThemeSelectionViewModel(store);
+        var preferences = new PreferencesViewModel(store, themes);
+        await Assert.That(preferences.StartElevated).IsFalse();
+        preferences.StartElevated = true;
+        var reopened = new PreferencesViewModel(store, themes);
+        await Assert.That(reopened.StartElevated).IsTrue();
+        await Assert.That(KeepPC.Wpf.AdministratorStart.ShouldRequest(reopened.StartElevated, false, [])).IsTrue();
+        await Assert.That(KeepPC.Wpf.AdministratorStart.ShouldRequest(true, true, [])).IsFalse();
+        await Assert.That(KeepPC.Wpf.AdministratorStart.ShouldRequest(true, false, ["--administrator"])).IsFalse();
+        await Assert.That(KeepPC.Wpf.AdministratorStart.ShouldRequest(true, false, ["--gallery", "test"])).IsFalse();
+        reopened.ResetSectionCommand.Execute("window");
+        await Assert.That(reopened.StartElevated).IsFalse();
+        var start = KeepPC.Wpf.AdministratorStart.CreateRequest(@"C:\Program Files\KeepPC\KeepPC.exe");
+        await Assert.That(start.Verb).IsEqualTo("runas");
+        await Assert.That(start.UseShellExecute).IsTrue();
+        await Assert.That(start.ArgumentList.Single()).IsEqualTo("--administrator");
+    }
+
+    [Test]
     public async Task ResetOnlyChangesSelectedSettingsAndSurvivesReopening()
     {
         PackScheme.Ensure();
