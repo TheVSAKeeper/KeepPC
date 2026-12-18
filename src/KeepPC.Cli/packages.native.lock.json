@@ -46,8 +46,8 @@
       },
       "KeepShell.Localization": {
         "type": "Transitive",
-        "resolved": "0.1.617",
-        "contentHash": "ooMYH/xOI99c6Oprc7DzffHBqrrfj3Z0x9EzscS9QccqlJhDulibNQ3V9w6uzpec8Y663CbsIky7JlK3bWCBww=="
+        "resolved": "0.1.622",
+        "contentHash": "UhzZ/Z9FfbYlrafvydD8s+JuVJS9qt7GDpHzl/iLT7DEo4bwnpLr3Ht3Ln7/PJtuQLXBcDL2upaSiovOQ9m9GQ=="
       },
       "Microsoft.Extensions.Configuration": {
         "type": "Transitive",
@@ -102,29 +102,29 @@
       "keeppc.monitor": {
         "type": "Project",
         "dependencies": {
-          "KeepPC.Core": "[1.1.0, )",
-          "KeepPC.Windows": "[1.1.0, )"
+          "KeepPC.Core": "[1.2.1, )",
+          "KeepPC.Windows": "[1.2.1, )"
         }
       },
       "keeppc.updates": {
         "type": "Project",
         "dependencies": {
-          "KeepShell.Updates": "[0.1.617, )"
+          "KeepShell.Updates": "[0.1.622, )"
         }
       },
       "keeppc.windows": {
         "type": "Project",
         "dependencies": {
-          "KeepPC.Core": "[1.1.0, )"
+          "KeepPC.Core": "[1.2.1, )"
         }
       },
       "KeepShell.Updates": {
         "type": "CentralTransitive",
-        "requested": "[0.1.617, )",
-        "resolved": "0.1.617",
-        "contentHash": "rsj2/RTrhFXDqsKHaQnouUgK0Qx3Er6j1foonxO6qKo1z+AdBONAk71teQCOGDQ5Z8adC52gjL8ZwxpQqxXX/w==",
+        "requested": "[0.1.622, )",
+        "resolved": "0.1.622",
+        "contentHash": "LOlavU/HPLYnQ4ryqntLpX/E7NGBgjZCq9uu0Udt/HXevvrpKXLVqMN4FPdou3dXxcPw/tqF/xWsGikGzXrofQ==",
         "dependencies": {
-          "KeepShell.Localization": "0.1.617",
+          "KeepShell.Localization": "0.1.622",
           "Microsoft.Extensions.Http": "11.0.0"
         }
       },
