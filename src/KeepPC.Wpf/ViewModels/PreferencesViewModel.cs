@@ -1,5 +1,8 @@
+using System.ComponentModel;
+using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using KeepPC.Core;
 using KeepShell.Bootstrap;
 using KeepShell.ViewModels;
 using MahApps.Metro.IconPacks;
@@ -20,7 +23,7 @@ public sealed partial class PreferencesViewModel : ShellPreferencesBase
         new("window", "Окно", PackIconLucideKind.AppWindow, "поверх закрепить положение меню навигация"),
         new("sampling", "Сбор данных", PackIconLucideKind.Timer, "период частота интервал замеры нагрузка история диагностика фон"),
         new("updates", "Версии", PackIconLucideKind.Download, "обновления версия загрузка GitHub CLI"),
-        new("monitor", "Монитор", PackIconLucideKind.Activity, "графики процессы предупреждения ресурсы"));
+        new("monitor", "Монитор", PackIconLucideKind.Activity, "графики процессы предупреждения ресурсы процессор сетка L3 ядра цвет"));
     public IReadOnlyList<int> Periods { get; } = [1, 2, 5, 10];
     public IReadOnlyList<int> Retentions { get; } = [5, 15, 30, 60];
     [ObservableProperty] private int _periodSeconds;
@@ -29,6 +32,17 @@ public sealed partial class PreferencesViewModel : ShellPreferencesBase
     [ObservableProperty] private bool _collapsed;
     [ObservableProperty] private bool _rememberPosition;
     [ObservableProperty] private bool _miniCharts;
+    [ObservableProperty] private CpuGridTintMode _cpuGridTintMode;
+    [ObservableProperty] private CpuGridTintStrength _cpuGridTintStrength;
+    public IReadOnlyList<CpuGridTintOption> CpuGridTintModes { get; } = CpuGridTintOption.Create();
+    public IReadOnlyList<KeyValuePair<CpuGridTintStrength, string>> CpuGridTintStrengths { get; } =
+    [
+        new(CpuGridTintStrength.Weak, "Слабая"),
+        new(CpuGridTintStrength.Moderate, "Умеренная"),
+        new(CpuGridTintStrength.Strong, "Сильная")
+    ];
+    private DashboardViewModel? _cpuDashboard;
+    private IReadOnlyList<CoreAffinity>? _cpuCores;
     public IReadOnlyList<int> LeaderCounts { get; } = [1, 3, 5, 10];
     [ObservableProperty] private int _leaderCount;
     [ObservableProperty] private bool _leaderPid;
@@ -60,6 +74,13 @@ public sealed partial class PreferencesViewModel : ShellPreferencesBase
         Bind("window", "collapsed", true, nameof(Collapsed), () => Collapsed, v => Collapsed = v);
         Bind("window", "remember", true, nameof(RememberPosition), () => RememberPosition, v => RememberPosition = v);
         Bind("monitor", "miniCharts", true, nameof(MiniCharts), () => MiniCharts, v => MiniCharts = v);
+        Bind("monitor", "cpuGridTintMode", (int)CpuGridTintMode.Auto, nameof(CpuGridTintMode),
+            () => (int)CpuGridTintMode, v => CpuGridTintMode = (CpuGridTintMode)v,
+            CpuGridTintModes.Select(option => (int)option.Mode).ToArray());
+        Bind("monitor", "cpuGridTintStrength", (int)CpuGridTintStrength.Weak, nameof(CpuGridTintStrength),
+            () => (int)CpuGridTintStrength, v => CpuGridTintStrength = (CpuGridTintStrength)v,
+            CpuGridTintStrengths.Select(option => (int)option.Key).ToArray());
+        UpdateCpuGridAvailability(null);
         Bind("monitor", "leaders", true, nameof(ShowLeaders), () => ShowLeaders, v => ShowLeaders = v);
         Bind("monitor", "leaderCount", 3, nameof(LeaderCount), () => LeaderCount, v => LeaderCount = v, LeaderCounts);
         Bind("monitor", "leaderPid", true, nameof(LeaderPid), () => LeaderPid, v => LeaderPid = v);
@@ -76,6 +97,32 @@ public sealed partial class PreferencesViewModel : ShellPreferencesBase
             if (e.PropertyName == nameof(Sections.SelectedPath))
                 settings.SetValue("wpf.settings.section", Sections.SelectedPath);
         };
+    }
+
+    internal void ObserveCpuDashboard(DashboardViewModel? dashboard)
+    {
+        if (ReferenceEquals(_cpuDashboard, dashboard)) return;
+        if (_cpuDashboard != null)
+            PropertyChangedEventManager.RemoveHandler(_cpuDashboard, RefreshCpuGridAvailability, nameof(DashboardViewModel.Report));
+        _cpuDashboard = dashboard;
+        if (dashboard != null)
+            PropertyChangedEventManager.AddHandler(dashboard, RefreshCpuGridAvailability, nameof(DashboardViewModel.Report));
+        RefreshCpuGridAvailability();
+    }
+
+    private void RefreshCpuGridAvailability(object? sender, PropertyChangedEventArgs args) => RefreshCpuGridAvailability();
+
+    private void RefreshCpuGridAvailability()
+    {
+        var cores = _cpuDashboard?.Report?.Samples is { Count: > 0 } samples ? samples[^1].Cpu.Topology?.Groups : null;
+        if (!ReferenceEquals(_cpuCores, cores)) UpdateCpuGridAvailability(cores);
+    }
+
+    private void UpdateCpuGridAvailability(IReadOnlyList<CoreAffinity>? cores)
+    {
+        _cpuCores = cores;
+        foreach (var option in CpuGridTintModes)
+            option.UnavailableReason = CpuGridTintOption.Reason(cores ?? [], option.Mode);
     }
 
     private void Bind(string section, string name, bool fallback, string property, Func<bool> read, Action<bool> set)

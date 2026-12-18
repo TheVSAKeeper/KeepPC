@@ -1,3 +1,4 @@
+using System.Windows.Automation;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -110,6 +111,36 @@ public partial class DashboardView : UserControl, IView<DashboardViewModel>
         var reset = new MenuItem { Header = "Показать все ресурсы" };
         reset.Click += (_, _) => vm.ShowAllResources();
         menu.Items.Add(reset);
+    }
+
+    private void OpenGraph(object sender, RoutedEventArgs args)
+    {
+        OpenCards(sender, args);
+        if (sender is not ContextMenu { PlacementTarget: TraceGraph { Series: { Processors.Count: > 0 } chart } } menu ||
+            Window.GetWindow(this)?.DataContext is not MonitorShellViewModel shell) return;
+
+        var preferences = shell.Preferences;
+        var modes = new MenuItem
+        {
+            Header = "Раскраска сетки ЦП",
+            ToolTip = new ToolTip { MaxWidth = 340, Content = new TextBlock { Text = CpuGridTintOption.Hint, TextWrapping = TextWrapping.Wrap } }
+        };
+        var cores = chart.Processors.Select(line => line.Affinity);
+        foreach (var option in preferences.CpuGridTintModes)
+        {
+            var item = MenuChoices.Choice(option.Title, preferences.CpuGridTintMode == option.Mode,
+                _ => preferences.CpuGridTintMode = option.Mode);
+            if (CpuGridTintOption.Reason(cores, option.Mode) is { } reason)
+            {
+                item.IsEnabled = false;
+                item.ToolTip = reason;
+                ToolTipService.SetShowOnDisabled(item, true);
+                AutomationProperties.SetHelpText(item, reason);
+            }
+            modes.Items.Add(item);
+        }
+        menu.Items.Insert(0, modes);
+        menu.Items.Insert(1, new Separator());
     }
 
     private void OpenCards(object sender, RoutedEventArgs args)

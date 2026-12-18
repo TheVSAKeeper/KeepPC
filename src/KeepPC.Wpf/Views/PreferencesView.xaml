@@ -2,7 +2,9 @@
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  xmlns:views="clr-namespace:KeepPC.Wpf.Views"
- xmlns:ks="https://schemas.keepshell.dev/wpf">
+ xmlns:vm="clr-namespace:KeepPC.Wpf.ViewModels"
+ xmlns:ks="https://schemas.keepshell.dev/wpf"
+ views:CpuGridSettingsSource.Dashboard="{Binding DataContext.Dashboard, RelativeSource={RelativeSource AncestorType=Window}}">
  <Grid>
   <Grid.ColumnDefinitions>
    <ColumnDefinition Width="Auto"/>
@@ -52,6 +54,36 @@
       <CheckBox Style="{StaticResource Monitor.Switch}" Tag="Rows3" Content="Компактный список процессов" Margin="0,8" IsChecked="{Binding CompactProcesses, Mode=TwoWay}"/>
       <CheckBox Style="{StaticResource Monitor.Switch}" Tag="SlidersHorizontal" Content="Ползунок времени под графиком" Margin="0,8" IsChecked="{Binding ShowTimeline, Mode=TwoWay}"/>
       <CheckBox Style="{StaticResource Monitor.Switch}" Tag="ChartLine" Content="Графики в списке ресурсов" Margin="0,8" IsChecked="{Binding MiniCharts, Mode=TwoWay}"/>
+      <TextBlock Text="Раскраска сетки ЦП" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,12,0,4"/>
+      <TextBlock Text="{x:Static vm:CpuGridTintOption.Hint}" TextWrapping="Wrap" Style="{DynamicResource Monitor.Sub}" Margin="0,0,0,6"/>
+      <ComboBox x:Name="CpuGridMode" ItemsSource="{Binding CpuGridTintModes}" DisplayMemberPath="Title" SelectedValuePath="Mode"
+                SelectedValue="{Binding CpuGridTintMode, Mode=TwoWay}" AutomationProperties.Name="Раскраска сетки ЦП">
+       <ComboBox.ItemContainerStyle>
+        <Style TargetType="ComboBoxItem" BasedOn="{StaticResource {x:Type ComboBoxItem}}">
+         <Setter Property="IsEnabled" Value="{Binding IsAvailable}"/>
+         <Setter Property="ToolTipService.ShowOnDisabled" Value="True"/>
+         <Setter Property="ToolTip" Value="{Binding UnavailableReason}"/>
+         <Setter Property="AutomationProperties.HelpText" Value="{Binding UnavailableReason, TargetNullValue=''}"/>
+         <Style.Triggers>
+          <DataTrigger Binding="{Binding IsAvailable}" Value="False">
+           <Setter Property="Opacity" Value="0.55"/>
+          </DataTrigger>
+         </Style.Triggers>
+        </Style>
+       </ComboBox.ItemContainerStyle>
+      </ComboBox>
+      <TextBlock Text="{Binding SelectedItem.UnavailableReason, ElementName=CpuGridMode, TargetNullValue=''}" TextWrapping="Wrap">
+       <TextBlock.Style>
+        <Style TargetType="TextBlock" BasedOn="{StaticResource Monitor.Sub}">
+         <Style.Triggers>
+          <Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed"/></Trigger>
+         </Style.Triggers>
+        </Style>
+       </TextBlock.Style>
+      </TextBlock>
+      <TextBlock Text="Интенсивность цвета" TextWrapping="Wrap" Margin="0,8,0,4"/>
+      <ComboBox ItemsSource="{Binding CpuGridTintStrengths}" DisplayMemberPath="Value" SelectedValuePath="Key"
+                SelectedValue="{Binding CpuGridTintStrength, Mode=TwoWay}" AutomationProperties.Name="Интенсивность цвета сетки ЦП" Margin="0,0,0,8"/>
       <CheckBox Style="{StaticResource Monitor.Switch}" Tag="ListOrdered" Content="Процессы ПК под графиком" Margin="0,8" IsChecked="{Binding ShowLeaders, Mode=TwoWay}"/>
       <StackPanel Margin="16,0,0,0" Visibility="{Binding ShowLeaders, Converter={StaticResource BoolToVisibility}}">
        <TextBlock Text="Количество строк в новых замерах" TextWrapping="Wrap" Margin="0,4"/>

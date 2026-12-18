@@ -14,7 +14,7 @@ public sealed record ChartSeries(string BrushKey, IReadOnlyList<double?> Values,
         if (processor >= 0 && processor < Processors.Count)
         {
             var line = Processors[processor];
-            return $"{Timestamp?.Invoke(index)}   {line.Label}   {Metric.Number(line.Values[index])} %";
+            return $"{Timestamp?.Invoke(index)}   {line.Label}   {Metric.Number(index < line.Values.Length ? line.Values[index] : null)} %";
         }
         return $"{Timestamp?.Invoke(index)}   {Label?.Invoke(index)}";
     }
@@ -27,5 +27,8 @@ public sealed record ProcessorSeries(int Group, int Number, double?[] Values)
     public string Label => (Group == 0 ? $"ЦП {Number}" : $"ЦП {Group}:{Number}") +
         (Affinity is { } core ? $" · Ядро {core.Core}" : "");
     public string Cache => Affinity?.L3Bytes is long bytes
-        ? $"L3 {bytes / 1048576d:0.##} МБ" + (Affinity.Stacked ? " · 3D V-Cache" : "") : "";
+        ? $"L3 {bytes / 1048576d:0.##} МБ" + (Affinity.L3Group is int group ? $" · Группа L3 {group + 1}" : "") +
+            (Affinity.Stacked ? " · 3D V-Cache" : "") : "";
+    internal string CoreType => Affinity?.EfficiencyClass is byte efficiency
+        ? $"Класс ядра {efficiency}" : "";
 }

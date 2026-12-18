@@ -1,0 +1,127 @@
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using KeepPC.Wpf;
+using KeepPC.Wpf.ViewModels;
+
+namespace KeepPC.Tests;
+
+public sealed class CpuGridTests
+{
+    [Test]
+    [Arguments(32, 1, 0, CpuGridTintMode.ByL3Size)]
+    [Arguments(96, 1, 0, CpuGridTintMode.ByCoreType)]
+    [Arguments(96, 0, 1, CpuGridTintMode.ByL3Group)]
+    [Arguments(96, 0, 0, CpuGridTintMode.None)]
+    [Arguments(null, null, null, CpuGridTintMode.None)]
+    public async Task AutoRequiresTwoDifferentKnownKeys(int? size, int? coreType, int? l3Group, CpuGridTintMode expected)
+    {
+        ProcessorSeries[] lines = [Line(0, 0, 96, 0, 0), Line(1, 1, size, coreType, l3Group), new(0, 2, [])];
+        await Assert.That(CpuGrid.Resolve(lines, CpuGridTintMode.Auto)).IsEqualTo(expected);
+    }
+
+    [Test]
+    public async Task HoverUsesPhysicalCoreOrSharedL3AcrossWindowsGroups()
+    {
+        var source = Line(0, 0, 96, 0, 0);
+        var sibling = Line(1, 0, 96, 0, 0);
+        var shared = Line(0, 1, 96, 0, 0) with { Group = 1 };
+        var sameSize = Line(1, 2, 96, 0, 1);
+        var unknown = Line(2, 3, 96, null, null);
+        await Assert.That(CpuGrid.Related(source, sibling, false)).IsTrue();
+        await Assert.That(CpuGrid.Related(source, shared, false)).IsFalse();
+        await Assert.That(CpuGrid.Related(source, shared, true)).IsTrue();
+        await Assert.That(CpuGrid.Related(source, sameSize, true)).IsFalse();
+        await Assert.That(CpuGrid.Related(source, unknown, true)).IsFalse();
+        await Assert.That(CpuGrid.Related(unknown, unknown, true)).IsFalse();
+    }
+
+    [Test]
+    [Arguments(false, 600, 240)]
+    [Arguments(true, 360, 165)]
+    public async Task RenderKeepsThreadHitMappingAndTooltipInBothPalettes(bool light, int width, int height)
+    {
+        var completion = new TaskCompletionSource<(int Hit, string Tooltip, bool Hover, bool Weak, bool Strong)>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var thread = new Thread(() =>
+        {
+            try { completion.SetResult(Render(light, width, height)); }
+            catch (Exception ex) { completion.SetException(ex); }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        var result = await completion.Task;
+        await Assert.That(result.Hit).IsEqualTo(2);
+        await Assert.That(result.Tooltip).Contains("ЦП 2").And.Contains("L3 96").And.Contains("3D V-Cache");
+        await Assert.That(result.Hover).IsTrue();
+        await Assert.That(result.Weak).IsTrue();
+        await Assert.That(result.Strong).IsTrue();
+    }
+
+    private static (int Hit, string Tooltip, bool Hover, bool Weak, bool Strong) Render(bool light, int width, int height)
+    {
+        var foreground = light ? Brushes.RoyalBlue : Brushes.LightSkyBlue;
+        var grid = light ? new SolidColorBrush(Color.FromRgb(218, 223, 229)) : new SolidColorBrush(Color.FromRgb(41, 52, 68));
+        var graph = new TraceGraph
+        {
+            Detail = true,
+            Resources =
+            {
+                ["Chart.Grid"] = grid, ["Chart.Cpu"] = foreground, ["Chart.Graphics"] = Brushes.MediumTurquoise,
+                ["Chart.Disk"] = Brushes.YellowGreen, ["Accent.Text"] = light ? Brushes.DarkMagenta : Brushes.Plum,
+                ["Fg.Primary"] = light ? Brushes.Black : Brushes.White,
+                ["Fg.Secondary"] = light ? Brushes.DimGray : Brushes.LightGray
+            },
+            Series = new("Chart.Cpu", [10, 30, 20, 50, 25], [], 100, -1)
+            {
+                Processors = [Line(0, 0, 96, 0, 0), Line(1, 1, 32, 1, 1),
+                    Line(2, 0, 96, 0, 0), Line(3, 1, 32, 1, 1)]
+            }
+        };
+        var root = new Border { Background = light ? Brushes.WhiteSmoke : new SolidColorBrush(Color.FromRgb(20, 27, 38)), Child = graph };
+        root.Measure(new Size(width, height));
+        root.Arrange(new Rect(0, 0, width, height));
+        var hit = new Point(width * 0.79, height * 0.3);
+        int processor = graph.Hit(hit, 4).Processor;
+        byte[] weak = Capture("weak");
+        var tip = graph.ShowReading(hit);
+        string tooltip = tip?.Content?.ToString() ?? "";
+        byte[] hover = Capture("hover");
+        graph.CloseReading();
+        graph.CpuGridTintStrength = CpuGridTintStrength.Strong;
+        byte[] strong = Capture("strong");
+        graph.CpuGridTintMode = CpuGridTintMode.None;
+        byte[] off = Capture("off");
+        return (processor, tooltip, !weak.AsSpan().SequenceEqual(hover), !weak.AsSpan().SequenceEqual(off),
+            !strong.AsSpan().SequenceEqual(weak));
+
+        byte[] Capture(string mode)
+        {
+            root.UpdateLayout();
+            var bitmap = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+            bitmap.Render(root);
+            if (Environment.GetEnvironmentVariable("KEEPPC_CPU_GRID_CAPTURE") is { Length: > 0 } path)
+            {
+                var png = new PngBitmapEncoder();
+                png.Frames.Add(BitmapFrame.Create(bitmap));
+                using var output = File.Create(Path.Combine(path, $"cpu-grid-{(light ? "light" : "dark")}-{mode}.png"));
+                png.Save(output);
+            }
+            var pixels = new byte[width * height * 4];
+            bitmap.CopyPixels(pixels, width * 4, 0);
+            return pixels;
+        }
+    }
+
+    private static ProcessorSeries Line(int number, int core, int? size, int? coreType, int? l3Group) =>
+        new(0, number, [12 + number * 4, 38 + number * 3, 21, 64 - number * 4, 45])
+        {
+            Affinity = new(0, 1UL << number, core, size * (1L << 20), size == 96)
+            {
+                EfficiencyClass = (byte?)coreType,
+                L3Group = l3Group
+            }
+        };
+}

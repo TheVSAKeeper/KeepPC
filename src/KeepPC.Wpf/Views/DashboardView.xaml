@@ -2,10 +2,12 @@
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  xmlns:local="clr-namespace:KeepPC.Wpf"
+ xmlns:views="clr-namespace:KeepPC.Wpf.Views"
  Foreground="{DynamicResource Fg.Primary}">
  <UserControl.Resources>
   <local:ResourceHeight x:Key="ResourceHeight"/>
   <local:MiniWidth x:Key="MiniWidth"/>
+  <views:CpuGridTintModeConverter x:Key="AvailableCpuGridTintMode"/>
   <ContextMenu x:Key="ResourceMenu" Opened="OpenResource"/>
   <Style x:Key="SampleButton" TargetType="Button" BasedOn="{StaticResource Monitor.Button}">
    <Setter Property="ToolTip" Value="{Binding RelativeSource={RelativeSource Self}, Path=Tag}"/>
@@ -123,13 +125,20 @@
       </TextBlock.Style>
      </TextBlock>
     </StackPanel>
-    <local:TraceGraph Grid.Row="2" x:Name="Graph" AutomationProperties.Name="График выбранного ресурса" Series="{Binding Chart}" Detail="True" Cursor="Cross" MouseLeftButtonDown="Pick" MouseMove="Hover" MouseLeave="LeaveGraph" PreviewMouseWheel="Cycle">
+    <local:TraceGraph Grid.Row="2" x:Name="Graph" AutomationProperties.Name="График выбранного ресурса" Series="{Binding Chart}" Detail="True" Cursor="Cross" MouseLeftButtonDown="Pick" MouseMove="Hover" MouseLeave="LeaveGraph" PreviewMouseWheel="Cycle"
+                      CpuGridTintStrength="{Binding DataContext.Preferences.CpuGridTintStrength, RelativeSource={RelativeSource AncestorType=Window}}">
+     <local:TraceGraph.CpuGridTintMode>
+      <MultiBinding Converter="{StaticResource AvailableCpuGridTintMode}" Mode="OneWay">
+       <Binding Path="DataContext.Preferences.CpuGridTintMode" RelativeSource="{RelativeSource AncestorType=Window}"/>
+       <Binding Path="Series" RelativeSource="{RelativeSource Self}"/>
+      </MultiBinding>
+     </local:TraceGraph.CpuGridTintMode>
      <local:TraceGraph.Style>
       <Style TargetType="local:TraceGraph"><Style.Triggers>
        <DataTrigger Binding="{Binding MultiGraph}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
       </Style.Triggers></Style>
      </local:TraceGraph.Style>
-     <local:TraceGraph.ContextMenu><ContextMenu Opened="OpenCards"/></local:TraceGraph.ContextMenu>
+     <local:TraceGraph.ContextMenu><ContextMenu Opened="OpenGraph"/></local:TraceGraph.ContextMenu>
     </local:TraceGraph>
     <ItemsControl Grid.Row="2" ItemsSource="{Binding GraphicsPlots}" Visibility="{Binding MultiGraph, Converter={StaticResource BoolToVisibility}}" PreviewMouseWheel="Cycle" Background="Transparent">
      <ItemsControl.ContextMenu><ContextMenu Opened="OpenCards"/></ItemsControl.ContextMenu>

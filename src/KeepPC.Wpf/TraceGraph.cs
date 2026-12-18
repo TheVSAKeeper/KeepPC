@@ -12,6 +12,27 @@ public sealed class TraceGraph : Control
     public static readonly DependencyProperty SeriesProperty = DependencyProperty.Register(
         nameof(Series), typeof(ChartSeries), typeof(TraceGraph),
         new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender, OnSeriesChanged));
+    public static readonly DependencyProperty CpuGridTintModeProperty = DependencyProperty.Register(
+        nameof(CpuGridTintMode), typeof(CpuGridTintMode), typeof(TraceGraph),
+        new FrameworkPropertyMetadata(CpuGridTintMode.Auto, FrameworkPropertyMetadataOptions.AffectsRender));
+    public static readonly DependencyProperty CpuGridTintStrengthProperty = DependencyProperty.Register(
+        nameof(CpuGridTintStrength), typeof(CpuGridTintStrength), typeof(TraceGraph),
+        new FrameworkPropertyMetadata(CpuGridTintStrength.Weak, FrameworkPropertyMetadataOptions.AffectsRender));
+    private static readonly DependencyProperty GridBrushProperty = DependencyProperty.Register(
+        "GridBrush", typeof(Brush), typeof(TraceGraph),
+        new FrameworkPropertyMetadata(Brushes.Transparent, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    public CpuGridTintMode CpuGridTintMode
+    {
+        get => (CpuGridTintMode)GetValue(CpuGridTintModeProperty);
+        set => SetValue(CpuGridTintModeProperty, value);
+    }
+
+    public CpuGridTintStrength CpuGridTintStrength
+    {
+        get => (CpuGridTintStrength)GetValue(CpuGridTintStrengthProperty);
+        set => SetValue(CpuGridTintStrengthProperty, value);
+    }
 
     public ChartSeries? Series
     {
@@ -22,13 +43,18 @@ public sealed class TraceGraph : Control
     private static void OnSeriesChanged(DependencyObject target, DependencyPropertyChangedEventArgs e)
     {
         var graph = (TraceGraph)target;
+        if (!ReferenceEquals((e.OldValue as ChartSeries)?.Processors, (e.NewValue as ChartSeries)?.Processors))
+            graph._slots = e.NewValue is ChartSeries { Processors.Count: > 0 } cpu ? CpuGrid.Slots(cpu.Processors) : [];
         if (e.NewValue is ChartSeries data)
             graph.SetResourceReference(ForegroundProperty, data.BrushKey);
         if (graph._tip?.IsOpen == true) graph.ShowReading(Mouse.GetPosition(graph));
     }
 
     private readonly DrawingGroup _hoverLayer = new();
+    private int[] _slots = [];
     private (int Sample, int Processor)? _hover;
+    private bool _sharedL3;
+    private InputManager? _hoverInput;
     private Point _location;
     private ToolTip? _tip;
     private (int Group, int Number)? _target;
@@ -38,6 +64,7 @@ public sealed class TraceGraph : Control
 
     public TraceGraph()
     {
+        SetResourceReference(GridBrushProperty, "Chart.Grid");
         Unloaded += (_, _) => CloseReading();
         IsVisibleChanged += (_, _) => { if (!IsVisible) CloseReading(); };
         ContextMenuOpening += (_, _) => CloseReading();
@@ -69,16 +96,24 @@ public sealed class TraceGraph : Control
             CloseReading();
             return null;
         }
-        if (_hover != hit)
+        bool sharedL3 = hit.Processor >= 0 && Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
+        if (_hover != hit || _sharedL3 != sharedL3)
         {
             _hover = hit;
+            _sharedL3 = sharedL3;
             DrawHover(Series);
+        }
+        if (hit.Processor >= 0 && _hoverInput == null && IsMouseOver)
+        {
+            _hoverInput = InputManager.Current;
+            _hoverInput.PostProcessInput += OnHoverInput;
         }
         _tip ??= new ToolTip { PlacementTarget = this, Placement = PlacementMode.Relative, IsHitTestVisible = false };
         _tip.Content = Series.Reading(hit.Sample, hit.Processor);
         if (hit.Processor >= 0 && Series.Processors[hit.Processor].Cache is { Length: > 0 } cache)
             _tip.Content += "\n" + cache;
         var line = hit.Processor < 0 ? null : Series.Processors[hit.Processor];
+        if (line?.CoreType is { Length: > 0 } coreType) _tip.Content += "\n" + coreType;
         (int Group, int Number)? target = line == null ? null : (line.Group, line.Number);
         if (_target != target)
         {
@@ -120,8 +155,23 @@ public sealed class TraceGraph : Control
     {
         ResetProbe();
         if (_tip != null) _tip.IsOpen = false;
+        if (_hoverInput != null)
+        {
+            _hoverInput.PostProcessInput -= OnHoverInput;
+            _hoverInput = null;
+        }
         _hover = null;
         _hoverLayer.Children.Clear();
+    }
+
+    private void OnHoverInput(object sender, ProcessInputEventArgs e)
+    {
+        if (_hover is not { Processor: >= 0 } || Series is not { } graph ||
+            e.StagingItem.Input is not KeyEventArgs { Key: Key.LeftCtrl or Key.RightCtrl }) return;
+        bool sharedL3 = Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
+        if (_sharedL3 == sharedL3) return;
+        _sharedL3 = sharedL3;
+        DrawHover(graph);
     }
 
     internal static (int Columns, int Rows) Layout(int count, double width, double height)
@@ -140,27 +190,36 @@ public sealed class TraceGraph : Control
         return (columns, (count + columns - 1) / columns);
     }
 
-    private Rect Cell(int count, int index, (int Columns, int Rows) layout)
+    private Rect Cell(ChartSeries graph, int slot, (int Columns, int Rows) layout)
     {
         var (columns, rows) = layout;
-        int row = index / columns;
+        int count = _slots.Length;
+        int row = slot / columns, column = slot % columns;
         double width = ActualWidth / Math.Min(columns, count - row * columns);
         double height = ActualHeight / rows;
-        return new(index % columns * width + 2, row * height + 2, Math.Max(0, width - 4), Math.Max(0, height - 4));
+        var line = graph.Processors[_slots[slot]];
+        bool Related(int other) => CpuGrid.Related(line, graph.Processors[_slots[other]], false);
+        double left = column > 0 && Related(slot - 1) ? 0.5 : 2;
+        double right = column + 1 < columns && slot + 1 < count && Related(slot + 1) ? 0.5 : 2;
+        double top = row > 0 && Related(slot - columns) ? 0.5 : 2;
+        double bottom = slot + columns < count && Related(slot + columns) ? 0.5 : 2;
+        return new(column * width + left, row * height + top,
+            Math.Max(0, width - left - right), Math.Max(0, height - top - bottom));
     }
 
     internal (int Sample, int Processor) Hit(Point point, int last)
     {
         double x = point.X / Math.Max(1, ActualWidth);
         int processor = -1;
-        if (Series?.Processors.Count is > 0)
+        if (Series is { Processors.Count: > 0 } graph)
         {
-            int count = Series.Processors.Count;
+            int count = _slots.Length;
             var (columns, rows) = Layout(count, ActualWidth, ActualHeight);
             int row = Math.Clamp((int)(point.Y / Math.Max(1, ActualHeight) * rows), 0, rows - 1);
             int length = Math.Min(columns, count - row * columns);
-            processor = row * columns + Math.Clamp((int)(x * length), 0, length - 1);
-            var cell = Cell(count, processor, (columns, rows));
+            int slot = row * columns + Math.Clamp((int)(x * length), 0, length - 1);
+            processor = _slots[slot];
+            var cell = Cell(graph, slot, (columns, rows));
             x = (point.X - cell.Left) / Math.Max(1, cell.Width);
         }
         return (Math.Clamp((int)Math.Round(x * last), 0, last), processor);
@@ -169,36 +228,33 @@ public sealed class TraceGraph : Control
     protected override void OnRender(DrawingContext dc)
     {
         if (Series is not { } graph) return;
-        var gridLine = new Pen((Brush)FindResource("Chart.Grid"), 1);
+        var gridLine = new Pen((Brush)GetValue(GridBrushProperty), 1);
         double w = ActualWidth, h = ActualHeight;
         if (w < 1 || h < 1) return;
         dc.DrawRectangle(Brushes.Transparent, null, new Rect(0, 0, w, h));
         if (graph.Processors.Count == 0)
         {
-            DrawPlot(dc, graph, w, h, gridLine, Detail);
+            DrawPlot(dc, graph.Values, graph.Secondary, graph.Maximum, graph.Cursor, w, h, gridLine, Detail, false);
             DrawHover(graph);
             dc.DrawDrawing(_hoverLayer);
             return;
         }
         var layout = Layout(graph.Processors.Count, w, h);
         if (w / layout.Columns <= 4 || h / layout.Rows <= 7) return;
-        var normal = new Pen((Brush)FindResource("Fg.Muted"), 2);
-        var stacked = new Pen((Brush)FindResource("Accent.Text"), 2);
-        for (int i = 0; i < graph.Processors.Count; i++)
+        var mode = CpuGrid.Resolve(graph.Processors, CpuGridTintMode);
+        var keys = mode == CpuGridTintMode.None ? [] : graph.Processors.Select(line => CpuGrid.Key(line, mode))
+            .Where(key => key.HasValue).Select(key => key.GetValueOrDefault()).Distinct().Order().ToArray();
+        var pens = keys.Length == 0 ? [] : CpuGrid.GridPens(gridLine.Brush,
+            [Foreground, (Brush)FindResource("Accent.Text"), (Brush)FindResource("Chart.Graphics"), (Brush)FindResource("Chart.Disk")],
+            keys.Length, CpuGridTintStrength);
+        int cursor = graph.Cursor == graph.Values.Count - 1 ? -1 : graph.Cursor;
+        for (int slot = 0; slot < _slots.Length; slot++)
         {
-            var bounds = Cell(graph.Processors.Count, i, layout);
-            if (graph.Processors[i].Affinity is { } core)
-            {
-                bool joined = i % layout.Columns != 0 && graph.Processors[i - 1].Affinity?.Core == core.Core;
-                dc.PushOpacity(core.Stacked ? 0.85 : 0.45);
-                dc.DrawLine(core.Stacked ? stacked : normal, new(bounds.Left + (joined ? -6 : 2), bounds.Top - 1),
-                    new(bounds.Right - 2, bounds.Top - 1));
-                dc.Pop();
-            }
+            var bounds = Cell(graph, slot, layout);
+            var line = graph.Processors[_slots[slot]];
+            var pen = CpuGrid.Key(line, mode) is long key ? pens[Array.BinarySearch(keys, key)] : gridLine;
             dc.PushTransform(new TranslateTransform(bounds.Left, bounds.Top));
-            var cell = new ChartSeries(graph.BrushKey, graph.Processors[i].Values, [], 100,
-                graph.Cursor == graph.Values.Count - 1 ? -1 : graph.Cursor);
-            DrawPlot(dc, cell, bounds.Width, bounds.Height, gridLine, true);
+            DrawPlot(dc, line.Values, [], 100, cursor, bounds.Width, bounds.Height, pen, true, true);
             dc.Pop();
         }
         DrawHover(graph);
@@ -215,42 +271,53 @@ public sealed class TraceGraph : Control
     {
         if (_hover is not { } hit) return;
         using var dc = _hoverLayer.Open();
-        double left = 0, top = 0, width = ActualWidth, height = ActualHeight;
-        var values = graph.Values;
-        if (hit.Processor >= 0)
-        {
-            if (hit.Processor >= graph.Processors.Count) return;
-            var bounds = Cell(graph.Processors.Count, hit.Processor, Layout(graph.Processors.Count, ActualWidth, ActualHeight));
-            left = bounds.Left;
-            top = bounds.Top;
-            width = bounds.Width;
-            height = bounds.Height;
-            values = graph.Processors[hit.Processor].Values;
-        }
-        if (width <= 0 || height <= 3 || hit.Sample >= values.Count) return;
-        double x = left + PlotX(hit.Sample, values.Count, width);
         double radius = Detail ? 4 : 2.5;
         var outline = new Pen((Brush)FindResource("Fg.Primary"), Detail ? 1.6 : 1);
-        void Mark(double? value, Brush brush)
+        var crosshair = new Pen((Brush)FindResource("Fg.Secondary"), 1) { DashStyle = DashStyles.Dot };
+        if (hit.Processor < 0)
         {
-            if (value is not double v) return;
-            var center = new Point(x, top + PlotY(v, graph.Maximum, height));
-            dc.DrawEllipse(brush, outline, center, radius, radius);
+            DrawMarks(new Rect(RenderSize), graph.Values, graph.Maximum, Detail, false);
+            return;
         }
-        if (Detail)
-            dc.DrawLine(new Pen((Brush)FindResource("Fg.Secondary"), 1) { DashStyle = DashStyles.Dot },
-                new(x, top), new(x, top + height));
-        if (hit.Sample < graph.Secondary.Count)
-            Mark(graph.Secondary[hit.Sample], (Brush)FindResource("Chart.Send"));
-        Mark(values[hit.Sample], Foreground);
+        if (hit.Processor >= graph.Processors.Count) return;
+        var layout = Layout(_slots.Length, ActualWidth, ActualHeight);
+        var source = graph.Processors[hit.Processor];
+        for (int slot = 0; slot < _slots.Length; slot++)
+        {
+            int processor = _slots[slot];
+            var line = graph.Processors[processor];
+            bool related = processor != hit.Processor;
+            if (related && !CpuGrid.Related(source, line, _sharedL3)) continue;
+            DrawMarks(Cell(graph, slot, layout), line.Values, 100, true, related);
+        }
+
+        void DrawMarks(Rect bounds, IReadOnlyList<double?> values, double maximum, bool detail, bool related)
+        {
+            if (bounds.Width <= 0 || bounds.Height <= 3 || hit.Sample >= values.Count) return;
+            double x = bounds.Left + PlotX(hit.Sample, values.Count, bounds.Width);
+            if (related) dc.PushOpacity(0.55);
+            if (detail) dc.DrawLine(crosshair, new(x, bounds.Top), new(x, bounds.Bottom));
+            if (hit.Processor < 0 && hit.Sample < graph.Secondary.Count)
+                Mark(graph.Secondary[hit.Sample], (Brush)FindResource("Chart.Send"));
+            Mark(values[hit.Sample], Foreground);
+            if (related) dc.Pop();
+
+            void Mark(double? value, Brush brush)
+            {
+                if (value is not double v) return;
+                var center = new Point(x, bounds.Top + PlotY(v, maximum, bounds.Height));
+                dc.DrawEllipse(brush, outline, center, radius, radius);
+            }
+        }
     }
 
-    private void DrawPlot(DrawingContext dc, ChartSeries graph, double w, double h, Pen gridLine, bool detail)
+    private void DrawPlot(DrawingContext dc, IReadOnlyList<double?> values, IReadOnlyList<double?> secondaryValues,
+        double maximum, int cursor, double w, double h, Pen gridLine, bool detail, bool split)
     {
         var breakBefore = Series?.BreakBefore;
         if (detail)
         {
-            int divisions = graph.Values.Count > 0 && Series?.Processors.Count > 0 ? 4 : 6;
+            int divisions = split && values.Count > 0 ? 4 : 6;
             for (int i = 0; i <= divisions; i++)
             {
                 double x = w * i / divisions, y = h * i / divisions;
@@ -259,11 +326,12 @@ public sealed class TraceGraph : Control
             }
         }
 
-        double X(int i) => PlotX(i, graph.Values.Count, w);
-        double Y(double value) => PlotY(value, graph.Maximum, h);
+        double X(int i) => PlotX(i, values.Count, w);
+        double Y(double value) => PlotY(value, maximum, h);
         void Draw(IReadOnlyList<double?> series, Brush color, bool secondary)
         {
-            var pen = new Pen(color, detail && Series?.Processors.Count == 0 ? 2 : 1.2) { LineJoin = PenLineJoin.Round };
+            if (series.Count == 0) return;
+            var pen = new Pen(color, detail && !split ? 2 : 1.2) { LineJoin = PenLineJoin.Round };
             if (secondary) pen.DashStyle = DashStyles.Dash;
             for (int i = 0; i < series.Count;)
             {
@@ -285,13 +353,13 @@ public sealed class TraceGraph : Control
                 if (i - start == 1) dc.DrawEllipse(color, null, new(X(start), Y(first)), 2, 2);
             }
         }
-        Draw(graph.Values, Foreground, false);
-        Draw(graph.Secondary, (Brush)FindResource("Chart.Send"), true);
-        if (detail && graph.Cursor >= 0 && graph.Cursor < graph.Values.Count)
+        Draw(values, Foreground, false);
+        if (secondaryValues.Count != 0) Draw(secondaryValues, (Brush)FindResource("Chart.Send"), true);
+        if (detail && cursor >= 0 && cursor < values.Count)
         {
-            double x = X(graph.Cursor);
+            double x = X(cursor);
             dc.DrawLine(new Pen((Brush)FindResource("Chart.Cursor"), 1), new(x, 0), new(x, h));
-            if (graph.Values[graph.Cursor] is double v) dc.DrawEllipse(Foreground, new Pen((Brush)FindResource("Fg.Primary"), 1), new(x, Y(v)), 4, 4);
+            if (values[cursor] is double v) dc.DrawEllipse(Foreground, new Pen((Brush)FindResource("Fg.Primary"), 1), new(x, Y(v)), 4, 4);
         }
     }
 }

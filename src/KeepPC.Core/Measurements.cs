@@ -20,6 +20,10 @@ public sealed record CpuTopology(int Cores, int Sockets, long L1Bytes, long L2By
 
 public sealed record CoreAffinity(int Group, ulong Mask, int Core, long? L3Bytes, bool Stacked)
 {
+    public byte? EfficiencyClass { get; init; }
+    public int? L3Group { get; init; }
+    public bool? HasVCache { get; init; } = Stacked ? true : null;
+
     public bool Contains(int group, int number) => group == Group && (uint)number < 64 && (Mask & (1UL << number)) != 0;
 }
 
