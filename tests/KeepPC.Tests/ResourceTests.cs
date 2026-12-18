@@ -60,6 +60,17 @@ public sealed class ResourceTests
     }
 
     [Test]
+    public async Task ProcessorProbeOnlyReclaimsReleasedSessionNames()
+    {
+        string name = $"KeepPC-tests-{Guid.NewGuid():N}";
+        static Task<ProcessorActivity> MeasureAsync() => Task.FromResult(new ProcessorActivity("ok"));
+        var competing = await ProcessorProbe.RunExclusiveAsync(name, () => ProcessorProbe.RunExclusiveAsync(name, MeasureAsync));
+        await Assert.That(competing.Caption).IsNotEqualTo("ok");
+        var next = await ProcessorProbe.RunExclusiveAsync(name, MeasureAsync);
+        await Assert.That(next.Caption).IsEqualTo("ok");
+    }
+
+    [Test]
     public async Task ProcessorProbeCreditsOnlyCompleteMatchingIntervals()
     {
         var activity = new ProcessorIntervals();

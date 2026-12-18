@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using System.Security.Principal;
 using Microsoft.Diagnostics.Tracing.Parsers;
 using Microsoft.Diagnostics.Tracing.Session;
 
@@ -45,13 +46,28 @@ internal sealed class ProcessorProbe(CancellationToken lifetime) : IDisposable
     [DllImport("kernel32.dll")]
     private static extern ushort GetActiveProcessorGroupCount();
 
+    internal static async Task<ProcessorActivity> RunExclusiveAsync(string name, Func<Task<ProcessorActivity>> measure)
+    {
+        using var owner = new Mutex(false, name, out bool created);
+        if (!created) return new("Замер уже идёт в другом окне");
+        return await measure().ConfigureAwait(false);
+    }
+
     private static async Task<ProcessorActivity> MeasureAsync(int group, int number, CancellationToken token)
     {
         // TraceEvent exposes a flat processor number. Do not mix processor groups.
         if (group != 0 || GetActiveProcessorGroupCount() != 1) return new("Замер по группам ЦП недоступен");
         if (TraceEventSession.IsElevated() == false) return ProcessorActivity.NeedsAdministrator;
-        using var session = new TraceEventSession($"KeepPC-Core-{Guid.NewGuid():N}",
-            TraceEventSessionOptions.Create | TraceEventSessionOptions.NoRestartOnCreate);
+        using var identity = WindowsIdentity.GetCurrent();
+        using var process = Process.GetCurrentProcess();
+        string name = $"KeepPC-Core-{identity.User!.Value}-{process.SessionId}";
+        return await RunExclusiveAsync(name, () => TraceAsync(name, number, token)).ConfigureAwait(false);
+    }
+
+    private static async Task<ProcessorActivity> TraceAsync(string name, int number, CancellationToken token)
+    {
+        // TraceEvent restarts a leftover session of the same name after a crash.
+        using var session = new TraceEventSession(name, TraceEventSessionOptions.Create);
         session.EnableKernelProvider(KernelTraceEventParser.Keywords.ContextSwitch | KernelTraceEventParser.Keywords.Thread);
         var source = session.Source;
         var started = DateTime.UtcNow;
