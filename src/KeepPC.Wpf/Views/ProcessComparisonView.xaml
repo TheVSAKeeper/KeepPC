@@ -60,7 +60,56 @@
   <Grid>
   <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
    <StackPanel>
-    <StackPanel Margin="0,32,0,0">
+    <StackPanel Margin="0,2,0,8" DataContext="{Binding DataContext.Processes.Editor, RelativeSource={RelativeSource AncestorType=Window}}">
+     <StackPanel.Style><Style TargetType="StackPanel"><Style.Triggers>
+      <DataTrigger Binding="{Binding Members.Length}" Value="0"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+     </Style.Triggers></Style></StackPanel.Style>
+     <ToggleButton IsChecked="{Binding Expanded}" Style="{StaticResource ToggleButton.Toolbar}" HorizontalAlignment="Left" Padding="8,5" AutomationProperties.Name="Состав сравнения">
+      <StackPanel Orientation="Horizontal">
+       <ks:VectorIcon Kind="ListTree" Width="16" Height="16" Margin="0,0,6,0"/>
+       <TextBlock Text="Состав сравнения"/>
+      </StackPanel>
+     </ToggleButton>
+     <StackPanel x:Name="EditorPanel" Margin="4,6,4,0" Visibility="{Binding Expanded, Converter={StaticResource BoolToVisibility}}">
+      <ItemsControl ItemsSource="{Binding Members}">
+       <ItemsControl.ItemTemplate><DataTemplate>
+        <DockPanel Margin="0,2">
+         <Button DockPanel.Dock="Right" ToolTip="Убрать из сравнения" AutomationProperties.Name="{Binding Name, StringFormat=Убрать из сравнения {0}}"
+                 Command="{Binding DataContext.RemoveCommand, ElementName=EditorPanel}" CommandParameter="{Binding}">
+          <ks:VectorIcon Kind="X" Width="14" Height="14"/>
+         </Button>
+         <Button DockPanel.Dock="Right" Content="Заменить" Margin="4,0" Command="{Binding DataContext.BeginCommand, ElementName=EditorPanel}" CommandParameter="{Binding}"/>
+         <TextBlock Text="{Binding Label}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+        </DockPanel>
+       </DataTemplate></ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <Border Background="{DynamicResource Bg.Surface}" Padding="8" Margin="0,6" CornerRadius="{DynamicResource Radius.S}">
+       <Border.Style><Style TargetType="Border"><Style.Triggers>
+        <DataTrigger Binding="{Binding Target}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+       </Style.Triggers></Style></Border.Style>
+       <StackPanel>
+        <TextBlock Text="{Binding Target.Name, StringFormat=Заменить {0} · поиск по имени или PID}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+        <DockPanel Margin="0,6">
+         <Button DockPanel.Dock="Right" Content="Отмена" Margin="6,0,0,0" Command="{Binding CancelCommand}"/>
+         <TextBox Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Поиск по имени или PID" ToolTip="Имя или PID" VerticalContentAlignment="Center"/>
+        </DockPanel>
+        <TextBlock Text="Нет подходящих процессов">
+         <TextBlock.Style><Style TargetType="TextBlock" BasedOn="{StaticResource Monitor.Sub}">
+          <Setter Property="Visibility" Value="Collapsed"/>
+          <Style.Triggers><DataTrigger Binding="{Binding Candidates.Length}" Value="0"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers>
+         </Style></TextBlock.Style>
+        </TextBlock>
+        <ListBox ItemsSource="{Binding Candidates}" MaxHeight="180" ScrollViewer.HorizontalScrollBarVisibility="Disabled" HorizontalContentAlignment="Stretch" AutomationProperties.Name="Доступные процессы">
+         <ListBox.ItemTemplate><DataTemplate>
+          <Button Content="{Binding Label}" Command="{Binding DataContext.ReplaceCommand, ElementName=EditorPanel}" CommandParameter="{Binding}" HorizontalAlignment="Stretch"/>
+         </DataTemplate></ListBox.ItemTemplate>
+        </ListBox>
+       </StackPanel>
+      </Border>
+      <Button Content="Очистить сравнение" Command="{Binding DataContext.Processes.ClearComparisonCommand, RelativeSource={RelativeSource AncestorType=Window}}" HorizontalAlignment="Left" Margin="0,5"/>
+     </StackPanel>
+    </StackPanel>
+    <StackPanel Margin="0,20,0,0">
      <StackPanel.Style><Style TargetType="StackPanel"><Style.Triggers>
       <DataTrigger Binding="{Binding Ready}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
      </Style.Triggers></Style></StackPanel.Style>

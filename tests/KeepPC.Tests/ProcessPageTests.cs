@@ -91,6 +91,38 @@ public sealed class ProcessPageTests
     }
 
     [Test]
+    public async Task MissingComparisonMembersCanBeReplacedAndRemovedWithoutLosingTheBaseline()
+    {
+        var store = new KeepShell.Testing.MemorySettings();
+        var page = new ProcessesViewModel(store) { Grouped = false };
+        var first = Entry(1, "First") with { StartedAtUtc = DateTimeOffset.UnixEpoch };
+        var second = first with { Pid = 2, Name = "Second" };
+        var third = first with { Pid = 3, Name = "Third" };
+        var replacement = first with { Pid = 4, Name = "Replacement" };
+        page.Display([first, second, third], Point, new HashSet<int>());
+        foreach (var row in page.Rows.ToArray()) page.MarkCommand.Execute(row);
+        page.Comparing = true;
+        page.Comparison.UseBaselineCommand.Execute(2);
+        page.Display([first, replacement], Point, new HashSet<int>());
+        var editor = page.Editor;
+        await Assert.That(editor.Expanded).IsTrue();
+        editor.BeginCommand.Execute(editor.Members[1]);
+        editor.Search = "4";
+        var choice = editor.Candidates.Single();
+        page.Display([first], Point, new HashSet<int>());
+        editor.ReplaceCommand.Execute(choice);
+        await Assert.That(page.CanCompare).IsFalse();
+        page.Display([first, replacement], Point, new HashSet<int>());
+        editor.ReplaceCommand.Execute(choice);
+        editor.RemoveCommand.Execute(editor.Members[2]);
+        var restored = new ProcessesViewModel(store) { Comparing = true };
+        restored.Display([first, replacement, third], Point, new HashSet<int>());
+        await Assert.That(restored.Editor.Members.Length).IsEqualTo(2);
+        await Assert.That(restored.Comparison.Columns[1].Pid).IsEqualTo(4);
+        await Assert.That(restored.Comparison.Reference!.Pid).IsEqualTo(4);
+    }
+
+    [Test]
     public async Task RestartedComparisonWaitsForNamesAndKeepsOrderAndReference()
     {
         var store = new KeepShell.Testing.MemorySettings();

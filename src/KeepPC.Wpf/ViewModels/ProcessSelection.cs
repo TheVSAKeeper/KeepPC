@@ -137,6 +137,27 @@ internal sealed class ProcessSelection
         SaveComparison();
     }
 
+    internal IEnumerable<ComparisonMember> Members => _comparison.Select(c => new ComparisonMember(c.Key, c.Name, _matched.Contains(c.Key)));
+
+    internal bool Edit(ProcessInstance key, ProcessLiveEntry? replacement)
+    {
+        int index = _comparison.FindIndex(c => c.Key == key);
+        if (index < 0) return false;
+        if (replacement == null)
+        {
+            _comparison.RemoveAt(index);
+            if (_store?.GetStringValue(Baseline) == $"{key.Pid}:{key.Started}") _store.SetValue(Baseline, "");
+        }
+        else
+        {
+            if (ProcessInstance.From(replacement) is not { } target || _comparison.Any(c => c.Key == target)) return false;
+            Replace(index, target, replacement.Name);
+        }
+        _matched.Remove(key);
+        SaveComparison();
+        return true;
+    }
+
     public void Clear()
     {
         _comparison.Clear();

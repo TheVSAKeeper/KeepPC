@@ -31,7 +31,7 @@
            Visibility="{Binding HasComparison, Converter={StaticResource Show}}" ToolTip="Очистить сравнение" AutomationProperties.Name="Очистить сравнение">
     <ks:VectorIcon Glyph="{x:Static ks:IconKind.X}" Width="12" Height="12" HorizontalAlignment="Center" VerticalAlignment="Center"/>
    </Button>
-   <Button DockPanel.Dock="Right" Content="{Binding CompareLabel}" Command="{Binding DataContext.OpenComparisonCommand, RelativeSource={RelativeSource AncestorType=Window}}" IsEnabled="{Binding CanCompare}"
+   <Button DockPanel.Dock="Right" Content="{Binding CompareLabel}" Command="{Binding DataContext.OpenComparisonCommand, RelativeSource={RelativeSource AncestorType=Window}}" IsEnabled="{Binding HasComparison}"
            ToolTipService.ShowOnDisabled="True" ToolTip="Выберите два или больше процессов через Ctrl + щелчок или меню строки"/>
    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
     <ToggleButton Style="{StaticResource ToggleButton.Toolbar}" Padding="8,4" AutomationProperties.Name="Группировать процессы по имени" IsChecked="{Binding Grouped}" VerticalAlignment="Center" Margin="5,0,2,0" ToolTip="Группировать процессы по имени"><ks:VectorIcon Kind="ListTree" Width="16" Height="16" VerticalAlignment="Center"/></ToggleButton>

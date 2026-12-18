@@ -27,6 +27,7 @@ public sealed partial class ProcessesViewModel : ObservableObject
     [ObservableProperty] private bool _pinnedOnly;
     [ObservableProperty] private bool _comparing;
     public ProcessComparison Comparison { get; }
+    public ComparisonEditor Editor { get; }
     public int PinCount => _selection.PinCount;
     public string PinLabel => $"Только закреплённые ({_selection.PinCount})";
     public string CompareLabel => $"Сравнить ({_selection.LiveCount})";
@@ -39,7 +40,11 @@ public sealed partial class ProcessesViewModel : ObservableObject
         Refresh();
     }
 
-    partial void OnComparingChanged(bool value) => Refresh();
+    partial void OnComparingChanged(bool value)
+    {
+        if (!value) Editor.CancelCommand.Execute(null);
+        Refresh();
+    }
 
     [RelayCommand]
     private void ClearComparison()
@@ -156,6 +161,7 @@ public sealed partial class ProcessesViewModel : ObservableObject
     {
         if (Comparing)
         {
+            Editor.Update(_entries);
             if (!CanCompare) Comparison.ShowWaiting(_selection.WaitingNames);
             if (_point != null) Comparison.Observe(_selection.Selected(_entries), _point, _details);
             Status = $"{(Paused ? "Пауза   ·   " : "")}{_time}   ·   Выбрано процессов: {_selection.LiveCount}{_selection.Waiting}";
@@ -332,6 +338,7 @@ public sealed partial class ProcessesViewModel : ObservableObject
         _settings = settings;
         Comparison = new(settings);
         _selection = new(settings);
+        Editor = new(_selection, SelectionChanged);
         _pinnedOnly = settings?.GetBool("wpf.processes.pinnedOnly", false) == true;
         _nameWidth = settings?.GetInt("wpf.processes.nameWidth", 0) is >= 100 and var width ? width : 0;
         _defaults = ProcessColumn.Create(settings, ColumnsChanged);

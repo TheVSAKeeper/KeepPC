@@ -69,7 +69,7 @@ public sealed partial class ProcessComparison : ObservableObject
         EmptyTitle = names.Length == 0 ? "Выберите хотя бы два процесса" : "Выбор сохранён";
         EmptyHint = names.Length == 0
             ? "В списке процессов удерживайте Ctrl и нажимайте на строки. Затем нажмите «Сравнить»."
-            : $"Ожидаются процессы: {names}. Если запущено несколько с одним именем, выберите нужный через Ctrl и щелчок по строке.";
+            : $"Ожидаются процессы: {names}. В составе сравнения можно заменить или убрать любую строку.";
     }
 
     public bool Ready => Columns.Count >= 2;
