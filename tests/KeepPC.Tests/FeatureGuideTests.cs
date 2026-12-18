@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using KeepPC.Updates;
 using KeepPC.Wpf.ViewModels;
 using KeepShell.Services.Platform;
@@ -46,17 +47,29 @@ public sealed class FeatureGuideTests
     }
 
     [Test]
-    [Arguments("new", "theme-buttons", "frequency")]
-    [Arguments("updated", "frequency", "theme-buttons")]
-    [Arguments("updated", "sample-hints", "theme-buttons")]
-    public async Task ReleaseFilterUsesPublishedChanges(string kind, string included, string excluded)
+    [Arguments("new")]
+    [Arguments("updated")]
+    public async Task ReleaseFilterUsesPublishedChanges(string kind)
     {
+        using var stream = typeof(FeatureCatalog).Assembly.GetManifestResourceStream("KeepPC.FeatureCatalog")!;
+        var root = (await JsonNode.ParseAsync(stream))!;
+        var version = root["latestRelease"]!.GetValue<string>();
+        var changes = root["registry"]!.AsArray().SelectMany(group => group!["entries"]!.AsArray())
+            .Where(entry => entry!["release"]?["version"]?.GetValue<string>() == version)
+            .ToDictionary(entry => entry!["id"]!.GetValue<string>(),
+                entry => entry!["release"]!["kind"]!.GetValue<string>(), StringComparer.Ordinal);
         var guide = CreateGuide();
         guide.Open();
         guide.SelectedRelease = guide.ReleaseFilters.Single(filter => filter.Kind == kind);
+        var expected = guide.Categories.SelectMany(category => category.Cards)
+            .Where(card => card.Refs.Any(id => changes.GetValueOrDefault(id) == kind)).ToArray();
         var matches = guide.Results.SelectMany(group => group.Cards).ToArray();
-        await Assert.That(matches.Any(card => card.Id == included && card.Badge == guide.SelectedRelease.Label)).IsTrue();
-        await Assert.That(matches.Any(card => card.Id == excluded || card.Id == "agent-sample")).IsFalse();
+        await Assert.That(matches.Select(card => card.Id).SequenceEqual(expected.Select(card => card.Id))).IsTrue();
+        foreach (var card in matches)
+        {
+            bool added = card.Refs.Any(id => changes.GetValueOrDefault(id) == "new");
+            await Assert.That(card.Badge).IsEqualTo(added ? $"Новое в {version}" : $"Обновлено в {version}");
+        }
         guide.Query = "размер несуществующего виджета";
         await Assert.That(guide.HasNoResults).IsTrue();
         guide.ClearFiltersCommand.Execute(null);
