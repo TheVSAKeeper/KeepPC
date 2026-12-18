@@ -1,12 +1,12 @@
 ## Скачать
 
-**Для большинства пользователей** подойдёт Portable ZIP. Распакуй архив в отдельную папку и запусти `KeepPC.Desktop.exe`. Окно и CLI уже внутри.
+**Для большинства пользователей** подойдёт Portable ZIP. Распакуй архив в отдельную папку и запусти `KeepPC.exe`. Окно и CLI уже внутри.
 
 | Windows x64 | Скачать | Что входит |
 | --- | --- | --- |
 | **KeepPC Portable** | [![Portable ZIP](https://img.shields.io/badge/Portable_ZIP-8957e5)](__REPO__/releases/download/v__VERSION__/KeepPC-v__VERSION__-win-x64-portable.zip) | Окно, CLI и .NET 11 |
-| KeepPC · .NET 11 | [![EXE](https://img.shields.io/badge/EXE-2ea44f)](__REPO__/releases/download/v__VERSION__/KeepPC-v__VERSION__-win-x64.exe) | При первом запуске извлекает CLI рядом с собой |
-| KeepPC · .NET 11 | [![ZIP](https://img.shields.io/badge/ZIP-1f6feb)](__REPO__/releases/download/v__VERSION__/KeepPC-v__VERSION__-win-x64.zip) | Окно и CLI в архиве |
+| KeepPC · .NET 11 | [![EXE](https://img.shields.io/badge/EXE-2ea44f)](__REPO__/releases/download/v__VERSION__/KeepPC-v__VERSION__-win-x64.exe) | При первом запуске извлекает CLI в профиль пользователя |
+| KeepPC · .NET 11 | [![ZIP](https://img.shields.io/badge/ZIP-1f6feb)](__REPO__/releases/download/v__VERSION__/KeepPC-v__VERSION__-win-x64.zip) | Окно со встроенным CLI |
 | CLI · NativeAOT | [![CLI EXE](https://img.shields.io/badge/CLI_EXE-2ea44f)](__REPO__/releases/download/v__VERSION__/keeppc.exe) | Автономный инструмент для терминала и агентов |
 
 Для обычных EXE и ZIP нужен [.NET 11 Desktop Runtime x64](https://dotnet.microsoft.com/download/dotnet/11.0). Для EXE выбери папку с правом записи. Portable ZIP и отдельный CLI работают без установки .NET.

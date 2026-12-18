@@ -133,7 +133,8 @@ public static class Program
         }
         catch (Exception ex)
         {
-            await Console.Error.WriteLineAsync($"ERROR: {ex.Message}").ConfigureAwait(false);
+            var message = command == "update" ? KeepShell.Updates.UpdateNetwork.Describe(ex) ?? ex.Message : ex.Message;
+            await Console.Error.WriteLineAsync($"ERROR: {message}").ConfigureAwait(false);
             return 1;
         }
     }

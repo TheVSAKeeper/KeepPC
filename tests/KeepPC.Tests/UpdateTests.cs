@@ -27,14 +27,42 @@ public sealed class UpdateTests
         var folder = Directory.CreateTempSubdirectory();
         try
         {
-            string target = Path.Combine(folder.FullName, "keeppc.exe");
             string desktop = Path.Combine(folder.FullName, "KeepPC.Desktop.exe");
+            var paths = new InstallationPaths(desktop, Path.Combine(folder.FullName, "profile"));
+            string target = paths.Cli;
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             await File.WriteAllTextAsync(target, "other");
             using var stream = new MemoryStream([1, 2]);
-            await Assert.ThrowsAsync<IOException>(() => Task.Run(() => BundledCli.Install(desktop, stream)));
+            await Assert.ThrowsAsync<IOException>(() => Task.Run(() => BundledCli.Ensure(paths, stream)));
             await Assert.That(await File.ReadAllTextAsync(target)).IsEqualTo("other");
         }
         finally { folder.Delete(true); }
+    }
+
+    [Test]
+    public async Task InstallationsSharePreferencesButNeverCliOrTransaction()
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            var installed = new InstallationPaths(Path.Combine(root.FullName, "KeepPC.exe"), root.FullName);
+            var second = new InstallationPaths(Path.Combine(root.FullName, "copy", "KeepPC.exe"), root.FullName);
+            await Assert.That(installed.Data).IsEqualTo(second.Data);
+            await Assert.That(installed.Cli).IsNotEqualTo(second.Cli);
+            await Assert.That(installed.Update).IsNotEqualTo(second.Update);
+            File.Copy(Path.Combine(AppContext.BaseDirectory, "KeepPC.Desktop.dll"), installed.Desktop);
+            using var stream = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "keeppc.dll"));
+            BundledCli.Ensure(installed, stream);
+            await Assert.That(ProductInstallation.VersionOf(installed.Cli)).IsEqualTo(ProductInstallation.VersionOf(installed.Desktop));
+            await File.WriteAllTextAsync(Path.Combine(root.FullName, "portable"), "");
+            var portable = new InstallationPaths(installed.Desktop);
+            await Assert.That(portable.Data).IsEqualTo(Path.Combine(root.FullName, "data"));
+            await Assert.That(portable.Update).IsEqualTo(Path.Combine(portable.Data, "update"));
+            Directory.CreateDirectory(Path.GetDirectoryName(portable.Cli)!);
+            File.Copy(installed.Cli, portable.Cli);
+            await Assert.That(ProductInstallation.FromCli(portable.Cli).Desktop).IsEqualTo(installed.Desktop);
+        }
+        finally { root.Delete(true); }
     }
 
     [Test]
@@ -61,7 +89,8 @@ public sealed class UpdateTests
             var candidate = new UpdateCandidate(version, $"v{version}", variant, zip, "", "");
             var downloader = new UpdateDownloader(new ArchiveSource());
             var current = new Version(0, 1, 0);
-            var components = new ComponentInstaller(downloader, desktop, current, [new UpdateComponent("keeppc.exe", cli)]);
+            var components = new ComponentInstaller(downloader, desktop, current, [new UpdateComponent("keeppc.exe", cli)],
+                new InstallationPaths(desktop).Update);
             var installer = new PackageInstaller(new(desktop, cli), components, downloader, current);
             if (correctHash)
             {

@@ -80,20 +80,17 @@ public partial class App : Application
         try
         {
             base.OnStartup(e);
-            var directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "KeepPC");
+            var paths = new InstallationPaths(Environment.ProcessPath!);
+            var directory = paths.Data;
             _logging = KeepShellLogging.Bootstrap(new() { LogsDirectory = Path.Combine(directory, "logs"), FileNamePrefix = "keeppc-" });
             using (var cli = typeof(App).Assembly.GetManifestResourceStream(ProductInstallation.CliAsset))
             {
-                if (cli != null)
+                if (cli != null || paths.Portable)
                 {
-                    try { BundledCli.Install(Environment.ProcessPath!, cli); }
+                    try { BundledCli.Ensure(paths, cli); }
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                     {
                         _logging.CreateLogger<App>().LogError(ex, "Не удалось распаковать CLI");
-                        if (e.Args.Length == 0)
-                            MessageBox.Show("Не удалось сохранить keeppc.exe. Перенесите KeepPC в отдельную папку с правом записи и запустите снова.", "KeepPC");
-                        Shutdown(1);
-                        return;
                     }
                 }
             }

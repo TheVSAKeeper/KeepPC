@@ -7,6 +7,9 @@
     <PublishSingleFile Condition="'$(PublishAot)' != 'true'">true</PublishSingleFile>
     <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
     <AssemblyName>keeppc</AssemblyName>
+    <ApplicationIcon>KeepPC.ico</ApplicationIcon>
+    <AssemblyTitle>KeepPC CLI</AssemblyTitle>
+    <Product>keeppc</Product>
     <RootNamespace>KeepPC.Cli</RootNamespace>
   </PropertyGroup>
   <ItemGroup>

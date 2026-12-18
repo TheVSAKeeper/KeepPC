@@ -16,6 +16,10 @@ public sealed record ProductInstallation(string? Desktop, string? Cli)
 
     public static ProductInstallation FromDesktop(string path)
     {
+        var layout = new InstallationPaths(path);
+        if (IsProduct(layout.Cli, "keeppc")) return new(path, layout.Cli);
+        if (layout.Portable || string.Equals(Path.GetFileName(path), CliAsset, StringComparison.OrdinalIgnoreCase))
+            return new(path, null);
         var folder = Path.GetDirectoryName(path)!;
         var cli = Path.Combine(folder, CliAsset);
         if (!File.Exists(cli) && IsSubfolder(folder))
@@ -28,6 +32,10 @@ public sealed record ProductInstallation(string? Desktop, string? Cli)
 
     public static ProductInstallation FromCli(string path)
     {
+        path = Path.GetFullPath(path);
+        if (InstallationPaths.FindOwner(path) is { } owner && IsProduct(owner, "KeepPC.Desktop") &&
+            string.Equals(FromDesktop(owner).Cli, path, StringComparison.OrdinalIgnoreCase))
+            return new(owner, path);
         var folder = Path.GetDirectoryName(path)!;
         var candidates = Directory.EnumerateFiles(folder, "KeepPC*.exe")
             .Append(Path.Combine(folder, "desktop", DesktopFile))
@@ -39,7 +47,7 @@ public sealed record ProductInstallation(string? Desktop, string? Cli)
         return new(candidates.SingleOrDefault(), path);
     }
 
-    private static bool IsProduct(string path, string name) =>
+    internal static bool IsProduct(string path, string name) =>
         File.Exists(path) && string.Equals(FileVersionInfo.GetVersionInfo(path).ProductName, name, StringComparison.OrdinalIgnoreCase);
 
     public static Version? VersionOf(string? path)
@@ -76,5 +84,6 @@ public sealed record ProductInstallation(string? Desktop, string? Cli)
 
     internal ComponentInstaller Components(UpdateDownloader downloader, Version current) =>
         new(downloader, Desktop ?? Cli!, current,
-            Desktop != null && Cli != null ? [new UpdateComponent(CliAsset, Cli)] : []);
+            Desktop != null && Cli != null ? [new UpdateComponent(CliAsset, Cli)] : [],
+            Desktop != null ? new InstallationPaths(Desktop).Update : UpdateEnvironment.GetStagingDirectory(Cli!));
 }
