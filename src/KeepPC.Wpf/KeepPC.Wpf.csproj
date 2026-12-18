@@ -26,6 +26,7 @@
     <PackageReference Include="KeepShell.Updates.Wpf" />
     <InternalsVisibleTo Include="KeepPC.Tests" />
     <Resource Include="Resources/KeepPC.ico" />
+    <EmbeddedResource Include="../../CHANGELOG.md" LogicalName="KeepPC.Changelog" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
     <PackageReference Include="KeepShell.Automation" />
     <PackageReference Include="KeepShell" />

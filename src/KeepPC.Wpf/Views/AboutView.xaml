@@ -1,17 +1,101 @@
 <UserControl x:Class="KeepPC.Wpf.Views.AboutView"
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
- xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:ks="https://schemas.keepshell.dev/wpf" Foreground="{DynamicResource Fg.Primary}">
+ <UserControl.Resources>
+  <Style TargetType="Button" BasedOn="{StaticResource Monitor.Button}">
+   <Setter Property="Margin" Value="0,4,6,0"/>
+   <Setter Property="Command" Value="{Binding OpenCommand}"/>
+  </Style>
+  <Style x:Key="Section" TargetType="TextBlock">
+   <Setter Property="FontSize" Value="{DynamicResource Font.Size.L}"/>
+   <Setter Property="FontWeight" Value="SemiBold"/>
+   <Setter Property="Margin" Value="0,0,0,6"/>
+  </Style>
+  <Style x:Key="Block" TargetType="Border" BasedOn="{StaticResource Card.Inset}">
+   <Setter Property="Background" Value="{DynamicResource Bg.Surface}"/>
+   <Setter Property="Margin" Value="0,0,6,10"/>
+  </Style>
+ </UserControl.Resources>
  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
   <StackPanel>
-   <Image Source="pack://application:,,,/KeepPC.Desktop;component/Resources/KeepPC.ico" Width="72" Height="72" HorizontalAlignment="Left"/>
-   <TextBlock Text="{Binding Version}" Style="{DynamicResource TextBlock.Heading}" Margin="0,10,0,4"/>
-   <TextBlock Text="{Binding Framework}" Style="{DynamicResource Monitor.Sub}"/>
-   <TextBlock Text="Монитор ресурсов Windows" FontWeight="SemiBold" Margin="0,24,0,8"/>
-   <TextBlock TextWrapping="Wrap" Text="Выберите ресурс и нажмите на точку графика. Монитор остановит показ на этом замере, а сбор продолжится."/>
-   <TextBlock Text="Как передать замер агенту" FontWeight="SemiBold" Margin="0,24,0,8"/>
-   <TextBlock TextWrapping="Wrap" Text="На странице «Монитор» нажмите значок копирования справа внизу и передайте команду агенту на этом ПК. Команда работает, пока сборщик хранит выбранный замер."/>
-   <TextBlock Text="Где хранятся данные" FontWeight="SemiBold" Margin="0,24,0,8"/>
-   <TextBlock TextWrapping="Wrap" Text="История находится в памяти сборщика. При его остановке она очищается. Настройки и журналы приложения находятся в %LOCALAPPDATA%\KeepPC."/>
+   <Border Style="{StaticResource Block}">
+    <StackPanel>
+     <DockPanel>
+      <Image Source="pack://application:,,,/KeepPC.Desktop;component/Resources/KeepPC.ico" Width="54" Height="54" Margin="0,0,12,0"/>
+      <StackPanel VerticalAlignment="Center">
+       <TextBlock Text="{Binding Version}" Style="{DynamicResource TextBlock.Heading}"/>
+       <TextBlock Text="Монитор ресурсов Windows" TextWrapping="Wrap" Foreground="{DynamicResource Fg.Secondary}"/>
+      </StackPanel>
+     </DockPanel>
+     <WrapPanel Margin="0,8,0,0">
+      <Button Content="Руководство" CommandParameter="guide"/>
+      <Button Content="Выпуски" CommandParameter="releases"/>
+      <Button Content="GitHub" CommandParameter="source"/>
+      <Button Content="Сообщить об ошибке" CommandParameter="issues"/>
+     </WrapPanel>
+     <TextBlock Text="{Binding Feedback}" Foreground="{DynamicResource Accent.Text}" TextWrapping="Wrap">
+      <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers>
+       <Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed"/></Trigger>
+      </Style.Triggers></Style></TextBlock.Style>
+     </TextBlock>
+    </StackPanel>
+   </Border>
+   <Border Style="{StaticResource Block}">
+    <StackPanel>
+     <TextBlock Text="Как найти причину нагрузки" Style="{StaticResource Section}"/>
+     <DockPanel Margin="0,4">
+      <ks:VectorIcon Kind="Activity" Width="20" Height="20" Margin="0,0,10,0" Foreground="{DynamicResource Chart.Cpu}"/>
+      <TextBlock TextWrapping="Wrap" Text="Выберите ресурс колесом над списком. Нажмите на пик графика, чтобы увидеть процессы в этот момент. Для временной паузы удерживайте Shift."/>
+     </DockPanel>
+     <DockPanel Margin="0,4">
+      <ks:VectorIcon Kind="ListTree" Width="20" Height="20" Margin="0,0,10,0" Foreground="{DynamicResource Accent.Text}"/>
+      <TextBlock TextWrapping="Wrap" Text="Раскройте приложение, чтобы увидеть окна. Двойной щелчок по процессу откроет путь к файлу и дерево запуска."/>
+     </DockPanel>
+     <DockPanel Margin="0,4">
+      <ks:VectorIcon Kind="GitCompare" Width="20" Height="20" Margin="0,0,10,0" Foreground="{DynamicResource Chart.Memory}"/>
+      <TextBlock TextWrapping="Wrap" Text="Отметьте процессы с Ctrl и нажмите «Сравнить». Заменить отсутствующий процесс можно в разделе «Состав сравнения»."/>
+     </DockPanel>
+     <DockPanel Margin="0,4">
+      <ks:VectorIcon Kind="Copy" Width="20" Height="20" Margin="0,0,10,0" Foreground="{DynamicResource Chart.Disk}"/>
+      <TextBlock TextWrapping="Wrap" Text="Чтобы передать замер агенту на этом ПК, скопируйте команду справа внизу монитора. Она действует, пока замер есть в истории."/>
+     </DockPanel>
+    </StackPanel>
+   </Border>
+   <Border Style="{StaticResource Block}">
+    <StackPanel>
+     <TextBlock Text="Система и данные" Style="{StaticResource Section}"/>
+     <TextBlock Text="{Binding SystemInfo}" TextWrapping="Wrap"/>
+     <TextBlock Text="{Binding Runtime}" TextWrapping="Wrap" Foreground="{DynamicResource Fg.Secondary}"/>
+     <TextBlock Text="История хранится в памяти до остановки сборщика. В папке данных находятся настройки и журналы." Margin="0,7,0,4" TextWrapping="Wrap"/>
+     <WrapPanel>
+      <Button Command="{Binding CopyVersionsCommand}" Content="Скопировать версии"/>
+      <Button Content="Папка данных" CommandParameter="data"/>
+     </WrapPanel>
+    </StackPanel>
+   </Border>
+   <DockPanel Margin="0,0,0,10">
+    <Button DockPanel.Dock="Right" Content="Лицензия MIT" CommandParameter="license"/>
+    <TextBlock Text="© 2026 TheVSAKeeper" Style="{StaticResource Monitor.Sub}"/>
+   </DockPanel>
+   <TextBlock Text="История выпусков" Style="{StaticResource Section}"/>
+   <ItemsControl ItemsSource="{Binding Releases}">
+    <ItemsControl.ItemTemplate><DataTemplate>
+     <Border Style="{StaticResource Block}">
+      <StackPanel>
+       <TextBlock Text="{Binding Version, StringFormat=KeepPC {0}}" Style="{StaticResource Section}" Foreground="{DynamicResource Accent.Text}"/>
+       <ItemsControl ItemsSource="{Binding Changes}">
+        <ItemsControl.ItemTemplate><DataTemplate>
+         <DockPanel Margin="0,3">
+          <TextBlock Text="•" Margin="0,0,8,0" Foreground="{DynamicResource Accent.Text}"/>
+          <TextBlock Text="{Binding}" TextWrapping="Wrap"/>
+         </DockPanel>
+        </DataTemplate></ItemsControl.ItemTemplate>
+       </ItemsControl>
+      </StackPanel>
+     </Border>
+    </DataTemplate></ItemsControl.ItemTemplate>
+   </ItemsControl>
   </StackPanel>
  </ScrollViewer>
 </UserControl>
