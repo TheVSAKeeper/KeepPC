@@ -1,15 +1,25 @@
 using System.IO;
+using KeepPC.Updates;
 
 namespace KeepPC.Wpf;
 
 public sealed class AgentCommand
 {
-    public string ForSample(string key)
+    private readonly string? _desktop;
+    public AgentCommand() : this(Environment.ProcessPath) { }
+    internal AgentCommand(string? desktop) => _desktop = desktop;
+
+    public string? ForSample(string key)
     {
-        var directory = Path.GetDirectoryName(Environment.ProcessPath) ?? AppContext.BaseDirectory;
-        var path = Path.Combine(directory, "keeppc.exe");
-        if (!File.Exists(path)) path = Path.GetFullPath(Path.Combine(directory, "..", "keeppc.exe"));
-        var command = File.Exists(path) ? $"& '{path.Replace("'", "''")}'" : "keeppc";
-        return $"{command} history --sample {key} --json";
+        if (_desktop == null) return null;
+        try
+        {
+            var path = ProductInstallation.FromDesktop(_desktop).Cli;
+            return path == null ? null : $"& '{path.Replace("'", "''")}' history --sample {key} --json";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+        {
+            return null;
+        }
     }
 }

@@ -211,13 +211,14 @@ public sealed class ShellTests
     public async Task PausedSampleRetainsIdentityUntilItExpires()
     {
         var clipboard = new ClipboardDouble();
-        var dashboard = new DashboardViewModel(clipboard, new());
+        var dashboard = new DashboardViewModel(clipboard, new(null));
         var report = Report(Guid.NewGuid(), 1, 2);
         dashboard.Display(report);
         dashboard.Seek(0);
         dashboard.Display(Report(report.SessionId, 1, 2, 3));
         dashboard.CopyCommand.Execute(null);
-        await Assert.That(clipboard.Text).IsEqualTo(new AgentCommand().ForSample(report.SampleKey(1)));
+        await Assert.That(clipboard.Text).IsNull();
+        await Assert.That(dashboard.Footer).Contains("CLI");
         clipboard.Text = null;
         dashboard.Display(Report(report.SessionId, 2, 3, 4));
         dashboard.CopyCommand.Execute(null);
