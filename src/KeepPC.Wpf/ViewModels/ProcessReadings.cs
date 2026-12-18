@@ -8,27 +8,25 @@ namespace KeepPC.Wpf.ViewModels;
 internal sealed partial class ProcessReadings(ProcessLiveEntry original) : ObservableObject
 {
     private string? _pendingError;
-    private bool _manual;
-    private bool _shift;
+    private readonly PauseState _pause = new();
     private string _status = original.StartedAtUtc.HasValue ? "Ожидание замера" : "Время запуска неизвестно";
 
     public bool CanTrack => original.StartedAtUtc.HasValue;
-    public bool Paused => _manual || _shift;
-    public string PauseLabel => _manual ? "Продолжить" : _shift ? "Оставить на паузе" : "Пауза (удерживайте Shift для временной паузы)";
+    public bool Paused => _pause.Paused;
+    public string PauseLabel => _pause.Label;
     public string Status => Paused ? $"Пауза   ·   {_status}" : _status;
     public ObservableCollection<ResourceCard> Cards { get; } = [];
 
     [RelayCommand]
     private void TogglePause()
     {
-        _manual = !_manual;
+        _pause.Toggle();
         RefreshPause();
     }
 
     internal void SetShiftPause(bool held)
     {
-        if (_shift == held || !CanTrack) return;
-        _shift = held;
+        if (!CanTrack || !_pause.SetShift(held)) return;
         RefreshPause();
     }
 

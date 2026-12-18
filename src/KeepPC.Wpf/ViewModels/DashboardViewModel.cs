@@ -105,8 +105,7 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
     private HistoryReport? _report;
     private int _seconds = settings?.GetInt("wpf.monitor.range", 60) is (300 or 900 or 1800 or 3600) and var range ? range : 60;
     private int _cursor;
-    private bool _paused;
-    private bool _shiftPause;
+    private readonly PauseState _pause = new();
     private readonly Dictionary<string, bool> _visibility = [];
     public IReadOnlyList<GraphicsPlot> GraphicsPlots { get; private set; } = [];
     public bool MultiGraph => GraphicsPlots.Count > 0;
@@ -209,8 +208,8 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
     public string Current => Selected != null && Point != null ? Selected.Mode.Format(Selected.Mode.Read(Point)) : "—";
     public int LastIndex => Math.Max(0, _shown.Length - 1);
     public bool Ready => Point != null && _error == null;
-    public bool Paused => _paused || _shiftPause;
-    public string PauseLabel => _paused ? "Продолжить" : _shiftPause ? "Оставить на паузе" : "Пауза (удерживайте Shift для временной паузы)";
+    public bool Paused => _pause.Paused;
+    public string PauseLabel => _pause.Label;
     public string RangeLabel => _seconds == 60 ? "60 с" : $"{_seconds / 60} мин";
     public string LeaderLabel => Selected?.Metric.BrushKey switch
     {
@@ -251,7 +250,7 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
     public void Seek(int index)
     {
         if (!Ready || index < 0 || index > LastIndex) return;
-        _paused = true;
+        _pause.Freeze();
         _cursor = index;
         _feedback = null;
         UpdateDetail();
@@ -259,8 +258,7 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
 
     internal void SetShiftPause(bool held)
     {
-        if (_shiftPause == held) return;
-        _shiftPause = held;
+        if (!_pause.SetShift(held)) return;
         if (!Paused && !_hidden && _points.Count > 0 && _error == null) Refresh();
         else NotifyStatus();
     }
@@ -280,7 +278,7 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
         _cursor = 0;
         Cards = [];
         _error = _feedback = null;
-        _paused = false;
+        _pause.ClearManualPause();
         Resources = [];
         Rows = [];
         Leaders = [];
@@ -439,7 +437,7 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
     private void TogglePause()
     {
         if (!Ready) return;
-        _paused = !_paused;
+        _pause.Toggle();
         if (Paused) NotifyStatus(); else Refresh();
     }
 
@@ -450,7 +448,7 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
         int[] ranges = [60, 300, 900, 1800, 3600];
         _seconds = ranges.FirstOrDefault(range => range > _seconds && range <= _report!.Retention.TotalSeconds, 60);
         settings?.SetInt("wpf.monitor.range", _seconds);
-        _paused = false;
+        _pause.ClearManualPause();
         if (!Paused) Refresh(); else NotifyStatus();
     }
 
