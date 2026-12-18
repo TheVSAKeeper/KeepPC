@@ -9,6 +9,7 @@ namespace KeepPC.Wpf;
 
 public sealed class MonitorFeed(MonitorSession session, ProcessesViewModel processes, PreferencesViewModel preferences, IUiDispatcher dispatcher, ILogger<MonitorFeed> log)
 {
+    internal Func<int, int, CancellationToken, Task<string>>? Probe { get; private set; }
     internal ProcessReadings? Readings { get; set; }
 
     private async Task ShowProcessesAsync(HistoryPoint point, IReadOnlyList<KeepPC.Core.ProcessLiveEntry> entries)
@@ -19,6 +20,8 @@ public sealed class MonitorFeed(MonitorSession session, ProcessesViewModel proce
 
     public async Task WatchAsync(DashboardViewModel dashboard, CancellationToken token)
     {
+        using var probe = new ProcessorProbe(token);
+        Probe = probe.StartAsync;
         var period = TimeSpan.FromSeconds(preferences.PeriodSeconds);
         var retention = TimeSpan.FromMinutes(preferences.RetentionMinutes);
         try
@@ -84,6 +87,11 @@ public sealed class MonitorFeed(MonitorSession session, ProcessesViewModel proce
             processes.Disconnect();
             Readings?.Clear("Сбор прерван");
             dashboard.ShowError("Сбор прерван. Перезапустите окно.");
+        }
+        finally
+        {
+            Probe = null;
+            await probe.DrainAsync();
         }
     }
 }

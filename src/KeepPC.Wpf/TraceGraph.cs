@@ -29,12 +29,17 @@ public sealed class TraceGraph : Control
 
     private readonly DrawingGroup _hoverLayer = new();
     private (int Sample, int Processor)? _hover;
+    private Point _location;
     private ToolTip? _tip;
+    private (int Group, int Number)? _target;
+    private Action? _cancelProbe;
+    private string? _activity;
     public bool Detail { get; set; }
 
     public TraceGraph()
     {
         Unloaded += (_, _) => CloseReading();
+        IsVisibleChanged += (_, _) => { if (!IsVisible) CloseReading(); };
         ContextMenuOpening += (_, _) => CloseReading();
     }
 
@@ -57,6 +62,7 @@ public sealed class TraceGraph : Control
             CloseReading();
             return null;
         }
+        _location = location;
         var hit = Hit(location, Series.Values.Count - 1);
         if (hit.Sample < 0)
         {
@@ -72,14 +78,47 @@ public sealed class TraceGraph : Control
         _tip.Content = Series.Reading(hit.Sample, hit.Processor);
         if (hit.Processor >= 0 && Series.Processors[hit.Processor].Cache is { Length: > 0 } cache)
             _tip.Content += "\n" + cache;
+        var line = hit.Processor < 0 ? null : Series.Processors[hit.Processor];
+        (int Group, int Number)? target = line == null ? null : (line.Group, line.Number);
+        if (_target != target)
+        {
+            ResetProbe();
+            if (target is { } cpu && Window.GetWindow(this) is MainWindow { Feed.Probe: { } probe })
+            {
+                _target = cpu;
+                _activity = "Замер текущей активности…";
+                _ = ShowProcessesAsync(probe, cpu.Group, cpu.Number);
+            }
+        }
+        if (!string.IsNullOrEmpty(_activity)) _tip.Content += "\n" + _activity;
         _tip.HorizontalOffset = location.X + 12;
         _tip.VerticalOffset = location.Y + 16;
         _tip.IsOpen = true;
         return _tip;
     }
 
+    private async Task ShowProcessesAsync(Func<int, int, CancellationToken, Task<string>> probe, int group, int number)
+    {
+        using var stop = new CancellationTokenSource();
+        _cancelProbe = stop.Cancel;
+        var result = await probe(group, number, stop.Token);
+        if (stop.IsCancellationRequested) return;
+        _cancelProbe = null;
+        _activity = result;
+        if (_tip?.IsOpen == true) ShowReading(_location);
+    }
+
+    private void ResetProbe()
+    {
+        _target = null;
+        _activity = null;
+        _cancelProbe?.Invoke();
+        _cancelProbe = null;
+    }
+
     internal void CloseReading()
     {
+        ResetProbe();
         if (_tip != null) _tip.IsOpen = false;
         _hover = null;
         _hoverLayer.Children.Clear();

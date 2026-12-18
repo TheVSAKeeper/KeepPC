@@ -8,6 +8,24 @@ namespace KeepPC.Tests;
 public sealed class ResourceTests
 {
     [Test]
+    public async Task ProcessorProbeCreditsOnlyCompleteMatchingIntervals()
+    {
+        var activity = new ProcessorIntervals();
+        activity.Switch(-15, 2, 4, 8, 7);
+        activity.Switch(2, 8, 7, 0, 0);
+        activity.Switch(10, 4, 2, 1, 7);
+        activity.Switch(15, 1, 7, 0, 0);
+        activity.Switch(20, 0, 0, 8, 2);
+        activity.Switch(30, 9, 2, 1, 7);
+        activity.Switch(35, 1, 8, 1, 7);
+        activity.Switch(37, 1, 7, 3, -1);
+        activity.Switch(40, 3, -1, 1, 7);
+        activity.Switch(998, 0, 0, 1, 7);
+        activity.Switch(3710, 1, 7, 0, 0);
+        await Assert.That(activity.Milliseconds.Single()).IsEqualTo(new KeyValuePair<int, double>(7, 11));
+    }
+
+    [Test]
     public async Task PropertyPauseCanBeLatchedWhileShiftIsHeld()
     {
         var time = DateTimeOffset.UtcNow;

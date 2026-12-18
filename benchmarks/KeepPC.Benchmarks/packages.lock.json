@@ -92,14 +92,6 @@
           "Microsoft.Diagnostics.NETCore.Client": "0.2.410101"
         }
       },
-      "Microsoft.Diagnostics.Tracing.TraceEvent": {
-        "type": "Transitive",
-        "resolved": "3.1.21",
-        "contentHash": "/OrJFKaojSR6TkUKtwh8/qA9XWNtxLrXMqvEb89dBSKCWjaGVTbKMYodIUgF5deCEtmd6GXuRerciXGl5bhZ7Q==",
-        "dependencies": {
-          "Microsoft.Diagnostics.NETCore.Client": "0.2.510501"
-        }
-      },
       "Microsoft.DotNet.PlatformAbstractions": {
         "type": "Transitive",
         "resolved": "3.1.6",
@@ -219,20 +211,21 @@
       "KeepPC.Desktop": {
         "type": "Project",
         "dependencies": {
-          "KeepPC.Monitor": "[1.1.0, )",
-          "KeepPC.Updates": "[1.1.0, )",
+          "KeepPC.Monitor": "[1.2.1, )",
+          "KeepPC.Updates": "[1.2.1, )",
           "KeepShell": "[0.1.617, )",
           "KeepShell.Automation": "[0.1.617, )",
           "KeepShell.Updates": "[0.1.617, )",
           "KeepShell.Updates.Wpf": "[0.1.617, )",
+          "Microsoft.Diagnostics.Tracing.TraceEvent": "[3.1.21, )",
           "Microsoft.Extensions.DependencyInjection": "[11.0.1, )"
         }
       },
       "keeppc.monitor": {
         "type": "Project",
         "dependencies": {
-          "KeepPC.Core": "[1.1.0, )",
-          "KeepPC.Windows": "[1.1.0, )"
+          "KeepPC.Core": "[1.2.1, )",
+          "KeepPC.Windows": "[1.2.1, )"
         }
       },
       "keeppc.updates": {
@@ -244,7 +237,7 @@
       "keeppc.windows": {
         "type": "Project",
         "dependencies": {
-          "KeepPC.Core": "[1.1.0, )"
+          "KeepPC.Core": "[1.2.1, )"
         }
       },
       "KeepShell": {
@@ -302,6 +295,15 @@
         "dependencies": {
           "Microsoft.CodeAnalysis.Analyzers": "3.11.0",
           "Microsoft.CodeAnalysis.Common": "[4.14.0]"
+        }
+      },
+      "Microsoft.Diagnostics.Tracing.TraceEvent": {
+        "type": "CentralTransitive",
+        "requested": "[3.1.21, )",
+        "resolved": "3.1.21",
+        "contentHash": "/OrJFKaojSR6TkUKtwh8/qA9XWNtxLrXMqvEb89dBSKCWjaGVTbKMYodIUgF5deCEtmd6GXuRerciXGl5bhZ7Q==",
+        "dependencies": {
+          "Microsoft.Diagnostics.NETCore.Client": "0.2.510501"
         }
       },
       "Microsoft.Extensions.DependencyInjection": {
