@@ -19,6 +19,10 @@ public sealed partial class AboutViewModel(IShellLauncher launcher, IClipboardSe
     public string Runtime => $"{RuntimeInformation.FrameworkDescription}  ·  {Framework}";
     public IReadOnlyList<ReleaseNotes> Releases => _notes.Value;
     [ObservableProperty] private string _feedback = "";
+    internal Action? OpenFeatures { get; set; }
+
+    [RelayCommand]
+    private void ShowFeatures() => OpenFeatures?.Invoke();
 
     [RelayCommand]
     private void Open(string page)

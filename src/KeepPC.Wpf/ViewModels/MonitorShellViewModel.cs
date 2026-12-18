@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.Input;
 using KeepShell.Bootstrap;
+using KeepShell.Services.Platform;
 using KeepShell.ViewModels;
 using MahApps.Metro.IconPacks;
 
@@ -27,7 +28,8 @@ public sealed partial class MonitorShellViewModel : ShellViewModelBase
 
     public MonitorShellViewModel(ModalHostViewModel modal, DashboardViewModel dashboard, ProcessesViewModel processes,
         PreferencesViewModel preferences, ToastHostViewModel toasts, DeferredPage<LogsViewModel> logs,
-        DeferredPage<DiagnosticsViewModel> diagnostics, AboutViewModel about, UpdateBannerModel? banner = null, ISettingsStore? store = null) : base(modal)
+        DeferredPage<DiagnosticsViewModel> diagnostics, AboutViewModel about, IClipboardService clipboard,
+        UpdateBannerModel? banner = null, ISettingsStore? store = null) : base(modal)
     {
         Banner = banner;
         Dashboard = dashboard;
@@ -69,7 +71,9 @@ public sealed partial class MonitorShellViewModel : ShellViewModelBase
         Sections.Add(new("Сравнение", PackIconLucideKind.GitCompare, processes.Comparison, key: "comparison"));
         Sections.Add(new("Логи", PackIconLucideKind.ScrollText, logs, key: "logs"));
         Sections.Add(new("Диагностика", PackIconLucideKind.Gauge, diagnostics, key: "diagnostics"));
+        Sections.Add(new("Возможности", PackIconLucideKind.BookOpen, new FeatureGuideViewModel(clipboard, OpenGuideTarget), key: "features"));
         Sections.Add(new("О программе", PackIconLucideKind.Info, about, key: "about"));
+        about.OpenFeatures = () => NavigateByKey("features");
         IsNavCollapsed = preferences.Collapsed;
         _store = store;
         var key = store?.GetStringValue("wpf.lastPage");
@@ -132,6 +136,25 @@ public sealed partial class MonitorShellViewModel : ShellViewModelBase
 
     protected override IEnumerable<NavigationItem> GetExtraNavigationItems() => [_settings];
     protected override void NavigateToSettings() => Selected = _settings;
+
+    internal bool OpenGuideTarget(FeatureGuideTarget target)
+    {
+        if (target.Section is { } section)
+        {
+            if (target.Page != "settings" || target.Resource != null ||
+                !Preferences.Sections.Items.Any(item => item.Key == section)) return false;
+            Preferences.Sections.Filter("");
+            Preferences.Sections.Restore(section);
+            Preferences.GuideSectionToFocus = Preferences.Sections.Selected;
+        }
+        else if (target.Resource is { } resource)
+        {
+            if (target.Page != "monitor" || Dashboard.Rows.FirstOrDefault(row => row.Metric.Key == resource) is not { } row)
+                return false;
+            Dashboard.Selected = row;
+        }
+        return NavigateByKey(target.Page);
+    }
 
     [RelayCommand]
     private void OpenComparison() => NavigateByKey("comparison");

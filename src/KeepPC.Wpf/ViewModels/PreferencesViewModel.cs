@@ -18,6 +18,7 @@ public sealed partial class PreferencesViewModel : ShellPreferencesBase
     public TitleThemes TitleThemes { get; }
     [ObservableProperty] private bool _showTitleThemes;
     public UpdatePreferences? Updates { get; }
+    internal SettingsSection? GuideSectionToFocus { get; set; }
     public SettingsSectionList Sections { get; } = new(
         new("appearance", "Вид", PackIconLucideKind.Palette, "тема темы оформление каталог пакеты zip цвет шрифт масштаб заголовки кнопки заголовок"),
         new("window", "Окно", PackIconLucideKind.AppWindow, "поверх закрепить положение меню навигация"),

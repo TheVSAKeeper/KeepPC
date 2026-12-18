@@ -1,0 +1,164 @@
+<UserControl x:Class="KeepPC.Wpf.Views.FeatureGuideView"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:ks="https://schemas.keepshell.dev/wpf"
+ xmlns:views="clr-namespace:KeepPC.Wpf.Views"
+ Foreground="{DynamicResource Fg.Primary}" Loaded="OnLoaded" PreviewKeyDown="OnPreviewKeyDown">
+ <UserControl.Resources>
+  <BooleanToVisibilityConverter x:Key="Visible"/>
+  <Style x:Key="Guide.Heading" TargetType="TextBlock">
+   <Setter Property="FontSize" Value="{DynamicResource Font.Size.L}"/>
+   <Setter Property="FontWeight" Value="SemiBold"/>
+   <Setter Property="TextWrapping" Value="Wrap"/>
+  </Style>
+  <Style x:Key="Guide.Description" TargetType="TextBlock">
+   <Setter Property="TextWrapping" Value="Wrap"/>
+   <Setter Property="Foreground" Value="{DynamicResource Fg.Secondary}"/>
+  </Style>
+  <Style x:Key="Guide.Button" TargetType="Button" BasedOn="{StaticResource Monitor.Button}">
+   <Setter Property="Margin" Value="0,3,6,3"/>
+  </Style>
+  <Style x:Key="Guide.Card" TargetType="Border" BasedOn="{StaticResource Card.Inset}">
+   <Setter Property="Background" Value="{DynamicResource Bg.Surface}"/>
+   <Setter Property="Padding" Value="12"/>
+   <Setter Property="Margin" Value="0,0,0,6"/>
+  </Style>
+  <DataTemplate x:Key="Guide.Instruction">
+   <Border Style="{StaticResource Guide.Card}">
+    <Expander x:Name="InstructionExpander" Foreground="{DynamicResource Fg.Primary}" AutomationProperties.Name="{Binding Title}">
+     <Expander.Header>
+      <StackPanel Margin="4,0,0,0">
+       <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+       <TextBlock Text="{Binding Summary}" Style="{StaticResource Guide.Description}" Margin="0,3,0,0"/>
+       <TextBlock Text="{Binding Badge}" Foreground="{DynamicResource Accent.Text}" Margin="0,5,0,0" TextWrapping="Wrap"
+                  Visibility="{Binding HasBadge, Converter={StaticResource Visible}}"/>
+      </StackPanel>
+     </Expander.Header>
+     <StackPanel Margin="0,10,0,0" KeyboardNavigation.TabNavigation="Continue">
+      <TextBlock Text="{Binding Usage}" TextWrapping="Wrap"/>
+      <TextBlock Text="{Binding Limits}" Style="{StaticResource Guide.Description}" Margin="0,7,0,3"/>
+      <ItemsControl ItemsSource="{Binding Commands}">
+       <ItemsControl.ItemTemplate>
+        <DataTemplate>
+         <Border Background="{DynamicResource Bg.SurfaceAlt}" CornerRadius="{DynamicResource Radius.S}" Padding="8,4,8,2" Margin="0,6,0,0">
+          <StackPanel>
+           <TextBlock Text="{Binding StringFormat='.\keeppc.exe {0}'}" FontFamily="Consolas" TextWrapping="Wrap"/>
+           <Button HorizontalAlignment="Left" Style="{StaticResource Guide.Button}" Content="Скопировать команду"
+                   AutomationProperties.Name="{Binding StringFormat='Скопировать команду {0}'}"
+                   Command="{Binding DataContext.CopyExampleCommand, RelativeSource={RelativeSource AncestorType=views:FeatureGuideView}}"
+                   CommandParameter="{Binding}"/>
+          </StackPanel>
+         </Border>
+        </DataTemplate>
+       </ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <Button HorizontalAlignment="Left" Style="{StaticResource Guide.Button}" Content="{Binding Action.Label}"
+              Visibility="{Binding HasAction, Converter={StaticResource Visible}}"
+              Command="{Binding DataContext.NavigateCommand, RelativeSource={RelativeSource AncestorType=views:FeatureGuideView}}"
+              CommandParameter="{Binding Action}"/>
+     </StackPanel>
+    </Expander>
+   </Border>
+  </DataTemplate>
+ </UserControl.Resources>
+ <DockPanel>
+  <Border DockPanel.Dock="Bottom" Background="{DynamicResource Bg.SurfaceAlt}" CornerRadius="{DynamicResource Radius.S}"
+          Padding="10,6" Margin="0,5,0,0" Visibility="{Binding HasFeedback, Converter={StaticResource Visible}}">
+   <TextBlock x:Name="FeedbackText" Text="{Binding Feedback, NotifyOnTargetUpdated=True}"
+              AutomationProperties.LiveSetting="Polite" TargetUpdated="OnAnnouncement" TextWrapping="Wrap"/>
+  </Border>
+  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+   <StackPanel Margin="0,0,8,8">
+    <TextBlock x:Name="SearchLabel" Text="Поиск по всем возможностям" FontWeight="SemiBold" Margin="0,0,0,5"/>
+    <TextBox x:Name="SearchBox" Style="{DynamicResource TextBox.Form}" AutomationProperties.LabeledBy="{Binding ElementName=SearchLabel}"
+             AutomationProperties.AcceleratorKey="Ctrl+F" Text="{Binding Query, UpdateSourceTrigger=PropertyChanged}"/>
+    <WrapPanel Margin="0,5,0,9">
+     <ComboBox Style="{DynamicResource ComboBox.Form}" MinWidth="155" Margin="0,3,6,3" AutomationProperties.Name="Фильтр по выпуску"
+               ItemsSource="{Binding ReleaseFilters}" SelectedItem="{Binding SelectedRelease}" DisplayMemberPath="Label"/>
+     <Button Content="Сбросить фильтры" Style="{StaticResource Guide.Button}" Command="{Binding ClearFiltersCommand}" Click="OnClearFilters"
+             Visibility="{Binding HasFilters, Converter={StaticResource Visible}}"/>
+    </WrapPanel>
+    <ListBox ItemsSource="{Binding Categories}" SelectedItem="{Binding SelectedCategory}" Background="Transparent"
+             BorderThickness="0" Padding="0" AutomationProperties.Name="Категории возможностей"
+             Visibility="{Binding ShowCategories, Converter={StaticResource Visible}}">
+     <ListBox.Template>
+      <ControlTemplate TargetType="ListBox"><ItemsPresenter/></ControlTemplate>
+     </ListBox.Template>
+     <ListBox.ItemsPanel>
+      <ItemsPanelTemplate><ks:StretchWrapPanel ItemWidth="174"/></ItemsPanelTemplate>
+     </ListBox.ItemsPanel>
+     <ListBox.ItemContainerStyle>
+      <Style TargetType="ListBoxItem">
+       <Setter Property="ks:StretchWrapPanel.Stretch" Value="True"/>
+       <Setter Property="Padding" Value="10"/>
+       <Setter Property="Margin" Value="0,0,5,5"/>
+       <Setter Property="AutomationProperties.Name" Value="{Binding Title}"/>
+       <Setter Property="AutomationProperties.HelpText" Value="{Binding Summary}"/>
+       <Setter Property="Template">
+        <Setter.Value>
+         <ControlTemplate TargetType="ListBoxItem">
+          <Border x:Name="Tile" CornerRadius="{DynamicResource Radius.S}" Background="{DynamicResource Bg.Surface}"
+                  BorderBrush="{DynamicResource Border.Default}" BorderThickness="2" Padding="{TemplateBinding Padding}">
+           <ContentPresenter VerticalAlignment="Top"/>
+          </Border>
+          <ControlTemplate.Triggers>
+           <Trigger Property="IsMouseOver" Value="True">
+            <Setter TargetName="Tile" Property="Background" Value="{DynamicResource Bg.SurfaceAlt}"/>
+           </Trigger>
+           <Trigger Property="IsSelected" Value="True">
+            <Setter TargetName="Tile" Property="Background" Value="{DynamicResource Accent.Soft}"/>
+            <Setter TargetName="Tile" Property="BorderBrush" Value="{DynamicResource Accent.Primary}"/>
+           </Trigger>
+           <Trigger Property="IsKeyboardFocusWithin" Value="True">
+            <Setter TargetName="Tile" Property="BorderBrush" Value="{DynamicResource Accent.Text}"/>
+           </Trigger>
+          </ControlTemplate.Triggers>
+         </ControlTemplate>
+        </Setter.Value>
+       </Setter>
+      </Style>
+     </ListBox.ItemContainerStyle>
+     <ListBox.ItemTemplate>
+      <DataTemplate>
+       <Grid>
+        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+        <ks:VectorIcon Kind="{Binding IconKind}" Width="20" Height="20" Foreground="{DynamicResource Accent.Text}" Margin="0,1,8,0" VerticalAlignment="Top"/>
+        <StackPanel Grid.Column="1">
+         <TextBlock Text="{Binding Title}" Foreground="{DynamicResource Fg.Primary}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+         <TextBlock Text="{Binding Summary}" Style="{StaticResource Guide.Description}" FontSize="{DynamicResource Font.Size.S}" Margin="0,3,0,0"/>
+        </StackPanel>
+       </Grid>
+      </DataTemplate>
+     </ListBox.ItemTemplate>
+    </ListBox>
+    <Border x:Name="TryPanel" Style="{StaticResource Guide.Card}" Margin="0,10,0,0" Background="{DynamicResource Bg.SurfaceAlt}"
+            Visibility="{Binding ShowSuggestions, Converter={StaticResource Visible}}">
+     <StackPanel>
+      <TextBlock Text="Попробуйте" Style="{StaticResource Guide.Heading}" AutomationProperties.HeadingLevel="Level2"/>
+      <WrapPanel Margin="0,3,0,5">
+       <Button Content="Назад" AutomationProperties.Name="Предыдущий совет" Style="{StaticResource Guide.Button}" Command="{Binding PreviousSuggestionCommand}"/>
+       <Button Content="Далее" AutomationProperties.Name="Следующий совет" Style="{StaticResource Guide.Button}" Command="{Binding NextSuggestionCommand}"/>
+       <TextBlock Text="{Binding SuggestionPosition}" VerticalAlignment="Center" Margin="3,0"/>
+      </WrapPanel>
+      <ContentControl Focusable="False" Content="{Binding Suggestion}" ContentTemplate="{StaticResource Guide.Instruction}"/>
+     </StackPanel>
+    </Border>
+    <TextBlock x:Name="ResultStatus" Text="{Binding SearchStatus, NotifyOnTargetUpdated=True}" TargetUpdated="OnAnnouncement"
+               AutomationProperties.LiveSetting="Polite" Margin="0,6,0,3" Style="{StaticResource Guide.Description}"
+               Visibility="{Binding HasFilters, Converter={StaticResource Visible}}"/>
+    <TextBlock Text="Совпадений нет. Измените запрос или сбросьте фильтры." Margin="0,3,0,0"
+               Style="{StaticResource Guide.Description}" Visibility="{Binding HasNoResults, Converter={StaticResource Visible}}"/>
+    <ItemsControl ItemsSource="{Binding Results}">
+     <ItemsControl.ItemTemplate>
+      <DataTemplate>
+       <StackPanel Margin="0,4,0,6">
+        <TextBlock Text="{Binding Title}" Style="{StaticResource Guide.Heading}" Margin="0,0,0,5" AutomationProperties.HeadingLevel="Level2"/>
+        <ItemsControl ItemsSource="{Binding Cards}" ItemTemplate="{StaticResource Guide.Instruction}"/>
+       </StackPanel>
+      </DataTemplate>
+     </ItemsControl.ItemTemplate>
+    </ItemsControl>
+   </StackPanel>
+  </ScrollViewer>
+ </DockPanel>
+</UserControl>

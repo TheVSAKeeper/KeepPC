@@ -1,6 +1,7 @@
 $ErrorActionPreference = 'Stop'
 Push-Location -LiteralPath $PSScriptRoot
 try {
+  & (Join-Path $PSScriptRoot 'tools/generate-feature-registry.ps1') -Check
   $dotnet = Join-Path $env:ProgramFiles 'dotnet/dotnet.exe'
   if (!(Test-Path -LiteralPath $dotnet)) { $dotnet = (Get-Command dotnet.exe).Source }
   & (Join-Path $PSScriptRoot 'tools/test-local-install.ps1')
