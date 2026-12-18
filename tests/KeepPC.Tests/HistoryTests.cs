@@ -54,6 +54,32 @@ public sealed class HistoryTests
     }
 
     [Test]
+    public async Task HistoryKeepsOnlyActiveGpuProcessesWithoutChangingLiveZeros()
+    {
+        var clock = new Clock();
+        var history = new SampleHistory(TimeSpan.FromSeconds(1), TimeSpan.FromMinutes(1), clock);
+        var sample = Sample(2, 1);
+        var idle = sample.Processes.Single() with { Gpu = new(0, "Copy") { Adapters = new() { ["a"] = 0 } } };
+        var busy = idle with { Pid = 2, Gpu = new(0.001, "3D") { Adapters = new() { ["a"] = 0, ["b"] = 0.001 } } };
+        history.Append(sample with
+        {
+            Processes = [idle, busy],
+            Devices = new([], [new("a", 0, null), new("b", 15, null)])
+        });
+        var live = history.Read(new(0, 3, 0), latestOnly: true);
+        await Assert.That(live.LatestProcesses![0].Gpu).IsEqualTo(idle.Gpu);
+        clock.Seconds++;
+        history.Append(sample);
+        var point = history.Read(new(0, 3, 0)).Samples[0];
+        await Assert.That(point.TopMemory.Single(p => p.Pid == idle.Pid).Gpu).IsNull();
+        await Assert.That(point.TopGraphics["a"]).IsEmpty();
+        await Assert.That(point.TopGraphics["b"].Single()).IsEqualTo(busy);
+        var filtered = history.Read(new(0, 3, idle.Pid)).Samples[0];
+        await Assert.That(filtered.TopMemory.Single().Gpu).IsNull();
+        await Assert.That(filtered.Devices).IsEqualTo(point.Devices);
+    }
+
+    [Test]
     public async Task IdentitySharingStopsAtParentChangesExitAndPidReuse()
     {
         var history = new ProcessHistory();

@@ -48,7 +48,7 @@ internal sealed class ProcessRankings(HistoryQuery query)
             TopDisk = Top(i => rows[i].Disk),
             TopNetwork = Top(i => rows[i].Network),
             TopGraphics = point.Devices.Graphics.Where(g => g.Hardware != false).ToDictionary(g => g.Id,
-                g => Top(i => rows[i].Gpu?.Adapters.TryGetValue(g.Id, out double value) == true ? value : null))
+                g => Top(i => rows[i].Gpu?.Adapters.TryGetValue(g.Id, out double value) == true && value > 0 ? value : null))
         };
     }
 }

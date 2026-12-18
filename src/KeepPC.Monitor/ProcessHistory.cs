@@ -70,7 +70,7 @@ internal readonly struct StoredProcess : IProcessDiagnostics
     internal StoredProcess(ProcessIdentity identity, ProcessLiveEntry entry)
     {
         Identity = identity;
-        Gpu = entry.Gpu;
+        Gpu = entry.Gpu is { Busy: > 0 } gpu ? gpu : null;
         Threads = entry.Threads;
         WorkingSetMb = entry.WorkingSetMb;
         PrivateMemoryMb = entry.PrivateMemoryMb;
