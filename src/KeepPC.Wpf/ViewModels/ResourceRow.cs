@@ -60,11 +60,6 @@ public sealed partial class ResourceRow : ObservableObject
         Subtitle == null ? Title : $"{Title}   ·   {Subtitle}";
     internal ResourceFields Fields { get; }
     internal void SavePlot() => _store?.SetValue(_prefix + ".plot", Mode.Key);
-    internal int LeaderSort
-    {
-        get => _store?.GetInt(_prefix + ".leaders", Metric.Sort) is >= 0 and <= 2 and var sort ? sort : Metric.Sort;
-        set => _store?.SetInt(_prefix + ".leaders", value);
-    }
     internal int ModeIndex { get; set; }
     internal PlotMode Mode => Fields.Modes[ModeIndex];
     internal Metric Metric { get; }

@@ -8,12 +8,24 @@ public readonly record struct ProcessAccounting(long Created, ulong Disk, ulong 
     private static extern int NtQuerySystemInformation(int info, [Out] byte[]? data, int length, out int used);
 
     // Native x64 SYSTEM_EXTENDED_PROCESS_INFORMATION and its trailing extension (phnt/ntexapi.h).
+    public (double? Disk, double? Network) Since(ProcessAccounting previous, long creation, double seconds)
+    {
+        if (creation <= 0 || Created != creation || previous.Created != creation || seconds <= 0) return default;
+        return (Disk >= previous.Disk ? (Disk - previous.Disk) / seconds : null,
+            Network >= previous.Network ? (Network - previous.Network) * 8d / seconds : null);
+    }
+
     public static Dictionary<int, ProcessAccounting> Read()
+    {
+        byte[]? buffer = null;
+        return Read(ref buffer);
+    }
+
+    internal static Dictionary<int, ProcessAccounting> Read(ref byte[]? data)
     {
         Dictionary<int, ProcessAccounting> result = [];
         if (RuntimeInformation.ProcessArchitecture != Architecture.X64) return result;
         const int Extended = 57, Header = 256, ThreadSize = 136;
-        byte[]? data = null;
         int used;
         while (true)
         {

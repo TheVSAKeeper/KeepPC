@@ -19,6 +19,17 @@ public sealed class ProcessAccountingTests
     }
 
     [Test]
+    public async Task RatesRequireMatchingLifetimesAndIndependentBaselines()
+    {
+        var current = new ProcessAccounting(7, 100, 50, 0, false);
+        var previous = current with { Disk = 80, Network = 40 };
+        await Assert.That(current.Since(previous, 7, 2)).IsEqualTo(((double?)10, (double?)40));
+        await Assert.That(current.Since(default, 7, 2)).IsEqualTo(default((double?, double?)));
+        await Assert.That(current.Since(previous with { Created = 6 }, 7, 2)).IsEqualTo(default((double?, double?)));
+        await Assert.That(current.Since(current with { Disk = 101 }, 7, 2)).IsEqualTo(((double?)null, (double?)0));
+    }
+
+    [Test]
     public async Task AccountingMatchesCurrentProcessIdentity()
     {
         if (System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture != System.Runtime.InteropServices.Architecture.X64) return;

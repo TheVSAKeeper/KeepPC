@@ -4,6 +4,7 @@
  xmlns:local="clr-namespace:KeepPC.Wpf"
  Foreground="{DynamicResource Fg.Primary}">
  <UserControl.Resources>
+  <local:MiniWidth x:Key="MiniWidth"/>
   <ContextMenu x:Key="ResourceMenu" Opened="OpenResource"/>
   <Style x:Key="SampleButton" TargetType="Button" BasedOn="{StaticResource Monitor.Button}">
    <Setter Property="ToolTip" Value="{Binding RelativeSource={RelativeSource Self}, Path=Tag}"/>
@@ -29,12 +30,12 @@
  </UserControl.Resources>
  <Grid>
   <Grid.ColumnDefinitions>
-   <ColumnDefinition Width="0.5*" MinWidth="148" MaxWidth="260"/>
+   <ColumnDefinition Width="0.55*" MinWidth="152" MaxWidth="310"/>
    <ColumnDefinition Width="*"/>
   </Grid.ColumnDefinitions>
-  <DockPanel x:Name="ResourceList" Background="Transparent">
+  <DockPanel x:Name="ResourceList" PreviewMouseWheel="SwitchResource" Background="Transparent">
    <DockPanel.ContextMenu><ContextMenu Opened="OpenResources"/></DockPanel.ContextMenu>
-   <TextBlock DockPanel.Dock="Top" Text="РЕСУРСЫ" ToolTip="Правый клик — выбрать ресурсы" Margin="6,0,0,6" Style="{DynamicResource Monitor.Sub}" FontWeight="SemiBold"/>
+   <TextBlock DockPanel.Dock="Top" Text="РЕСУРСЫ" ToolTip="Колесо переключает ресурсы. Правая кнопка открывает настройки списка." Margin="6,0,0,6" Style="{DynamicResource Monitor.Sub}" FontWeight="SemiBold"/>
    <ListBox x:Name="ResourceRows" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected, Mode=TwoWay}" AutomationProperties.Name="Ресурсы"
             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
             Background="Transparent" BorderThickness="0" Padding="0">
@@ -46,7 +47,7 @@
     <ListBox.ItemTemplate>
      <DataTemplate>
       <DockPanel>
-       <local:TraceGraph x:Name="Mini" Series="{Binding MiniChart}" Width="42" Height="29" Margin="0,0,8,0">
+       <local:TraceGraph x:Name="Mini" Series="{Binding MiniChart}" Width="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=ListBoxItem}, Converter={StaticResource MiniWidth}}" Height="29" Margin="0,0,6,0">
         <local:TraceGraph.Style>
          <Style TargetType="local:TraceGraph">
           <Setter Property="Visibility" Value="{Binding DataContext.Preferences.MiniCharts, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibility}}"/>
@@ -58,7 +59,7 @@
         </local:TraceGraph.Style>
        </local:TraceGraph>
        <StackPanel ToolTip="{Binding Title}">
-        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Foreground="{DynamicResource Fg.Primary}" FontSize="{DynamicResource Font.Size.Button}" TextWrapping="WrapWithOverflow" TextTrimming="CharacterEllipsis"/>
+        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Foreground="{DynamicResource Fg.Primary}" FontSize="{DynamicResource Font.Size.Button}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
         <TextBlock Text="{Binding DeviceLabel}" ToolTip="{Binding DeviceLabel}" TextWrapping="NoWrap">
          <TextBlock.Style>
           <Style TargetType="TextBlock" BasedOn="{StaticResource Monitor.Sub}">
@@ -76,19 +77,21 @@
    </ListBox>
   </DockPanel>
   <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="14,0,0,0">
-   <Grid MinHeight="525">
+   <Grid>
     <Grid.RowDefinitions>
      <RowDefinition Height="Auto"/>
      <RowDefinition Height="Auto"/>
-     <RowDefinition Height="*" MinHeight="100"/>
+     <RowDefinition Height="*" MinHeight="110"/>
      <RowDefinition Height="Auto"/>
      <RowDefinition Height="Auto"/>
      <RowDefinition Height="Auto"/>
      <RowDefinition Height="Auto"/>
     </Grid.RowDefinitions>
-    <DockPanel>
-     <Button DockPanel.Dock="Right" Style="{DynamicResource Monitor.Button}" Content="{Binding RangeLabel}" Command="{Binding ToggleRangeCommand}" IsEnabled="{Binding Ready}" ToolTip="Период графика"/>
-     <Button DockPanel.Dock="Right" Margin="4,0,6,0" Content="{Binding ModeLabel}" Command="{Binding NextModeCommand}" IsEnabled="{Binding Ready}" Tag="Следующий график. Колесо мыши над графиком переключает режимы в обе стороны">
+    <WrapPanel>
+     <TextBlock Text="{Binding Heading}" ToolTip="{Binding Heading}" Style="{DynamicResource TextBlock.Heading}" VerticalAlignment="Center" Margin="0,0,8,0" TextWrapping="Wrap"/>
+     <WrapPanel>
+     <Button Style="{DynamicResource Monitor.Button}" Content="{Binding RangeLabel}" Command="{Binding ToggleRangeCommand}" IsEnabled="{Binding Ready}" ToolTip="Период графика"/>
+     <Button Margin="4,0,6,0" Content="{Binding ModeLabel}" Command="{Binding NextModeCommand}" IsEnabled="{Binding Ready}" Tag="Следующий график. Колесо мыши над графиком переключает режимы в обе стороны">
       <Button.Style>
        <Style TargetType="Button" BasedOn="{StaticResource SampleButton}">
         <Style.Triggers>
@@ -99,11 +102,17 @@
        </Style>
       </Button.Style>
      </Button>
-     <TextBlock Text="{Binding Heading}" ToolTip="{Binding Heading}" Style="{DynamicResource TextBlock.Heading}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" TextWrapping="Wrap"/>
-    </DockPanel>
+     </WrapPanel>
+    </WrapPanel>
     <StackPanel Grid.Row="1" Margin="0,6,0,12">
-     <TextBlock Text="{Binding Current}" FontSize="{DynamicResource Font.Size.Display}" FontWeight="SemiBold" Foreground="{Binding Foreground, ElementName=Graph}"/>
-     <TextBlock Text="{Binding Description}" Style="{DynamicResource Monitor.Sub}" TextWrapping="Wrap"/>
+     <TextBlock Text="{Binding Current}" TextWrapping="Wrap" FontSize="{DynamicResource Font.Size.Display}" FontWeight="SemiBold" Foreground="{Binding Foreground, ElementName=Graph}"/>
+     <TextBlock Text="{Binding Description}" TextWrapping="Wrap">
+      <TextBlock.Style>
+       <Style TargetType="TextBlock" BasedOn="{StaticResource Monitor.Sub}">
+        <Style.Triggers><Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed"/></Trigger></Style.Triggers>
+       </Style>
+      </TextBlock.Style>
+     </TextBlock>
     </StackPanel>
     <local:TraceGraph Grid.Row="2" x:Name="Graph" AutomationProperties.Name="График выбранного ресурса" Series="{Binding Chart}" Detail="True" Cursor="Cross" MouseLeftButtonDown="Pick" MouseMove="Hover" MouseLeave="LeaveGraph" PreviewMouseWheel="Cycle">
      <local:TraceGraph.ContextMenu><ContextMenu Opened="OpenCards"/></local:TraceGraph.ContextMenu>
@@ -131,10 +140,23 @@
       </ItemsControl.ItemTemplate>
      </ItemsControl>
      <Border Visibility="{Binding DataContext.Preferences.ShowLeaders, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibility}}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="0,1,0,0" Padding="0,12,0,8">
-      <DockPanel>
-       <Button x:Name="LeaderSort" DockPanel.Dock="Right" Style="{StaticResource SampleButton}" Command="{Binding ChangeSortCommand}" Content="{Binding SortLabel}" IsEnabled="{Binding Ready}" Tag="Выбрать сортировку процессов"/>
-       <TextBlock Text="Процессы ПК" VerticalAlignment="Center" FontSize="{DynamicResource Font.Size.L}" FontWeight="SemiBold"/>
-      </DockPanel>
+      <WrapPanel x:Name="LeaderHeading" Background="Transparent" ToolTipService.IsEnabled="{Binding DataContext.Preferences.ShowHints, RelativeSource={RelativeSource AncestorType=Window}}">
+       <WrapPanel.ToolTip>
+        <ToolTip MaxWidth="360" DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
+         <TextBlock Text="{Binding SampleHint}" TextWrapping="Wrap"/>
+        </ToolTip>
+       </WrapPanel.ToolTip>
+       <TextBlock Text="Процессы ПК" Margin="0,0,10,0" VerticalAlignment="Center" FontSize="{DynamicResource Font.Size.L}" FontWeight="SemiBold"/>
+       <TextBlock Text="{Binding LeaderLabel}" Style="{StaticResource Monitor.Sub}" TextWrapping="Wrap"/>
+       <TextBlock Text="Нет данных за этот замер" Margin="8,0,0,0">
+        <TextBlock.Style>
+         <Style TargetType="TextBlock" BasedOn="{StaticResource Monitor.Sub}">
+          <Setter Property="Visibility" Value="Collapsed"/>
+          <Style.Triggers><DataTrigger Binding="{Binding Leaders.Count}" Value="0"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers>
+         </Style>
+        </TextBlock.Style>
+       </TextBlock>
+      </WrapPanel>
      </Border>
     </StackPanel>
     <ItemsControl Visibility="{Binding DataContext.Preferences.ShowLeaders, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibility}}" Grid.Row="6" ItemsSource="{Binding Leaders}">

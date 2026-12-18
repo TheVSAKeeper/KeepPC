@@ -131,9 +131,10 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
         await context.SettleAsync();
         if (item.Name == "sample-hint")
         {
-            var button = ViewCapture.Find(window, "LeaderSort") ?? throw new InvalidOperationException("LeaderSort");
+            var button = ViewCapture.Find(window, "LeaderHeading") ?? throw new InvalidOperationException("LeaderHeading");
             var tip = (System.Windows.Controls.ToolTip)button.ToolTip;
             button.BringIntoView();
+            await context.SettleAsync();
             tip.PlacementTarget = button;
             tip.IsOpen = true;
             try

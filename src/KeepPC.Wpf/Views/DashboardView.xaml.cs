@@ -13,7 +13,15 @@ public partial class DashboardView : UserControl, IView<DashboardViewModel>
     private void FitCards(object sender, SizeChangedEventArgs args)
     {
         if (sender is System.Windows.Controls.Primitives.UniformGrid grid)
-            grid.Columns = Math.Max(1, (int)(args.NewSize.Width / 124));
+            grid.Columns = Math.Max(1, (int)(args.NewSize.Width / (7 * FontSize)));
+    }
+
+    private void SwitchResource(object sender, MouseWheelEventArgs e)
+    {
+        if (DataContext is not DashboardViewModel { Ready: true } vm || e.Delta == 0) return;
+        vm.CycleResource(-e.Delta);
+        ResourceRows.ScrollIntoView(vm.Selected);
+        e.Handled = true;
     }
 
     private void Cycle(object sender, MouseWheelEventArgs e)

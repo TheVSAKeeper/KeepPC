@@ -17,13 +17,13 @@ namespace KeepPC.Tests;
 
 public sealed class ShellTests
 {
-    private sealed class ClipboardDouble : IClipboardService
+    internal sealed class ClipboardDouble : IClipboardService
     {
         public string? Text { get; set; }
         public bool TrySetText(string? text) => (Text = text) != null;
     }
 
-    private static HistoryReport Report(Guid session, params int[] numbers)
+    internal static HistoryReport Report(Guid session, params int[] numbers)
     {
         var period = TimeSpan.FromSeconds(1);
         var points = numbers.Select(n => new HistoryPoint(n, DateTimeOffset.UnixEpoch.AddSeconds(n), period,
@@ -200,11 +200,10 @@ public sealed class ShellTests
         reopened.CycleMode(-1);
         await Assert.That(reopened.ModeLabel).IsEqualTo("Суммарно");
         reopened.ToggleRangeCommand.Execute(null);
-        reopened.ChangeSortCommand.Execute(null);
         var restored = new DashboardViewModel(new ClipboardDouble(), new(), store);
         restored.Display(report);
         await Assert.That(restored.ModeLabel).IsEqualTo("Суммарно");
-        await Assert.That(restored.SortLabel).IsEqualTo(reopened.SortLabel);
+        await Assert.That(restored.LeaderLabel).IsEqualTo("Все диски");
         await Assert.That(restored.RangeLabel).IsEqualTo("5 мин");
     }
 

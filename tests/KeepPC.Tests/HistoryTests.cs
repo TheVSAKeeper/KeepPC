@@ -34,6 +34,32 @@ public sealed class HistoryTests
     }
 
     [Test]
+    public async Task ResourceRankingsUseAllProcessesAndRespectPid()
+    {
+        var history = new SampleHistory(TimeSpan.FromSeconds(1), TimeSpan.FromMinutes(1), new Clock());
+        var sample = Sample(2, 1);
+        var first = sample.Processes.Single() with
+        {
+            DiskBytesPerSec = 20,
+            Gpu = new(70, "Copy") { Adapters = new() { ["a"] = 70, ["b"] = 10 } }
+        };
+        var second = first with
+        {
+            Pid = 2,
+            DiskBytesPerSec = 0,
+            NetworkBitsPerSec = 80,
+            Gpu = new(30, "3D") { Adapters = new() { ["b"] = 30 } }
+        };
+        history.Append(sample with { Processes = [first, second], Devices = new([], [new("a", 70, null), new("b", 30, null)]) });
+        var point = history.Read(new(0, 1, 0)).Samples.Single();
+        await Assert.That(point.TopDisk.Single().Pid).IsEqualTo(1);
+        await Assert.That(point.TopNetwork.Single().Pid).IsEqualTo(2);
+        await Assert.That(point.TopGraphics["a"].Single().Pid).IsEqualTo(1);
+        await Assert.That(point.TopGraphics["b"].Single().Pid).IsEqualTo(2);
+        await Assert.That(history.Read(new(0, 1, 1)).Samples.Single().TopNetwork.Count).IsEqualTo(0);
+    }
+
+    [Test]
     [Arguments(1)]
     [Arguments(7)]
     [Arguments(60)]

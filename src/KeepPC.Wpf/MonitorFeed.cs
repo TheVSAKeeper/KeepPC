@@ -55,6 +55,9 @@ public sealed class MonitorFeed(MonitorSession session, ProcessesViewModel proce
                                     {
                                         TopMemory = p.TopMemory.Take(3).ToArray(),
                                         TopCpu = p.TopCpu.Take(3).ToArray(),
+                                        TopDisk = p.TopDisk.Take(3).ToArray(),
+                                        TopNetwork = p.TopNetwork.Take(3).ToArray(),
+                                        TopGraphics = p.TopGraphics.ToDictionary(pair => pair.Key, pair => pair.Value.Take(3).ToArray()),
                                         TopIo = p.TopIo.Take(3).ToArray()
                                     }).ToArray()
                                 };

@@ -374,7 +374,7 @@ public sealed partial class ProcessesViewModel : ObservableObject
         try
         {
             bool commands = !Comparing && VisibleColumns.Any(c => c.Key == "Command");
-            bool accounting = !Comparing && VisibleColumns.Any(c => c.Key is "Disk" or "Network" or "Power" or "Trend" or "Status");
+            bool accounting = !Comparing && VisibleColumns.Any(c => c.Key is "Power" or "Trend" or "Status");
             var details = await Task.Run(() => _reader.Read(entries, commands, accounting));
             if (NeedsSample) Display(entries, point, WindowOwners.Read(), details);
         }

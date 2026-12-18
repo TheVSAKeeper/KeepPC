@@ -7,6 +7,9 @@ public sealed record HistoryPoint(long Sequence, DateTimeOffset CapturedAtUtc, T
     int ProcessCount, IReadOnlyList<ProcessLiveEntry> TopCpu, IReadOnlyList<ProcessLiveEntry> TopIo,
     IReadOnlyList<ProcessLiveEntry> TopMemory, IReadOnlyList<AnomalyItem> Anomalies)
 {
+    public IReadOnlyList<ProcessLiveEntry> TopDisk { get; init; } = [];
+    public IReadOnlyList<ProcessLiveEntry> TopNetwork { get; init; } = [];
+    public IReadOnlyDictionary<string, ProcessLiveEntry[]> TopGraphics { get; init; } = new Dictionary<string, ProcessLiveEntry[]>();
     public DeviceActivity Devices { get; init; } = new([], []);
     public IReadOnlyList<string> PeakMetrics { get; init; } = [];
 }
@@ -76,7 +79,14 @@ internal sealed class SampleHistory(TimeSpan period, TimeSpan retention, TimePro
                     .OrderByDescending(p => p.ReadKbPerSec + p.WriteKbPerSec).Take(query.Top).ToArray(),
                 processes.OrderByDescending(p => p.PrivateMemoryMb).Take(query.Top).ToArray(),
                 Diagnostics.EvaluateSnapshotAnomalies(sample.Cpu, sample.Memory, [], sample.PhysicalDisks, processes))
-            { Devices = sample.Devices };
+            {
+                Devices = sample.Devices,
+                TopDisk = processes.Where(p => p.DiskBytesPerSec.HasValue).OrderByDescending(p => p.DiskBytesPerSec).Take(query.Top).ToArray(),
+                TopNetwork = processes.Where(p => p.NetworkBitsPerSec.HasValue).OrderByDescending(p => p.NetworkBitsPerSec).Take(query.Top).ToArray(),
+                TopGraphics = sample.Devices.Graphics.Where(g => g.Hardware != false).ToDictionary(g => g.Id,
+                    g => processes.Where(p => p.Gpu?.Adapters.ContainsKey(g.Id) == true)
+                        .OrderByDescending(p => p.Gpu!.Adapters[g.Id]).Take(query.Top).ToArray())
+            };
         }).ToArray();
         return new HistoryReport(1, _session, last, period, retention, oldest, latest, points)
         { LatestProcesses = latestOnly && selected.Length != 0 && query.Pid == 0 ? selected[^1].Sample.Processes : null };

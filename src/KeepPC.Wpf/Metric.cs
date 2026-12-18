@@ -3,7 +3,6 @@ using KeepPC.Monitor;
 namespace KeepPC.Wpf;
 
 internal sealed record Metric(string Key, string Title, string BrushKey, Func<HistoryPoint, double?> Read,
-    int Sort = 0,
     Func<HistoryPoint, double?>? Send = null, string? Subtitle = null)
 {
     internal static string Number(double? value) => value?.ToString("0.#") ?? "—";
@@ -22,7 +21,7 @@ internal sealed record Metric(string Key, string Title, string BrushKey, Func<Hi
     internal static IEnumerable<Metric> Available(HistoryPoint latest)
     {
         yield return new("cpu", "Процессор", "Chart.Cpu", p => p.Cpu.ProcessorTimePct);
-        yield return new("ram", "Память", "Chart.Memory", p => p.Memory.TotalGb > 0 ? 100 * p.Memory.UsedGb / p.Memory.TotalGb : null, 1);
+        yield return new("ram", "Память", "Chart.Memory", p => p.Memory.TotalGb > 0 ? 100 * p.Memory.UsedGb / p.Memory.TotalGb : null);
 
         int index = 0;
         foreach (var adapter in latest.Devices.Graphics.Where(g => g.Hardware != false))
@@ -41,7 +40,7 @@ internal sealed record Metric(string Key, string Title, string BrushKey, Func<Hi
                 _ => disk.MediaType ?? disk.BusType
             };
             yield return new("disk" + name, "Диск " + name, "Chart.Disk",
-                p => p.PhysicalDisks.FirstOrDefault(d => d.Name == name)?.ActivePct, 2, Subtitle: kind);
+                p => p.PhysicalDisks.FirstOrDefault(d => d.Name == name)?.ActivePct, Subtitle: kind);
         }
 
         foreach (var net in latest.Devices.Network.Where(n => n.Connected != false))
@@ -49,7 +48,7 @@ internal sealed record Metric(string Key, string Title, string BrushKey, Func<Hi
             string name = net.Name;
             string title = name.Contains("Ethernet") ? "Ethernet" : name.Contains("Wi-Fi") ? "Wi-Fi" : name;
             yield return new("net" + name, title, "Chart.Receive",
-                p => p.Devices.Network.FirstOrDefault(n => n.Name == name)?.ReceiveBps, 0, p => p.Devices.Network.FirstOrDefault(n => n.Name == name)?.SendBps);
+                p => p.Devices.Network.FirstOrDefault(n => n.Name == name)?.ReceiveBps, p => p.Devices.Network.FirstOrDefault(n => n.Name == name)?.SendBps);
         }
     }
 }

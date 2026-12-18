@@ -32,7 +32,11 @@ public sealed record ProcessorSeries(int Group, int Number, double?[] Values)
 
 public sealed record ResourceCard(string Title, string Value);
 
-public sealed record Leader(string Name, int Pid, string Value);
+public sealed record Leader(ProcessLiveEntry Entry, string Value)
+{
+    public string Name => Entry.Name;
+    public int Pid => Entry.Pid;
+}
 
 public sealed partial class DashboardViewModel(IClipboardService clipboard, AgentCommand agent, ISettingsStore? settings = null) : ObservableObject
 {
@@ -85,7 +89,6 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
         // Keep the monitor usable if the only visible adapter is unplugged.
         Rows = visible.Length == 0 ? [Resources[0]] : visible;
         _selected = Rows.FirstOrDefault(row => row.Identity == (previous?.Identity ?? settings?.GetStringValue("wpf.monitor.resource"))) ?? Rows[0];
-        if (_selected.Identity != previous?.Identity) _sort = _selected.LeaderSort;
         OnPropertyChanged(nameof(Selected));
     }
 
@@ -93,7 +96,6 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
     private HistoryPoint[] _shown = [];
     private HistoryReport? _report;
     private int _seconds = settings?.GetInt("wpf.monitor.range", 60) is (300 or 900 or 1800 or 3600) and var range ? range : 60;
-    private int _sort;
     private int _cursor;
     private bool _paused;
     private bool _shiftPause;
@@ -103,6 +105,14 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
 
     [RelayCommand]
     private void NextMode() => CycleMode(1);
+
+    public void CycleResource(int direction)
+    {
+        if (!Ready || Rows.Count < 2 || direction == 0) return;
+        int index = 0;
+        while (index < Rows.Count && Rows[index] != Selected) index++;
+        Selected = Rows[(index + Math.Sign(direction) + Rows.Count) % Rows.Count];
+    }
 
     public void CycleMode(int direction)
     {
@@ -186,7 +196,14 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
     public bool Paused => _paused || _shiftPause;
     public string PauseLabel => _paused ? "Продолжить" : _shiftPause ? "Оставить на паузе" : "Пауза (удерживайте Shift для временной паузы)";
     public string RangeLabel => _seconds == 60 ? "60 с" : $"{_seconds / 60} мин";
-    public string SortLabel => _sort switch { 0 => "По ЦП", 1 => "По памяти", _ => "По вводу-выводу" };
+    public string LeaderLabel => Selected?.Metric.BrushKey switch
+    {
+        "Chart.Disk" => "Все диски",
+        "Chart.Receive" => "Все сетевые адаптеры",
+        "Chart.Graphics" => Selected.Title,
+        "Chart.Memory" => "Частная память",
+        _ => "ЦП"
+    };
     public string Status => _error != null ? "Нет связи" : !Ready ? "Подключение…" :
         Paused ? $"Пауза   {Point!.CapturedAtUtc.LocalDateTime:HH:mm:ss}" : $"Сейчас   {Point!.CapturedAtUtc.LocalDateTime:HH:mm:ss}";
     public string Footer => _error ?? (!Ready ? "Ожидание первого замера" :
@@ -201,7 +218,6 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
         set
         {
             if (value == null || !Rows.Contains(value) || !SetProperty(ref _selected, value)) return;
-            _sort = value.LeaderSort;
             settings?.SetValue("wpf.monitor.resource", value.Identity);
             UpdateDetail();
         }
@@ -245,7 +261,7 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
         _shown = [];
         _report = null;
         _selected = null;
-        _cursor = _sort = 0;
+        _cursor = 0;
         Cards = [];
         _error = _feedback = null;
         _paused = false;
@@ -309,14 +325,14 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
         UpdateDetail();
     }
 
-    private IReadOnlyList<ProcessLiveEntry> Ranked(HistoryPoint p) =>
-        _sort switch { 0 => p.TopCpu, 1 => p.TopMemory, _ => p.TopIo };
-
-    private string Amount(ProcessLiveEntry p) => _sort switch
+    private static Leader[] Ranked(HistoryPoint point, Metric metric) => metric.BrushKey switch
     {
-        0 => $"{p.CpuPct:0.#} %",
-        1 => $"{p.PrivateMemoryMb:N0} МБ",
-        _ => ProcessRate.Bytes((p.ReadKbPerSec + p.WriteKbPerSec) * 1024)
+        "Chart.Memory" => point.TopMemory.Select(p => new Leader(p, $"{p.PrivateMemoryMb:N0} МБ")).ToArray(),
+        "Chart.Disk" => point.TopDisk.Select(p => new Leader(p, ProcessRate.Bytes(p.DiskBytesPerSec))).ToArray(),
+        "Chart.Receive" => point.TopNetwork.Select(p => new Leader(p, Metric.Speed(p.NetworkBitsPerSec))).ToArray(),
+        "Chart.Graphics" => point.TopGraphics.TryGetValue(metric.Key, out var processes)
+            ? processes.Select(p => new Leader(p, $"{Metric.Number(p.Gpu?.Adapters.GetValueOrDefault(metric.Key))} %")).ToArray() : [],
+        _ => point.TopCpu.Select(p => new Leader(p, $"{p.CpuPct:0.#} %")).ToArray()
     };
 
     private void UpdateDetail()
@@ -350,17 +366,16 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
         Description = metric.Send != null ? metric.Key[3..] : metric.Subtitle ?? "";
         UpdateCards();
         Hover(null);
-        Leaders = Ranked(point).Select(p => new Leader(p.Name, p.Pid, Amount(p))).ToArray();
+        Leaders = Ranked(point, metric);
         var hint = Chart.Processors.Count > 0 ? "Наведите на график, чтобы увидеть номер ЦП и нагрузку. Нажмите для паузы." :
             metric.Send != null && mode.Overview ? "Сплошная линия показывает приём, пунктирная — отправку." :
-            _sort == 2 ? "Ввод-вывод процессов включает операции с кешем и другими устройствами." :
             "Выберите точку на графике для просмотра процессов.";
         SampleHint = point.Anomalies.Count == 0 ? hint :
             $"{hint}\n\nПредупреждения: {point.Anomalies.Count}\n" +
             string.Join("\n", point.Anomalies.Select(a => $"• {a.Summary}"));
         OnPropertyChanged(nameof(Heading));
         OnPropertyChanged(nameof(Current));
-        OnPropertyChanged(nameof(SortLabel));
+        OnPropertyChanged(nameof(LeaderLabel));
         OnPropertyChanged(nameof(RangeLabel));
         OnPropertyChanged(nameof(Cursor));
         NotifyStatus();
@@ -403,14 +418,6 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
         settings?.SetInt("wpf.monitor.range", _seconds);
         _paused = false;
         if (!Paused) Refresh(); else NotifyStatus();
-    }
-
-    [RelayCommand]
-    private void ChangeSort()
-    {
-        _sort = (_sort + 1) % 3;
-        if (Selected != null) Selected.LeaderSort = _sort;
-        UpdateDetail();
     }
 
     [RelayCommand]

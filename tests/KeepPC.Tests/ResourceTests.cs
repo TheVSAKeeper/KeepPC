@@ -1,0 +1,32 @@
+using KeepPC.Core;
+using KeepPC.Wpf.ViewModels;
+using static KeepPC.Tests.ShellTests;
+
+namespace KeepPC.Tests;
+
+public sealed class ResourceTests
+{
+    [Test]
+    public async Task WheelSkipsHiddenResourcesAndKeepsThePausedSample()
+    {
+        var dashboard = new DashboardViewModel(new ClipboardDouble(), new());
+        var report = Report(Guid.NewGuid(), 1, 2);
+        var process = new ProcessLiveEntry(7, 0, "Test", "", false, 1, 2, 3, null, 1, 0, 0, 0, 0);
+        dashboard.Display(report with
+        {
+            Samples = report.Samples.Select(p => p with
+            {
+                Devices = new([new("LAN", 0, 0, true)], []),
+                TopNetwork = [process with { NetworkBitsPerSec = p.Sequence * 1000 }]
+            }).ToArray()
+        });
+        dashboard.SetResource(dashboard.Rows[1], false);
+        dashboard.Seek(0);
+        dashboard.CycleResource(-1);
+        await Assert.That(dashboard.Leaders.Single().Value).IsEqualTo("1 кбит/с");
+        await Assert.That(dashboard.Paused).IsTrue();
+        dashboard.CycleResource(1);
+        await Assert.That(dashboard.Selected).IsEqualTo(dashboard.Rows[0]);
+        await Assert.That(dashboard.Leaders.Count).IsEqualTo(0);
+    }
+}

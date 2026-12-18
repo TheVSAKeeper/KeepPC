@@ -39,7 +39,8 @@ public static class WindowsSampler
 
         pdh.Collect();
         var previousTime = Stopwatch.GetTimestamp();
-        var previous = CaptureProcessSnapshot();
+        byte[]? buffer = null;
+        var previous = CaptureProcessSnapshot(ref buffer);
         while (!token.IsCancellationRequested)
         {
             var wait = period - Stopwatch.GetElapsedTime(previousTime);
@@ -51,7 +52,7 @@ public static class WindowsSampler
             pdh.Collect();
             var timestamp = Stopwatch.GetTimestamp();
             var captured = DateTimeOffset.UtcNow;
-            var current = CaptureProcessSnapshot();
+            var current = CaptureProcessSnapshot(ref buffer);
             var sample = BuildSample(inventory, pdh, cores, previous, current, captured,
                 Stopwatch.GetElapsedTime(previousTime, timestamp));
             if (token.IsCancellationRequested)
@@ -86,7 +87,9 @@ public static class WindowsSampler
         var liveProcs = new List<ProcessLiveEntry>(t2.Count);
         foreach (var (pid, now) in t2)
         {
-            var rates = now.Counters.Since(t1.GetValueOrDefault(pid)?.Counters ?? default, cores);
+            var before = t1.GetValueOrDefault(pid);
+            var rates = now.Counters.Since(before?.Counters ?? default, cores);
+            var activity = now.Accounting.Since(before?.Accounting ?? default, now.Counters.Creation, elapsed.TotalSeconds);
 
             var parentPid = parentMap.TryGetValue(pid, out var pm) ? pm.ParentPid : 0;
             var parent = t2.GetValueOrDefault(parentPid);
@@ -110,6 +113,8 @@ public static class WindowsSampler
                 Math.Round((now.Counters.ReadBytes ?? 0) / Gb, 2),
                 Math.Round((now.Counters.WriteBytes ?? 0) / Gb, 2))
             {
+                DiskBytesPerSec = activity.Disk,
+                NetworkBitsPerSec = activity.Network,
                 Gpu = gpu.GetValueOrDefault(pid),
                 StartedAtUtc = now.Counters.Creation > 0 ? new DateTimeOffset(DateTime.FromFileTimeUtc(now.Counters.Creation)) : null,
                 HasCpuRate = rates.CpuPct.HasValue,
@@ -177,10 +182,11 @@ public static class WindowsSampler
         ProcessCounters Counters,
         long WorkingSetBytes,
         long PrivateBytes,
-        int? Handles);
+        int? Handles, ProcessAccounting Accounting);
 
-    private static Dictionary<int, RawProc> CaptureProcessSnapshot()
+    private static Dictionary<int, RawProc> CaptureProcessSnapshot(ref byte[]? buffer)
     {
+        var accounting = ProcessAccounting.Read(ref buffer);
         var dict = new Dictionary<int, RawProc>();
         foreach (var p in Process.GetProcesses())
         {
@@ -198,7 +204,7 @@ public static class WindowsSampler
                     counters,
                     p.WorkingSet64,
                     p.PrivateMemorySize64,
-                    handles);
+                    handles, accounting.GetValueOrDefault(pid));
             }
             catch
             {

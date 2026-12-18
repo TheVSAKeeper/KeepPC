@@ -50,15 +50,13 @@ internal sealed class ProcessDetails
                 if (!files.TryGetValue(path, out file) && !_files.TryGetValue(path, out file)) file = Load(path);
                 files[path] = file;
             }
-            double? disk = null, network = null, power = null, trend = null;
+            double? power = null, trend = null;
             bool? suspended = null;
             if (current.TryGetValue(pid, out var sample) && sample.Created == created)
             {
                 suspended = sample.Suspended;
                 if (_previous.TryGetValue(pid, out var before) && before.Created == created && seconds > 0)
                 {
-                    if (sample.Disk >= before.Disk) disk = (sample.Disk - before.Disk) / seconds;
-                    if (sample.Network >= before.Network) network = (sample.Network - before.Network) * 8d / seconds;
                     if (sample.Cycles >= before.Cycles)
                     {
                         // Relative CPU activity, not watts. Smooth over two minutes.
@@ -68,7 +66,7 @@ internal sealed class ProcessDetails
                     }
                 }
             }
-            result[pid] = new(file?.Icon, file?.Publisher, identity.Command, identity.Isolation, suspended, disk, network, power, trend, Path.GetFileName(identity.Path));
+            result[pid] = new(file?.Icon, file?.Publisher, identity.Command, identity.Isolation, suspended, entry.DiskBytesPerSec, entry.NetworkBitsPerSec, power, trend, Path.GetFileName(identity.Path));
         }
         _identities = identities;
         _files = files;

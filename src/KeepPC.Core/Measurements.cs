@@ -79,6 +79,8 @@ public sealed record ProcessLiveEntry(
     public DateTimeOffset? StartedAtUtc { get; init; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public ProcessGpu? Gpu { get; init; }
+    public double? DiskBytesPerSec { get; init; }
+    public double? NetworkBitsPerSec { get; init; }
     public bool? HasCpuRate { get; init; }
     public bool? HasReadRate { get; init; }
     public bool? HasWriteRate { get; init; }
@@ -86,6 +88,8 @@ public sealed record ProcessLiveEntry(
 
 public sealed record ProcessGpu(double Busy, string Engine)
 {
+    public Dictionary<string, double> Adapters { get; init; } = [];
+
     public static Dictionary<int, ProcessGpu> Read(IReadOnlyDictionary<string, double> counters, DeviceActivity devices)
     {
         Dictionary<int, ProcessGpu> result = [];
@@ -97,9 +101,15 @@ public sealed record ProcessGpu(double Busy, string Engine)
             int type = key.IndexOf("_engtype_", StringComparison.Ordinal);
             if (start <= 4 || end <= start || type <= end || !key.StartsWith("pid_", StringComparison.Ordinal)
                 || !int.TryParse(key.AsSpan(4, start - 4), out int pid) || !double.IsFinite(value)) continue;
-            if (result.TryGetValue(pid, out var previous) && previous.Busy >= value) continue;
             int adapter = Array.IndexOf(adapters, key[(start + 1)..end]);
-            if (adapter >= 0) result[pid] = new(Math.Clamp(value, 0, 100), $"GPU {adapter} · {key[(type + 9)..]}");
+            if (adapter < 0) continue;
+            double busy = Math.Clamp(value, 0, 100);
+            result.TryGetValue(pid, out var previous);
+            var readings = previous?.Adapters ?? [];
+            string id = adapters[adapter];
+            if (!readings.TryGetValue(id, out double peak) || busy > peak) readings[id] = busy;
+            if (previous == null || busy > previous.Busy)
+                result[pid] = new(busy, $"GPU {adapter} · {key[(type + 9)..]}") { Adapters = readings };
         }
         return result;
     }
