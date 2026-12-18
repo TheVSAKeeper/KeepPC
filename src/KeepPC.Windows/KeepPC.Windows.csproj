@@ -4,6 +4,7 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="KeepPC.Tests" />
+    <InternalsVisibleTo Include="KeepPC.Benchmarks" />
     <ProjectReference Include="../KeepPC.Core/KeepPC.Core.csproj" />
   </ItemGroup>
 </Project>

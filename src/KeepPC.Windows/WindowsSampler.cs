@@ -178,14 +178,14 @@ public static class WindowsSampler
         };
     }
 
-    private sealed record RawProc(
+    internal sealed record RawProc(
         string Name,
         ProcessCounters Counters,
         long WorkingSetBytes,
         long PrivateBytes,
         int? Handles, ProcessAccounting Accounting);
 
-    private static Dictionary<int, RawProc> CaptureProcessSnapshot(ref byte[]? buffer)
+    internal static Dictionary<int, RawProc> CaptureProcessSnapshot(ref byte[]? buffer)
     {
         var accounting = ProcessAccounting.Read(ref buffer);
         var dict = new Dictionary<int, RawProc>();
