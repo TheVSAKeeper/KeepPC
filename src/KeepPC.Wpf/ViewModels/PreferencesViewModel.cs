@@ -29,6 +29,10 @@ public sealed partial class PreferencesViewModel : ShellPreferencesBase
     [ObservableProperty] private bool _collapsed;
     [ObservableProperty] private bool _rememberPosition;
     [ObservableProperty] private bool _miniCharts;
+    public IReadOnlyList<int> LeaderCounts { get; } = [1, 3, 5, 10];
+    [ObservableProperty] private int _leaderCount;
+    [ObservableProperty] private bool _leaderPid;
+    [ObservableProperty] private bool _denseLeaders;
     [ObservableProperty] private bool _showLeaders;
     [ObservableProperty] private bool _showHints;
     [ObservableProperty] private bool _showTimeline;
@@ -57,6 +61,9 @@ public sealed partial class PreferencesViewModel : ShellPreferencesBase
         Bind("window", "remember", true, nameof(RememberPosition), () => RememberPosition, v => RememberPosition = v);
         Bind("monitor", "miniCharts", true, nameof(MiniCharts), () => MiniCharts, v => MiniCharts = v);
         Bind("monitor", "leaders", true, nameof(ShowLeaders), () => ShowLeaders, v => ShowLeaders = v);
+        Bind("monitor", "leaderCount", 3, nameof(LeaderCount), () => LeaderCount, v => LeaderCount = v, LeaderCounts);
+        Bind("monitor", "leaderPid", true, nameof(LeaderPid), () => LeaderPid, v => LeaderPid = v);
+        Bind("monitor", "denseLeaders", false, nameof(DenseLeaders), () => DenseLeaders, v => DenseLeaders = v);
         Bind("monitor", "timeline", true, nameof(ShowTimeline), () => ShowTimeline, v => ShowTimeline = v);
         Bind("monitor", "compactProcesses", false, nameof(CompactProcesses), () => CompactProcesses, v => CompactProcesses = v);
         Bind("monitor", "hints", true, nameof(ShowHints), () => ShowHints, v => ShowHints = v);

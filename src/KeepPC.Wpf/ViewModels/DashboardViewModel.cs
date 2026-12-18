@@ -345,6 +345,14 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
 
     [ObservableProperty] private string _emptyLeaders = "";
 
+    private int _leaderCount = 3;
+
+    internal void SetLeaderCount(int count)
+    {
+        _leaderCount = count;
+        if (Point != null && Selected != null) UpdateLeaders(Point, Selected.Metric);
+    }
+
     private void UpdateLeaders(HistoryPoint point, Metric metric)
     {
         IReadOnlyList<ProcessLiveEntry> entries = metric.BrushKey switch
@@ -355,6 +363,7 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
             "Chart.Graphics" => point.TopGraphics.GetValueOrDefault(metric.Key) ?? [],
             _ => point.TopCpu
         };
+        if (entries.Count > _leaderCount) entries = entries.Take(_leaderCount).ToArray();
         EmptyLeaders = entries.Count == 0 ? "Нет данных за этот замер" : "Нет активности";
         Leaders = metric.BrushKey switch
         {

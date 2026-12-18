@@ -33,11 +33,13 @@ public sealed partial class MonitorShellViewModel : ShellViewModelBase
         Dashboard = dashboard;
         Processes = processes;
         Preferences = preferences;
+        Dashboard.SetLeaderCount(preferences.LeaderCount);
         Toasts = toasts;
         Preferences.PropertyChanged += (_, e) =>
         {
             switch (e.PropertyName)
             {
+                case nameof(Preferences.LeaderCount): Dashboard.SetLeaderCount(Preferences.LeaderCount); break;
                 case nameof(Preferences.Pinned):
                     OnPropertyChanged(nameof(Pinned));
                     OnPropertyChanged(nameof(PinLabel));

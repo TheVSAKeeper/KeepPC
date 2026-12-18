@@ -26,7 +26,7 @@ public sealed class MonitorSession
     }
 
     public async Task<long> RunAsync(TimeSpan period, TimeSpan retention, int? count, CancellationToken token,
-        Action<HistoryReport>? onSample = null)
+        Action<HistoryReport>? onSample = null, Func<int>? rankingSize = null)
     {
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(period, TimeSpan.Zero);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(retention, TimeSpan.Zero);
@@ -44,7 +44,7 @@ public sealed class MonitorSession
             {
                 if (lifetime.IsCancellationRequested) break;
                 history.Append(sample);
-                onSample?.Invoke(history.Read(new HistoryQuery(0, 3, 0), latestOnly: true));
+                onSample?.Invoke(history.Read(new HistoryQuery(0, rankingSize?.Invoke() ?? 3, 0), latestOnly: true));
                 if (++completed == count) break;
             }
         });
@@ -117,10 +117,10 @@ public sealed class MonitorSession
         return await RequestAsync(query, token).ConfigureAwait(false);
     }
 
-    public async Task<HistoryReport> ReadForWindowAsync(int seconds, bool compact, CancellationToken token)
+    public async Task<HistoryReport> ReadForWindowAsync(int seconds, bool compact, CancellationToken token, int top = 3)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(seconds);
-        const int top = 3;
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(top);
         var query = compact ? new HistoryQuery(seconds, top, WindowPid) : new HistoryQuery(seconds, int.MaxValue, 0);
         var report = await RequestAsync(query, token).ConfigureAwait(false);
         if (report.Samples.Count == 0) return report;

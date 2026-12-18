@@ -231,10 +231,11 @@
     <ItemsControl Visibility="{Binding DataContext.Preferences.ShowLeaders, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibility}}" Grid.Row="6" ItemsSource="{Binding Leaders}">
      <ItemsControl.ItemTemplate>
       <DataTemplate>
-       <Button HorizontalContentAlignment="Stretch" Padding="4,5" Click="OpenLeader" ToolTip="Свойства процесса"
+       <Button HorizontalContentAlignment="Stretch" Click="OpenLeader" ToolTip="Свойства процесса"
                AutomationProperties.Name="{Binding Name, StringFormat=Свойства процесса {0}}">
         <Button.Style>
          <Style TargetType="Button" BasedOn="{StaticResource Monitor.Button}">
+          <Setter Property="Padding" Value="4,5"/>
           <Setter Property="Template">
            <Setter.Value>
             <ControlTemplate TargetType="Button">
@@ -248,11 +249,16 @@
             </ControlTemplate>
            </Setter.Value>
           </Setter>
+          <Style.Triggers>
+           <DataTrigger Binding="{Binding DataContext.Preferences.DenseLeaders, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+            <Setter Property="Padding" Value="4,1"/>
+           </DataTrigger>
+          </Style.Triggers>
          </Style>
         </Button.Style>
         <DockPanel>
-         <TextBlock DockPanel.Dock="Right" Text="{Binding Value}" FontWeight="SemiBold"/>
-         <TextBlock DockPanel.Dock="Right" Text="{Binding Pid}" Margin="8,0" Style="{DynamicResource Monitor.Sub}"/>
+         <TextBlock DockPanel.Dock="Right" Text="{Binding Value}" Typography.NumeralAlignment="Tabular" FontWeight="SemiBold"/>
+         <TextBlock DockPanel.Dock="Right" Text="{Binding Pid}" Margin="8,0" Visibility="{Binding DataContext.Preferences.LeaderPid, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibility}}" Style="{DynamicResource Monitor.Sub}"/>
          <TextBlock Text="{Binding Name}" Foreground="{DynamicResource Fg.Primary}" ToolTip="{Binding Name}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
         </DockPanel>
        </Button>

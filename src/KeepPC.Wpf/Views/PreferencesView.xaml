@@ -52,7 +52,13 @@
       <CheckBox Style="{StaticResource Monitor.Switch}" Tag="Rows3" Content="Компактный список процессов" Margin="0,8" IsChecked="{Binding CompactProcesses, Mode=TwoWay}"/>
       <CheckBox Style="{StaticResource Monitor.Switch}" Tag="SlidersHorizontal" Content="Ползунок времени под графиком" Margin="0,8" IsChecked="{Binding ShowTimeline, Mode=TwoWay}"/>
       <CheckBox Style="{StaticResource Monitor.Switch}" Tag="ChartLine" Content="Графики в списке ресурсов" Margin="0,8" IsChecked="{Binding MiniCharts, Mode=TwoWay}"/>
-      <CheckBox Style="{StaticResource Monitor.Switch}" Tag="ListOrdered" Content="Список самых активных процессов" Margin="0,8" IsChecked="{Binding ShowLeaders, Mode=TwoWay}"/>
+      <CheckBox Style="{StaticResource Monitor.Switch}" Tag="ListOrdered" Content="Процессы ПК под графиком" Margin="0,8" IsChecked="{Binding ShowLeaders, Mode=TwoWay}"/>
+      <StackPanel Margin="16,0,0,0" Visibility="{Binding ShowLeaders, Converter={StaticResource BoolToVisibility}}">
+       <TextBlock Text="Количество строк в новых замерах" TextWrapping="Wrap" Margin="0,4"/>
+       <views:RequiredSegments Style="{StaticResource Monitor.Segments}" ItemsSource="{Binding LeaderCounts}" SelectedItem="{Binding LeaderCount, Mode=TwoWay}" AutomationProperties.Name="Число процессов под графиком"/>
+       <CheckBox Style="{StaticResource Monitor.Switch}" Tag="Hash" Content="Показывать PID" Margin="0,6" IsChecked="{Binding LeaderPid, Mode=TwoWay}"/>
+       <CheckBox Style="{StaticResource Monitor.Switch}" Tag="Rows3" Content="Компактные строки" Margin="0,6" IsChecked="{Binding DenseLeaders, Mode=TwoWay}"/>
+      </StackPanel>
       <CheckBox Style="{StaticResource Monitor.Switch}" Tag="Info" Content="Подсказки и предупреждения при наведении" Margin="0,8" IsChecked="{Binding ShowHints, Mode=TwoWay}"/>
      </StackPanel>
     </HeaderedContentControl>

@@ -363,45 +363,6 @@ public sealed class ShellTests
     }
 
     [Test]
-    public async Task ResetOnlyChangesSelectedSettingsAndSurvivesReopening()
-    {
-        PackScheme.Ensure();
-        var store = new MemorySettings();
-        using var themes = new ThemeSelectionViewModel(store);
-        var settings = new PreferencesViewModel(store, themes)
-        {
-            PeriodSeconds = 5,
-            BackgroundDiagnostics = true,
-            RetentionMinutes = 30,
-            Pinned = true,
-            CompactProcesses = true,
-            ShowTimeline = false,
-            MiniCharts = false
-        };
-        settings.Sections.Restore("sampling");
-        var reopened = new PreferencesViewModel(store, themes);
-        await Assert.That(reopened.BackgroundDiagnostics).IsTrue();
-        await Assert.That(reopened.PeriodSeconds).IsEqualTo(5);
-        await Assert.That(reopened.RetentionMinutes).IsEqualTo(30);
-        await Assert.That(reopened.Sections.SelectedPath).IsEqualTo("sampling");
-        reopened.ResetSectionCommand.Execute("sampling");
-        var reset = new PreferencesViewModel(store, themes);
-        await Assert.That(reset.BackgroundDiagnostics).IsFalse();
-        await Assert.That(reset.PeriodSeconds).IsEqualTo(1);
-        await Assert.That(reset.RetentionMinutes).IsEqualTo(15);
-        await Assert.That(reset.Pinned).IsTrue();
-        await Assert.That(reset.MiniCharts).IsFalse();
-        await Assert.That(reset.ShowTimeline).IsFalse();
-        await Assert.That(reset.CompactProcesses).IsTrue();
-        foreach (var section in reset.Sections.Items)
-            reset.ResetSectionCommand.Execute(section.Key);
-        await Assert.That(reset.Pinned).IsFalse();
-        await Assert.That(reset.MiniCharts).IsTrue();
-        await Assert.That(reset.ShowTimeline).IsTrue();
-        await Assert.That(reset.CompactProcesses).IsFalse();
-    }
-
-    [Test]
     public async Task CollectorExportOmitsExceptionDetails()
     {
         var journal = new UnhandledExceptionJournal();

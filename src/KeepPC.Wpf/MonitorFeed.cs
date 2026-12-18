@@ -38,7 +38,7 @@ public sealed class MonitorFeed(MonitorSession session, ProcessesViewModel proce
                                 Readings?.Update(point.CapturedAtUtc, entries);
                                 if (processes.NeedsSample) _ = ShowProcessesAsync(point, entries);
                             }
-                        }));
+                        }), () => preferences.LeaderCount);
                     return;
                 }
                 catch (MonitorBusyException)
@@ -51,8 +51,8 @@ public sealed class MonitorFeed(MonitorSession session, ProcessesViewModel proce
                         {
                             bool full = seconds > 0 && (processes.NeedsSample || Readings is { Paused: false, CanTrack: true });
                             var report = full
-                                ? await session.ReadForWindowAsync(seconds, compact, token)
-                                : await session.ReadAsync(new HistoryQuery(seconds, 3, 0), token);
+                                ? await session.ReadForWindowAsync(seconds, compact, token, preferences.LeaderCount)
+                                : await session.ReadAsync(new HistoryQuery(seconds, preferences.LeaderCount, 0), token);
                             compact = report.SupportsWindowQuery;
                             token.ThrowIfCancellationRequested();
                             if (report.LatestProcesses is { } entries && report.Samples.Count > 0)

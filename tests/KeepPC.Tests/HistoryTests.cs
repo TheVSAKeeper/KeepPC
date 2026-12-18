@@ -188,6 +188,9 @@ public sealed class HistoryTests
             bool[] modes = [true, false];
             foreach (bool compact in modes)
             {
+                var expanded = await host.ReadForWindowAsync(2, compact, stop.Token, 5);
+                await Assert.That(expanded.Samples[^1].TopCpu.Count).IsEqualTo(5);
+                await Assert.That(expanded.LatestProcesses!.Count).IsEqualTo(10);
                 var window = await host.ReadForWindowAsync(2, compact, stop.Token);
                 await Assert.That(window.LatestProcesses!.Single(p => p.Pid == 1).PrivateMemoryMb).IsEqualTo(1d);
                 await Assert.That(window.Samples[^1].TopMemory.Select(p => p.Pid).SequenceEqual([10, 9, 8])).IsTrue();
