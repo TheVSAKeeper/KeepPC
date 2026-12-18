@@ -6,6 +6,12 @@ using Microsoft.Diagnostics.Tracing.Session;
 
 namespace KeepPC.Wpf;
 
+internal sealed record ProcessorTime(string Name, int Pid, double Milliseconds);
+internal sealed record ProcessorActivity(string Caption, params ProcessorTime[] Rows)
+{
+    internal static readonly ProcessorActivity NeedsAdministrator = new("Нужны права администратора.\nПерезапуск – в меню графика.");
+}
+
 internal sealed class ProcessorProbe(CancellationToken lifetime) : IDisposable
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
@@ -14,7 +20,7 @@ internal sealed class ProcessorProbe(CancellationToken lifetime) : IDisposable
 
     public void Dispose() => _gate.Dispose();
 
-    public async Task<string> StartAsync(int group, int number, CancellationToken token)
+    public async Task<ProcessorActivity?> StartAsync(int group, int number, CancellationToken token)
     {
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(lifetime, token);
         try
@@ -24,26 +30,26 @@ internal sealed class ProcessorProbe(CancellationToken lifetime) : IDisposable
             try { return await Task.Run(() => MeasureAsync(group, number, stop.Token), stop.Token); }
             finally { _gate.Release(); }
         }
-        catch (OperationCanceledException) when (stop.IsCancellationRequested) { return ""; }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested) { return null; }
         catch (Exception ex) when (ex is UnauthorizedAccessException or Win32Exception { NativeErrorCode: 5 } || ex.HResult == unchecked((int)0x80070005))
         {
-            return "Для замера по ядрам нужны права администратора";
+            return AdministratorStart.IsElevated ? new("Windows запретила трассировку") : ProcessorActivity.NeedsAdministrator;
         }
         catch (Exception ex)
         {
             Trace.TraceWarning("Kernel scheduling trace: {0}", ex.Message);
-            return "Windows не предоставила данные планировщика";
+            return new("Нет данных планировщика Windows");
         }
     }
 
     [DllImport("kernel32.dll")]
     private static extern ushort GetActiveProcessorGroupCount();
 
-    private static async Task<string> MeasureAsync(int group, int number, CancellationToken token)
+    private static async Task<ProcessorActivity> MeasureAsync(int group, int number, CancellationToken token)
     {
         // TraceEvent exposes a flat processor number. Do not mix processor groups.
-        if (group != 0 || GetActiveProcessorGroupCount() != 1) return "Замер по группам ЦП недоступен";
-        if (TraceEventSession.IsElevated() == false) return "Для замера по ядрам нужны права администратора";
+        if (group != 0 || GetActiveProcessorGroupCount() != 1) return new("Замер по группам ЦП недоступен");
+        if (TraceEventSession.IsElevated() == false) return ProcessorActivity.NeedsAdministrator;
         using var session = new TraceEventSession($"KeepPC-Core-{Guid.NewGuid():N}",
             TraceEventSessionOptions.Create | TraceEventSessionOptions.NoRestartOnCreate);
         session.EnableKernelProvider(KernelTraceEventParser.Keywords.ContextSwitch | KernelTraceEventParser.Keywords.Thread);
@@ -68,9 +74,9 @@ internal sealed class ProcessorProbe(CancellationToken lifetime) : IDisposable
         }
         token.ThrowIfCancellationRequested();
         var rows = activity.Milliseconds.OrderByDescending(row => row.Value).Take(3)
-            .Select(row => $"{Name(row.Key, started)}   PID {row.Key}   {row.Value:0.0} мс").ToArray();
-        return rows.Length == 0 ? "Нет измеренных интервалов процессов" :
-            $"При наведении · {started.ToLocalTime():HH:mm:ss} · 1 с\n" + string.Join("\n", rows);
+            .Select(row => new ProcessorTime(Name(row.Key, started), row.Key, row.Value)).ToArray();
+        return rows.Length == 0 ? new("Нет измеренных интервалов процессов") :
+            new($"При наведении · {started.ToLocalTime():HH:mm:ss} · 1 с", rows);
     }
 
     private static string Name(int pid, DateTime started)

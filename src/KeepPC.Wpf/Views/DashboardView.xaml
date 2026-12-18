@@ -217,7 +217,8 @@
        </DataTemplate>
       </ItemsControl.ItemTemplate>
      </ItemsControl>
-     <Border Visibility="{Binding DataContext.Preferences.ShowLeaders, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibility}}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="0,1,0,0" Padding="0,12,0,8">
+     <Border x:Name="LeaderHeader" Background="Transparent" Visibility="{Binding DataContext.Preferences.ShowLeaders, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibility}}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="0,1,0,0" Padding="0,12,0,8">
+      <Border.ContextMenu><ContextMenu Opened="OpenLeaders"/></Border.ContextMenu>
       <WrapPanel x:Name="LeaderHeading" Background="Transparent" ToolTipService.IsEnabled="{Binding DataContext.Preferences.ShowHints, RelativeSource={RelativeSource AncestorType=Window}}">
        <WrapPanel.ToolTip>
         <ToolTip MaxWidth="360" DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
@@ -229,9 +230,10 @@
       </WrapPanel>
      </Border>
     </StackPanel>
-    <ScrollViewer Grid.Row="6" x:Name="LeaderList" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+    <ScrollViewer Grid.Row="6" x:Name="LeaderList" Background="Transparent" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
                   MouseEnter="HoldLeaders" MouseLeave="HoldLeaders"
                   Visibility="{Binding DataContext.Preferences.ShowLeaders, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibility}}">
+     <ScrollViewer.ContextMenu><ContextMenu Opened="OpenLeaders"/></ScrollViewer.ContextMenu>
      <Grid>
       <UniformGrid Columns="1" Rows="{Binding DataContext.Preferences.LeaderCount, RelativeSource={RelativeSource AncestorType=Window}}" Visibility="Hidden" IsHitTestVisible="False">
        <TextBlock x:Name="LeaderMeasure" Text="0" FontSize="{DynamicResource Font.Size.Button}" SizeChanged="FitLeaders">

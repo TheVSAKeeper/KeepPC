@@ -59,7 +59,9 @@ public sealed class TraceGraph : Control
     private ToolTip? _tip;
     private (int Group, int Number)? _target;
     private Action? _cancelProbe;
-    private string? _activity;
+    private ProcessorActivity? _activity;
+    private CpuReadingTip? _cpuTip;
+    private CpuGridTintMode _resolvedMode;
     public bool Detail { get; set; }
 
     public TraceGraph()
@@ -109,11 +111,7 @@ public sealed class TraceGraph : Control
             _hoverInput.PostProcessInput += OnHoverInput;
         }
         _tip ??= new ToolTip { PlacementTarget = this, Placement = PlacementMode.Relative, IsHitTestVisible = false };
-        _tip.Content = Series.Reading(hit.Sample, hit.Processor);
-        if (hit.Processor >= 0 && Series.Processors[hit.Processor].Cache is { Length: > 0 } cache)
-            _tip.Content += "\n" + cache;
         var line = hit.Processor < 0 ? null : Series.Processors[hit.Processor];
-        if (line?.CoreType is { Length: > 0 } coreType) _tip.Content += "\n" + coreType;
         (int Group, int Number)? target = line == null ? null : (line.Group, line.Number);
         if (_target != target)
         {
@@ -121,18 +119,25 @@ public sealed class TraceGraph : Control
             if (target is { } cpu && Window.GetWindow(this) is MainWindow { Feed.Probe: { } probe })
             {
                 _target = cpu;
-                _activity = "Замер текущей активности…";
+                _activity = new("Замер процессов…");
                 _ = ShowProcessesAsync(probe, cpu.Group, cpu.Number);
             }
         }
-        if (!string.IsNullOrEmpty(_activity)) _tip.Content += "\n" + _activity;
+        if (line == null) _tip.Content = Series.Reading(hit.Sample);
+        else
+        {
+            _cpuTip ??= new CpuReadingTip();
+            _cpuTip.Update(line, hit.Sample, Series.Timestamp?.Invoke(hit.Sample), _activity,
+                sharedL3 ? CpuGridTintMode.ByL3Group : _resolvedMode);
+            _tip.Content = _cpuTip;
+        }
         _tip.HorizontalOffset = location.X + 12;
         _tip.VerticalOffset = location.Y + 16;
         _tip.IsOpen = true;
         return _tip;
     }
 
-    private async Task ShowProcessesAsync(Func<int, int, CancellationToken, Task<string>> probe, int group, int number)
+    private async Task ShowProcessesAsync(Func<int, int, CancellationToken, Task<ProcessorActivity?>> probe, int group, int number)
     {
         using var stop = new CancellationTokenSource();
         _cancelProbe = stop.Cancel;
@@ -166,12 +171,11 @@ public sealed class TraceGraph : Control
 
     private void OnHoverInput(object sender, ProcessInputEventArgs e)
     {
-        if (_hover is not { Processor: >= 0 } || Series is not { } graph ||
+        if (_hover is not { Processor: >= 0 } ||
             e.StagingItem.Input is not KeyEventArgs { Key: Key.LeftCtrl or Key.RightCtrl }) return;
         bool sharedL3 = Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
         if (_sharedL3 == sharedL3) return;
-        _sharedL3 = sharedL3;
-        DrawHover(graph);
+        ShowReading(_location);
     }
 
     internal static (int Columns, int Rows) Layout(int count, double width, double height)
@@ -242,11 +246,10 @@ public sealed class TraceGraph : Control
         var layout = Layout(graph.Processors.Count, w, h);
         if (w / layout.Columns <= 4 || h / layout.Rows <= 7) return;
         var mode = CpuGrid.Resolve(graph.Processors, CpuGridTintMode);
+        _resolvedMode = mode;
         var keys = mode == CpuGridTintMode.None ? [] : graph.Processors.Select(line => CpuGrid.Key(line, mode))
             .Where(key => key.HasValue).Select(key => key.GetValueOrDefault()).Distinct().Order().ToArray();
-        var pens = keys.Length == 0 ? [] : CpuGrid.GridPens(gridLine.Brush,
-            [Foreground, (Brush)FindResource("Accent.Text"), (Brush)FindResource("Chart.Graphics"), (Brush)FindResource("Chart.Disk")],
-            keys.Length, CpuGridTintStrength);
+        var pens = keys.Length == 0 ? [] : CpuGrid.GridPens(gridLine.Brush, GridColors(mode), keys.Length, CpuGridTintStrength);
         int cursor = graph.Cursor == graph.Values.Count - 1 ? -1 : graph.Cursor;
         for (int slot = 0; slot < _slots.Length; slot++)
         {
@@ -266,6 +269,20 @@ public sealed class TraceGraph : Control
 
     private static double PlotY(double value, double maximum, double height) =>
         (height - 3) * (1 - Math.Clamp(value / maximum, 0, 1)) + 1.5;
+
+    private Brush[] GridColors(CpuGridTintMode mode)
+    {
+        var graphics = (Brush)FindResource("Chart.Graphics");
+        var disk = (Brush)FindResource("Chart.Disk");
+        var memory = (Brush)FindResource("Chart.Memory");
+        var receive = (Brush)FindResource("Chart.Receive");
+        return mode switch
+        {
+            CpuGridTintMode.ByL3Group => [memory, disk, Foreground, receive, graphics],
+            CpuGridTintMode.ByCoreType => [graphics, memory, disk, Foreground, receive],
+            _ => [Foreground, receive, graphics, memory, disk]
+        };
+    }
 
     private void DrawHover(ChartSeries graph)
     {

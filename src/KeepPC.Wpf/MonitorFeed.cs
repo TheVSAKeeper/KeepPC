@@ -17,7 +17,7 @@ public sealed class MonitorFeed(MonitorSession session, ProcessesViewModel proce
 
     public bool CanApplyUpdate { get; private set; }
 
-    internal Func<int, int, CancellationToken, Task<string>>? Probe { get; private set; }
+    internal Func<int, int, CancellationToken, Task<ProcessorActivity?>>? Probe { get; private set; }
     internal ProcessReadings? Readings { get; set; }
 
     internal void ArmUpdateShutdown()

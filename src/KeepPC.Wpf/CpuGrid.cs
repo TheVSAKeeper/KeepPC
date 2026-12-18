@@ -46,9 +46,9 @@ internal static class CpuGrid
     {
         double weight = strength switch
         {
-            CpuGridTintStrength.Strong => 0.30,
-            CpuGridTintStrength.Moderate => 0.19,
-            _ => 0.11
+            CpuGridTintStrength.Strong => 0.54,
+            CpuGridTintStrength.Moderate => 0.34,
+            _ => 0.19
         };
         var pens = new Pen[count];
         for (int i = 0; i < pens.Length; i++)

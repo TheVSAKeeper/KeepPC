@@ -27,8 +27,17 @@ public sealed record ProcessorSeries(int Group, int Number, double?[] Values)
     public string Label => (Group == 0 ? $"ЦП {Number}" : $"ЦП {Group}:{Number}") +
         (Affinity is { } core ? $" · Ядро {core.Core}" : "");
     public string Cache => Affinity?.L3Bytes is long bytes
-        ? $"L3 {bytes / 1048576d:0.##} МБ" + (Affinity.L3Group is int group ? $" · Группа L3 {group + 1}" : "") +
-            (Affinity.Stacked ? " · 3D V-Cache" : "") : "";
-    internal string CoreType => Affinity?.EfficiencyClass is byte efficiency
-        ? $"Класс ядра {efficiency}" : "";
+        ? $"L3 {bytes / 1048576d:0.##} МБ" + (Affinity.Stacked ? " 3D V-Cache" : "") : "";
+
+    internal string TopologyLabel(CpuGridTintMode mode)
+    {
+        var detail = mode switch
+        {
+            CpuGridTintMode.ByCoreType when Affinity?.EfficiencyClass is byte efficiency => $"Класс {efficiency}",
+            CpuGridTintMode.ByL3Group when Affinity?.L3Group is int group => $"Группа L3 {group + 1}",
+            _ => ""
+        };
+        var cache = Cache;
+        return detail.Length == 0 ? cache : cache.Length == 0 ? detail : $"{cache} · {detail}";
+    }
 }

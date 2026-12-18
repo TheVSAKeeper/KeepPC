@@ -140,7 +140,29 @@ public partial class DashboardView : UserControl, IView<DashboardViewModel>
             modes.Items.Add(item);
         }
         menu.Items.Insert(0, modes);
-        menu.Items.Insert(1, new Separator());
+        var strength = new MenuItem { Header = "Интенсивность цвета", IsEnabled = preferences.CpuGridTintMode != CpuGridTintMode.None };
+        foreach (var option in preferences.CpuGridTintStrengths)
+            strength.Items.Add(MenuChoices.Choice(option.Value, preferences.CpuGridTintStrength == option.Key,
+                _ => preferences.CpuGridTintStrength = option.Key));
+        menu.Items.Insert(1, strength);
+        menu.Items.Insert(2, new Separator());
+        if (!preferences.IsAdministrator)
+            menu.Items.Insert(2, new MenuItem { Header = "Перезапустить от имени администратора", Command = preferences.RestartAsAdministratorCommand });
+    }
+
+    private void OpenLeaders(object sender, RoutedEventArgs args)
+    {
+        if (sender is not ContextMenu menu || Window.GetWindow(this)?.DataContext is not MonitorShellViewModel shell) return;
+        var settings = shell.Preferences;
+        menu.Items.Clear();
+        var count = new MenuItem { Header = $"Число процессов · {settings.LeaderCount}" };
+        foreach (var value in settings.LeaderCounts)
+            count.Items.Add(MenuChoices.Choice(value.ToString(), settings.LeaderCount == value, _ => settings.LeaderCount = value));
+        menu.Items.Add(count);
+        menu.Items.Add(MenuChoices.Choice("Показывать PID", settings.LeaderPid, value => settings.LeaderPid = value));
+        menu.Items.Add(MenuChoices.Choice("Компактные строки", settings.DenseLeaders, value => settings.DenseLeaders = value));
+        menu.Items.Add(new Separator());
+        menu.Items.Add(MenuChoices.Choice("Процессы ПК под графиком", settings.ShowLeaders, value => settings.ShowLeaders = value));
     }
 
     private void OpenCards(object sender, RoutedEventArgs args)
@@ -150,6 +172,7 @@ public partial class DashboardView : UserControl, IView<DashboardViewModel>
         if (Window.GetWindow(this)?.DataContext is MonitorShellViewModel shell)
         {
             menu.Items.Add(MenuChoices.Choice("Ползунок времени", shell.Preferences.ShowTimeline, value => shell.Preferences.ShowTimeline = value));
+            menu.Items.Add(MenuChoices.Choice("Процессы ПК под графиком", shell.Preferences.ShowLeaders, value => shell.Preferences.ShowLeaders = value));
             menu.Items.Add(new Separator());
         }
         if (row.GraphicsOptions.Length > 0)
@@ -165,19 +188,26 @@ public partial class DashboardView : UserControl, IView<DashboardViewModel>
             menu.Items.Add(plots);
             menu.Items.Add(new Separator());
         }
+        var items = menu.Items;
+        if (menu.PlacementTarget is TraceGraph)
+        {
+            var cards = new MenuItem { Header = "Карточки показателей" };
+            menu.Items.Add(cards);
+            items = cards.Items;
+        }
         foreach (var field in row.Fields.Cards)
         {
             var item = MenuChoices.Choice(field.Title, vm.Visible(field), value => vm.SetCard(field, value));
             item.StaysOpenOnClick = true;
-            menu.Items.Add(item);
+            items.Add(item);
         }
-        menu.Items.Add(new Separator());
+        items.Add(new Separator());
         var reset = new MenuItem { Header = "Сбросить карточки" };
         reset.Click += (_, _) =>
         {
             foreach (var field in row.Fields.Cards) vm.SetCard(field, field.DefaultVisible);
         };
-        menu.Items.Add(reset);
+        items.Add(reset);
     }
 
     private void HoldLeaders(object sender, MouseEventArgs args)

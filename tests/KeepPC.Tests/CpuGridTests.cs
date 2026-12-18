@@ -71,6 +71,7 @@ public sealed class CpuGridTests
             {
                 ["Chart.Grid"] = grid, ["Chart.Cpu"] = foreground, ["Chart.Graphics"] = Brushes.MediumTurquoise,
                 ["Chart.Disk"] = Brushes.YellowGreen, ["Accent.Text"] = light ? Brushes.DarkMagenta : Brushes.Plum,
+                ["Chart.Memory"] = Brushes.Plum, ["Chart.Receive"] = Brushes.Salmon,
                 ["Fg.Primary"] = light ? Brushes.Black : Brushes.White,
                 ["Fg.Secondary"] = light ? Brushes.DimGray : Brushes.LightGray
             },
@@ -87,9 +88,19 @@ public sealed class CpuGridTests
         int processor = graph.Hit(hit, 4).Processor;
         byte[] weak = Capture("weak");
         var tip = graph.ShowReading(hit);
-        string tooltip = tip?.Content?.ToString() ?? "";
+        var content = (CpuReadingTip)tip!.Content;
+        var heading = (DockPanel)content.Children[0];
+        string tooltip = string.Join(" ", heading.Children.OfType<TextBlock>().Select(text => text.Text))
+            + " " + ((TextBlock)content.Children[1]).Text;
         byte[] hover = Capture("hover");
         graph.CloseReading();
+        graph.CpuGridTintMode = CpuGridTintMode.ByL3Group;
+        byte[] group = Capture("group");
+        graph.CpuGridTintMode = CpuGridTintMode.ByCoreType;
+        byte[] type = Capture("type");
+        if (group.AsSpan().SequenceEqual(type) || group.AsSpan().SequenceEqual(weak) || type.AsSpan().SequenceEqual(weak))
+            throw new InvalidOperationException("При совпадении групп смешаны палитры сетки.");
+        graph.CpuGridTintMode = CpuGridTintMode.ByL3Size;
         graph.CpuGridTintStrength = CpuGridTintStrength.Strong;
         byte[] strong = Capture("strong");
         graph.CpuGridTintMode = CpuGridTintMode.None;
@@ -104,6 +115,7 @@ public sealed class CpuGridTests
             bitmap.Render(root);
             if (Environment.GetEnvironmentVariable("KEEPPC_CPU_GRID_CAPTURE") is { Length: > 0 } path)
             {
+                Directory.CreateDirectory(path);
                 var png = new PngBitmapEncoder();
                 png.Frames.Add(BitmapFrame.Create(bitmap));
                 using var output = File.Create(Path.Combine(path, $"cpu-grid-{(light ? "light" : "dark")}-{mode}.png"));

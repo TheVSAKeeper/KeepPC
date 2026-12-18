@@ -25,6 +25,7 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
     [
         new("monitor", "waiting"), new("monitor", "overview"), new("monitor", "cpu-cards"), new("monitor", "sample-hint"), new("monitor", "leaders"), new("monitor", "network"),
         new("monitor", "total"), new("monitor", "graphics"), new("monitor", "disk"),
+        new("monitor", "leaders-menu"), new("monitor", "cpu-activity"), new("monitor", "cpu-menu"),
         new("monitor", "resource-list"), new("monitor", "resource-item"), new("monitor", "memory"), new("monitor", "cards"), new("monitor", "hover"), new("monitor", "cpu-hover"),
         new("monitor", "offline"), new("processes", "properties"), new("processes", "properties-paused"), new("processes", "properties-unavailable"), new("processes", "compact"), new("processes", "processes"), new("processes", "expanded"), new("processes", "flat"), new("processes", "columns"), new("processes", "resources"), new("processes", "handles"), new("processes", "pinned"), new("processes", "compare"), new("processes", "comparison-replace"), new("processes", "comparison-waiting"), new("processes", "differences"), new("processes", "comparison-options"), new("comparison", "empty-comparison"), new("settings", "appearance"),
         new("settings", "title-filtered"), new("settings", "title-hidden"), new("settings", "window"),
@@ -80,6 +81,8 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
         }
         switch (item.Name)
         {
+            case "cpu-menu":
+            case "cpu-activity":
             case "cpu-hover":
                 var cpu = dashboard.Rows.First(r => r.Metric.Key == "cpu");
                 cpu.ModeIndex = 0;
@@ -226,12 +229,16 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
             }
             finally { tip.IsOpen = false; }
         }
-        if (item.Name is "hover" or "cpu-hover" && ViewCapture.Find(window, "Graph") is TraceGraph graph)
+        if (item.Name is "hover" or "cpu-hover" or "cpu-activity" && ViewCapture.Find(window, "Graph") is TraceGraph graph)
         {
             var position = new Point(graph.ActualWidth * (item.Name == "cpu-hover" ? 0.31 : 0.25), graph.ActualHeight * 0.36);
             var tip = graph.ShowReading(position) ?? throw new InvalidOperationException("Нет замера под курсором.");
             try
             {
+                if (tip.Content is CpuReadingTip cpuTip)
+                    cpuTip.ShowActivity(item.Name == "cpu-activity"
+                        ? new("При наведении · 15:30:59 · 1 с", new("Studio", 40000, 127.6), new("Browser", 40004, 35.2), new("System", 4, 9.4))
+                        : ProcessorActivity.NeedsAdministrator);
                 await context.SettleAsync();
                 var origin = graph.TranslatePoint(new Point(tip.HorizontalOffset, tip.VerticalOffset), window);
                 origin.X = Math.Max(0, Math.Min(origin.X, window.ActualWidth - tip.ActualWidth - 8));
@@ -239,9 +246,17 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
             }
             finally { graph.CloseReading(); }
         }
-        if (item.Name is "columns" or "cards" or "resource-list" or "resource-item")
+        if (item.Name is "columns" or "cards" or "resource-list" or "resource-item" or "leaders-menu" or "cpu-menu")
         {
-            string target = item.Name switch { "resource-item" => "ResourceRows", "columns" => "Headers", "cards" => "Cards", _ => "ResourceList" };
+            string target = item.Name switch
+            {
+                "resource-item" => "ResourceRows",
+                "columns" => "Headers",
+                "cards" => "Cards",
+                "leaders-menu" => "LeaderHeader",
+                "cpu-menu" => "Graph",
+                _ => "ResourceList"
+            };
             var header = ViewCapture.Find(window, target) ?? throw new InvalidOperationException(target);
             if (header is System.Windows.Controls.ListBox list)
             {
@@ -257,7 +272,23 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
             try
             {
                 await context.SettleAsync();
-                return context.Save(window, menu, new Point(95, 116), item.Name);
+                var left = Math.Clamp(window.ActualWidth - menu.ActualWidth - 10, 0, 95);
+                var menuShot = context.Save(window, menu, new Point(left, 116), item.Name);
+                if (item.Name == "leaders-menu")
+                {
+                    var original = shell.Preferences.LeaderCount;
+                    var choices = (MenuItem)menu.Items[0];
+                    var next = shell.Preferences.LeaderCounts.First(value => value != original);
+                    var option = choices.Items.Cast<MenuItem>().Single(choice =>
+                        System.Windows.Automation.AutomationProperties.GetName(choice) == next.ToString());
+                    try
+                    {
+                        option.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+                        if (shell.Preferences.LeaderCount != next) throw new InvalidOperationException("Не изменилось число процессов.");
+                    }
+                    finally { shell.Preferences.LeaderCount = original; }
+                }
+                return menuShot;
             }
             finally { menu.IsOpen = false; }
         }
