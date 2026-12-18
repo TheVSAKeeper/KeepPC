@@ -21,7 +21,7 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
     public Window Window => window;
     public IReadOnlyList<GalleryCase> Cases { get; } = catalogOnly ? [new("settings", "theme-catalog")] :
     [
-        new("monitor", "waiting"), new("monitor", "overview"), new("monitor", "sample-hint"), new("monitor", "leaders"), new("monitor", "network"),
+        new("monitor", "waiting"), new("monitor", "overview"), new("monitor", "cpu-cards"), new("monitor", "sample-hint"), new("monitor", "leaders"), new("monitor", "network"),
         new("monitor", "total"), new("monitor", "graphics"), new("monitor", "disk"),
         new("monitor", "resource-list"), new("monitor", "resource-item"), new("monitor", "memory"), new("monitor", "cards"), new("monitor", "hover"), new("monitor", "cpu-hover"),
         new("monitor", "offline"), new("processes", "properties"), new("processes", "properties-unavailable"), new("processes", "compact"), new("processes", "processes"), new("processes", "expanded"), new("processes", "flat"), new("processes", "columns"), new("processes", "resources"), new("processes", "handles"), new("processes", "pinned"), new("processes", "compare"), new("processes", "comparison-replace"), new("processes", "comparison-waiting"), new("processes", "differences"), new("processes", "comparison-options"), new("comparison", "empty-comparison"), new("settings", "appearance"),
@@ -152,18 +152,22 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
             }
         }
         await context.SettleAsync();
-        if (item.Name == "leaders" && dashboard.Selected is { } selected)
+        if (item.Name is "leaders" or "cpu-cards" && dashboard.Selected is { } selected)
         {
-            var cards = selected.Fields.Cards.Where(dashboard.Visible).ToArray();
+            var cards = selected.Fields.Cards.Select(field => (field.Key, Visible: dashboard.Visible(field))).ToArray();
             try
             {
-                foreach (var card in cards) dashboard.SetCard(card.Key, false);
+                foreach (var card in cards)
+                {
+                    bool visible = item.Name == "cpu-cards" && card.Key is "load" or "frequency" or "utility" or "processes";
+                    if (visible != card.Visible) dashboard.SetCard(card.Key, visible);
+                }
                 await context.SettleAsync();
                 return context.Save(item.Name);
             }
             finally
             {
-                foreach (var card in cards) dashboard.SetCard(card.Key, true);
+                foreach (var card in cards) dashboard.SetCard(card.Key, card.Visible);
             }
         }
         if (item.Name == "sample-hint")

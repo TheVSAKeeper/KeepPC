@@ -8,6 +8,20 @@ namespace KeepPC.Tests;
 public sealed class ResourceTests
 {
     [Test]
+    [Arguments("≈ 5,10 ГГц", "≈ ", "5,10", " ГГц")]
+    [Arguments("9,3 %", "", "9,3", " %")]
+    [Arguments("299", "", "299", "")]
+    [Arguments("100,5 МБ/с", "", "100,5", " МБ/с")]
+    [Arguments("0 д 01:30:00", "", "0 д 01:30:00", "")]
+    [Arguments("Graphics Adapter", "", "Graphics Adapter", "")]
+    public async Task CardKeepsReadingAndSeparatesUnits(string value, string prefix, string number, string unit)
+    {
+        var card = new ResourceCard("Показатель", value);
+        await Assert.That((card.Prefix, card.Amount, card.Unit)).IsEqualTo((prefix, number, unit));
+        await Assert.That(card.Prefix + card.Amount + card.Unit).IsEqualTo(card.Value);
+    }
+
+    [Test]
     [Arguments(16, 354, 370, 4, 4)]
     [Arguments(12, 400, 300, 4, 3)]
     [Arguments(8, 250, 300, 2, 4)]

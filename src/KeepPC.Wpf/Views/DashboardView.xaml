@@ -156,18 +156,22 @@
     <StackPanel Grid.Row="5">
      <ItemsControl x:Name="Cards" ItemsSource="{Binding Cards}" Background="Transparent" Margin="0,6,0,6" MinHeight="4">
       <ItemsControl.ContextMenu><ContextMenu Opened="OpenCards"/></ItemsControl.ContextMenu>
-      <ItemsControl.ItemsPanel><ItemsPanelTemplate><local:CardPanel FontSize="{DynamicResource Font.Size.M}"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+      <ItemsControl.ItemsPanel><ItemsPanelTemplate><local:CardPanel FontSize="{DynamicResource Font.Size.Caption}"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
       <ItemsControl.ItemTemplate>
        <DataTemplate>
-        <Border Background="{DynamicResource Bg.Surface}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="1" CornerRadius="{DynamicResource Radius.S}" Padding="6,4" Margin="0,0,4,5">
+        <Border Background="{DynamicResource Bg.Surface}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="1" CornerRadius="{DynamicResource Radius.S}" Padding="4,3" Margin="0,0,4,4">
          <StackPanel>
-          <TextBlock Text="{Binding Title}" ToolTip="{Binding Title}" TextWrapping="Wrap" Style="{StaticResource Monitor.Sub}"/>
-          <TextBlock Text="{Binding Value}" ToolTip="{Binding Value}" TextWrapping="Wrap" FontWeight="SemiBold">
+          <TextBlock Text="{Binding Title}" ToolTip="{Binding Title}" TextWrapping="Wrap" Style="{StaticResource Monitor.Sub}" FontSize="{DynamicResource Font.Size.XS}"/>
+          <TextBlock ToolTip="{Binding Value}" AutomationProperties.Name="{Binding Value}" TextWrapping="Wrap" FontWeight="Bold" Typography.NumeralAlignment="Tabular">
+           <Run Text="{Binding Prefix, Mode=OneWay}" FontSize="{DynamicResource Font.Size.Caption}" FontWeight="Normal"/><Run Text="{Binding Amount, Mode=OneWay}"/><Run Text="{Binding Unit, Mode=OneWay}" FontSize="{DynamicResource Font.Size.Caption}" FontWeight="SemiBold"/>
            <TextBlock.Style>
             <Style TargetType="TextBlock">
-             <Setter Property="FontSize" Value="{DynamicResource Font.Size.L}"/>
+             <Setter Property="FontSize" Value="{DynamicResource Font.Size.Title}"/>
              <Setter Property="Foreground" Value="{DynamicResource Fg.Primary}"/>
              <Style.Triggers>
+              <DataTrigger Binding="{Binding Compact}" Value="True">
+               <Setter Property="FontSize" Value="{DynamicResource Font.Size.L}"/>
+              </DataTrigger>
               <DataTrigger Binding="{Binding Primary}" Value="True">
                <Setter Property="Foreground" Value="{Binding Foreground, ElementName=Graph}"/>
               </DataTrigger>

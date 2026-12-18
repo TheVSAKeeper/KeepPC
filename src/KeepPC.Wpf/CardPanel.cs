@@ -15,7 +15,7 @@ public sealed class CardPanel : Panel
     }
 
     private int _columns;
-    private double _height;
+    private double[] _heights = [];
 
     protected override Size MeasureOverride(Size availableSize)
     {
@@ -24,14 +24,16 @@ public sealed class CardPanel : Panel
         int maximum = Math.Max(1, (int)(availableSize.Width / (6.7 * FontSize)));
         int rows = (count + maximum - 1) / maximum;
         _columns = (count + rows - 1) / rows;
-        _height = 0;
+        if (_heights.Length != rows) _heights = new double[rows];
+        else Array.Clear(_heights);
         for (int i = 0; i < count; i++)
         {
             var child = InternalChildren[i];
             child.Measure(new Size(WidthAt(i, availableSize.Width), double.PositiveInfinity));
-            _height = Math.Max(_height, child.DesiredSize.Height);
+            int row = i / _columns;
+            _heights[row] = Math.Max(_heights[row], child.DesiredSize.Height);
         }
-        return new Size(0, _height * rows);
+        return new Size(0, _heights.Sum());
     }
 
     private double WidthAt(int index, double width) =>
@@ -39,10 +41,13 @@ public sealed class CardPanel : Panel
 
     protected override Size ArrangeOverride(Size finalSize)
     {
+        double top = 0;
         for (int i = 0; i < InternalChildren.Count; i++)
         {
             double width = WidthAt(i, finalSize.Width);
-            InternalChildren[i].Arrange(new Rect(i % _columns * width, i / _columns * _height, width, _height));
+            int row = i / _columns;
+            if (i > 0 && i % _columns == 0) top += _heights[row - 1];
+            InternalChildren[i].Arrange(new Rect(i % _columns * width, top, width, _heights[row]));
         }
         return finalSize;
     }

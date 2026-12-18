@@ -30,7 +30,15 @@ public sealed record ProcessorSeries(int Group, int Number, double?[] Values)
     public string Label => Group == 0 ? $"ЦП {Number}" : $"ЦП {Group}:{Number}";
 }
 
-public sealed record ResourceCard(string Title, string Value, bool Primary = false);
+public sealed record ResourceCard(string Title, string Value, bool Primary = false, bool Compact = false)
+{
+    public string Prefix => Value.StartsWith("≈ ", StringComparison.Ordinal) ? "≈ " : "";
+    public string Unit { get; } = Value.LastIndexOf(' ') is > 0 and var split &&
+        Value[(split + 1)..] is "%" or "ГГц" or "ГБ" or "МБ" or "КБ" or "°C" or "мс" or "оп/с"
+            or "Б/с" or "КБ/с" or "МБ/с" or "ГБ/с" or "ТБ/с" or "бит/с" or "кбит/с" or "Мбит/с" or "Гбит/с"
+        ? Value[split..] : "";
+    public string Amount => Value[Prefix.Length..^Unit.Length];
+}
 
 public sealed record Leader(ProcessLiveEntry Entry, string Value)
 {
@@ -158,7 +166,9 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
         string key = mode.Overview || mode.Split ? Selected.Fields.Cards[0].Key : mode.Key;
         var cards = Selected.Fields.Cards.Where(c => Visible(c) || c.Key == key && !mode.Overview && !mode.Split)
             .OrderByDescending(c => c.Key == key)
-            .Select(c => new ResourceCard(c.Title, c.Key == key ? Current : c.Value(Point) ?? Metric.Number(null), c.Key == key)).ToArray();
+            .Select(c => new ResourceCard(c.Title, c.Key == key ? Current : c.Value(Point) ?? Metric.Number(null), c.Key == key,
+                c.Key is "uptime" or "adapter" or "model" or "ipv4" or "type" or "medium" or "bus" or
+                    "read" or "write" or "transfer" or "receive" or "send" or "sum" or "link")).ToArray();
         if (Cards.SequenceEqual(cards)) return;
         Cards = cards;
         OnPropertyChanged(nameof(Cards));
