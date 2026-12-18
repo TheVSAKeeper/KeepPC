@@ -18,14 +18,7 @@ public static class Program
         }
 
         var command = args[0].ToLowerInvariant();
-        var asJson = args.Any(a => a is "--json" or "-j");
-        var seconds = ParseIntOption(args, "--seconds", 3);
-        var minutes = ParseIntOption(args, "--minutes", 5);
-        var days = ParseIntOption(args, "--days", 7);
-        var top = ParseIntOption(args, "--top", command == "errors" ? 10 : 12);
-        var savePath = ParseStringOption(args, "--save");
-        var positional = GetPositionalArgs(args);
-
+        var asJson = args.Any(a => a.Equals("--json", StringComparison.OrdinalIgnoreCase) || a.Equals("-j", StringComparison.OrdinalIgnoreCase));
         try
         {
             switch (command)
@@ -36,9 +29,15 @@ public static class Program
                 case "history":
                 case "explain":
                     return await MonitorCommand.RunAsync(args).ConfigureAwait(false);
+            }
+            var options = DiagnosticOptions.Parse(command, args);
+            var positional = options.Paths;
+            var savePath = options.Save;
+            switch (command)
+            {
                 case "snapshot":
                     {
-                        var report = SystemCollector.CollectSnapshot(seconds);
+                        var report = SystemCollector.CollectSnapshot(options.Seconds);
                         if (!string.IsNullOrWhiteSpace(savePath))
                         {
                             var dir = Path.GetDirectoryName(Path.GetFullPath(savePath));
@@ -55,13 +54,13 @@ public static class Program
                     }
                 case "disk":
                     {
-                        var report = SystemCollector.CollectDisk(seconds);
+                        var report = SystemCollector.CollectDisk(options.Seconds);
                         Console.WriteLine(asJson ? ConsoleFormatter.ToJson(report) : ConsoleFormatter.FormatDisk(report));
                         return 0;
                     }
                 case "procs":
                     {
-                        var report = SystemCollector.CollectProcs(seconds);
+                        var report = SystemCollector.CollectProcs(options.Seconds);
                         Console.WriteLine(asJson ? ConsoleFormatter.ToJson(report) : ConsoleFormatter.FormatProcs(report));
                         return 0;
                     }
@@ -79,14 +78,14 @@ public static class Program
                     }
                 case "eventlog":
                     {
-                        var report = EventLogCollector.CollectEventLog(minutes);
+                        var report = EventLogCollector.CollectEventLog(options.Minutes);
                         Console.WriteLine(asJson ? ConsoleFormatter.ToJson(report) : ConsoleFormatter.FormatEventLog(report));
                         return 0;
                     }
                 case "space":
                     {
                         var rootPath = positional.Count > 0 ? positional[0] : @"C:\";
-                        var report = StorageCollector.CollectSpace(rootPath, top);
+                        var report = StorageCollector.CollectSpace(rootPath, options.Top);
                         Console.WriteLine(asJson ? ConsoleFormatter.ToJson(report) : ConsoleFormatter.FormatSpace(report));
                         return 0;
                     }
@@ -98,12 +97,12 @@ public static class Program
                     }
                 case "errors":
                     {
-                        var report = EventLogCollector.CollectErrors(days, top);
+                        var report = EventLogCollector.CollectErrors(options.Days, options.Top);
                         Console.WriteLine(asJson ? ConsoleFormatter.ToJson(report) : ConsoleFormatter.FormatErrors(report));
                         return 0;
                     }
                 case "boot-check":
-                    return BootCheck.Run(savePath, ParseStringOption(args, "--after"));
+                    return BootCheck.Run(savePath, options.After);
                 case "services":
                     {
                         var report = ServiceAudit.CollectServices();
@@ -139,49 +138,14 @@ public static class Program
         }
     }
 
-    private static List<string> GetPositionalArgs(string[] args)
-    {
-        var valueFlags = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-        {
-            "--seconds", "--minutes", "--days", "--top", "--save"
-        };
-        var result = new List<string>();
-        for (var i = 1; i < args.Length; i++)
-        {
-            if (valueFlags.Contains(args[i]))
-            {
-                i++;
-                continue;
-            }
-
-            if (args[i].StartsWith('-'))
-            {
-                continue;
-            }
-
-            result.Add(args[i]);
-        }
-
-        return result;
-    }
-
-    private static int ParseIntOption(string[] args, string flag, int fallback)
-    {
-        var idx = Array.IndexOf(args, flag);
-        return idx >= 0 && idx + 1 < args.Length && int.TryParse(args[idx + 1], out var val) ? val : fallback;
-    }
-
-    private static string? ParseStringOption(string[] args, string flag)
-    {
-        var idx = Array.IndexOf(args, flag);
-        return idx >= 0 && idx + 1 < args.Length ? args[idx + 1] : null;
-    }
-
     private static void PrintHelp()
     {
         Console.WriteLine(
             """
             keeppc – lightweight Windows PC diagnostics CLI (.NET 11)
+
+            Diagnostic limits: snapshot/disk/procs 1-30 seconds, eventlog 1-1440 minutes, errors 1-90 days.
+            --top accepts a positive integer.
 
             Commands:
               update status|check|install [--json]             Inspect, check or install KeepPC updates

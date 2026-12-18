@@ -12,7 +12,7 @@ public static partial class StorageCollector
 
     public static SpaceReport CollectSpace(string rootPath = @"C:\", int topCount = 12)
     {
-        topCount = Math.Clamp(topCount, 1, 50);
+        DiagnosticOptions.Validate("--top", topCount);
         var fullRoot = Path.GetFullPath(string.IsNullOrWhiteSpace(rootPath) ? @"C:\" : rootPath);
         if (!Directory.Exists(fullRoot))
         {

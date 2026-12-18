@@ -22,7 +22,7 @@ public static partial class SystemCollector
 
     public static SnapshotReport CollectSnapshot(int sampleSeconds = 3)
     {
-        sampleSeconds = Math.Clamp(sampleSeconds, 1, 30);
+        DiagnosticOptions.Validate("--seconds", sampleSeconds);
         var sample = SampleLiveMetrics(sampleSeconds);
         var volumes = CollectVolumes();
         var gpu = CollectGpu();
@@ -61,7 +61,7 @@ public static partial class SystemCollector
 
     public static DiskReport CollectDisk(int sampleSeconds = 3)
     {
-        sampleSeconds = Math.Clamp(sampleSeconds, 1, 30);
+        DiagnosticOptions.Validate("--seconds", sampleSeconds);
         var sample = SampleLiveMetrics(sampleSeconds);
         var volumes = CollectVolumes();
 
@@ -107,7 +107,7 @@ public static partial class SystemCollector
 
     public static ProcsReport CollectProcs(int sampleSeconds = 3)
     {
-        sampleSeconds = Math.Clamp(sampleSeconds, 1, 30);
+        DiagnosticOptions.Validate("--seconds", sampleSeconds);
         var sample = SampleLiveMetrics(sampleSeconds);
         var oneCorePct = 100.0 / Math.Max(1, sample.Cpu.LogicalProcessors);
 

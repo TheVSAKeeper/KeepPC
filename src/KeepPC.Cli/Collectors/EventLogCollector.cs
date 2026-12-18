@@ -19,7 +19,7 @@ public static partial class EventLogCollector
 
     public static EventLogReport CollectEventLog(int windowMinutes = 5, int maxEventsPerLog = 500)
     {
-        windowMinutes = Math.Clamp(windowMinutes, 1, 1440);
+        DiagnosticOptions.Validate("--minutes", windowMinutes);
         var channels = new List<EventLogChannelDetail>();
         var targetLogs = new[] { "Microsoft-Windows-Sysmon/Operational", "Security" };
 
@@ -128,8 +128,8 @@ public static partial class EventLogCollector
 
     public static ErrorsReport CollectErrors(int days = 7, int top = 10, int maxEventsPerLog = 1000)
     {
-        days = Math.Clamp(days, 1, 90);
-        top = Math.Clamp(top, 1, 50);
+        DiagnosticOptions.Validate("--days", days);
+        DiagnosticOptions.Validate("--top", top);
         var ms = (long)days * 86_400_000L;
         var query = $"*[System[(Level=1 or Level=2) and TimeCreated[timediff(@SystemTime) <= {ms}]]]";
         var channels = new List<ErrorChannelSummary>();
