@@ -83,12 +83,29 @@ public sealed class TraceGraph : Control
         _hoverLayer.Children.Clear();
     }
 
-    private (int Columns, int Rows) Layout(int count)
+    internal static (int Columns, int Rows) Layout(int count, double width, double height)
     {
-        int columns = Math.Clamp((int)Math.Ceiling(Math.Sqrt(count * ActualWidth / Math.Max(1, ActualHeight))), 1, count);
-        int rows = (count + columns - 1) / columns;
-        if (count % columns != 0 && count % (columns + 1) == 0) return (columns + 1, count / (columns + 1));
-        return ((count + rows - 1) / rows, rows);
+        double ideal = Math.Sqrt(count * Math.Max(1, width) / Math.Max(1, height));
+        int columns = Math.Clamp((int)Math.Round(ideal), 1, count);
+        double best = double.MaxValue;
+        for (int divisor = 1; divisor <= count; divisor++)
+        {
+            if (count % divisor != 0 || count > 3 && (divisor == 1 || divisor == count)) continue;
+            double distance = Math.Abs(Math.Log(divisor / ideal));
+            if (distance >= best) continue;
+            best = distance;
+            columns = divisor;
+        }
+        return (columns, (count + columns - 1) / columns);
+    }
+
+    private Rect Cell(int count, int index, (int Columns, int Rows) layout)
+    {
+        var (columns, rows) = layout;
+        int row = index / columns;
+        double width = ActualWidth / Math.Min(columns, count - row * columns);
+        double height = ActualHeight / rows;
+        return new(index % columns * width + 2, row * height + 2, Math.Max(0, width - 4), Math.Max(0, height - 4));
     }
 
     internal (int Sample, int Processor) Hit(Point point, int last)
@@ -97,13 +114,13 @@ public sealed class TraceGraph : Control
         int processor = -1;
         if (Series?.Processors.Count is > 0)
         {
-            var (columns, rows) = Layout(Series.Processors.Count);
-            int column = Math.Clamp((int)(x * columns), 0, columns - 1);
+            int count = Series.Processors.Count;
+            var (columns, rows) = Layout(count, ActualWidth, ActualHeight);
             int row = Math.Clamp((int)(point.Y / Math.Max(1, ActualHeight) * rows), 0, rows - 1);
-            processor = row * columns + column;
-            if (processor >= Series.Processors.Count) return (-1, -1);
-            double width = ActualWidth / columns;
-            x = (point.X - column * width - 2) / Math.Max(1, width - 4);
+            int length = Math.Min(columns, count - row * columns);
+            processor = row * columns + Math.Clamp((int)(x * length), 0, length - 1);
+            var cell = Cell(count, processor, (columns, rows));
+            x = (point.X - cell.Left) / Math.Max(1, cell.Width);
         }
         return (Math.Clamp((int)Math.Round(x * last), 0, last), processor);
     }
@@ -122,15 +139,15 @@ public sealed class TraceGraph : Control
             dc.DrawDrawing(_hoverLayer);
             return;
         }
-        var (columns, rows) = Layout(graph.Processors.Count);
-        double width = w / columns, height = h / rows;
-        if (width <= 4 || height <= 7) return;
+        var layout = Layout(graph.Processors.Count, w, h);
+        if (w / layout.Columns <= 4 || h / layout.Rows <= 7) return;
         for (int i = 0; i < graph.Processors.Count; i++)
         {
-            dc.PushTransform(new TranslateTransform(i % columns * width + 2, i / columns * height + 2));
+            var bounds = Cell(graph.Processors.Count, i, layout);
+            dc.PushTransform(new TranslateTransform(bounds.Left, bounds.Top));
             var cell = new ChartSeries(graph.BrushKey, graph.Processors[i].Values, [], 100,
                 graph.Cursor == graph.Values.Count - 1 ? -1 : graph.Cursor);
-            DrawPlot(dc, cell, width - 4, height - 4, gridLine, true);
+            DrawPlot(dc, cell, bounds.Width, bounds.Height, gridLine, true);
             dc.Pop();
         }
         DrawHover(graph);
@@ -152,11 +169,11 @@ public sealed class TraceGraph : Control
         if (hit.Processor >= 0)
         {
             if (hit.Processor >= graph.Processors.Count) return;
-            var (columns, rows) = Layout(graph.Processors.Count);
-            left = hit.Processor % columns * width / columns + 2;
-            top = hit.Processor / columns * height / rows + 2;
-            width = width / columns - 4;
-            height = height / rows - 4;
+            var bounds = Cell(graph.Processors.Count, hit.Processor, Layout(graph.Processors.Count, ActualWidth, ActualHeight));
+            left = bounds.Left;
+            top = bounds.Top;
+            width = bounds.Width;
+            height = bounds.Height;
             values = graph.Processors[hit.Processor].Values;
         }
         if (width <= 0 || height <= 3 || hit.Sample >= values.Count) return;

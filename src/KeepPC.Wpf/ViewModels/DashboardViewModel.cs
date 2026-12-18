@@ -30,7 +30,7 @@ public sealed record ProcessorSeries(int Group, int Number, double?[] Values)
     public string Label => Group == 0 ? $"ЦП {Number}" : $"ЦП {Group}:{Number}";
 }
 
-public sealed record ResourceCard(string Title, string Value);
+public sealed record ResourceCard(string Title, string Value, bool Primary = false);
 
 public sealed record Leader(ProcessLiveEntry Entry, string Value)
 {
@@ -100,7 +100,9 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
     private bool _paused;
     private bool _shiftPause;
     private readonly Dictionary<string, bool> _visibility = [];
-    public string ModeLabel => Selected?.Mode.Title ?? "Общий";
+    public IReadOnlyList<GraphicsPlot> GraphicsPlots { get; private set; } = [];
+    public bool MultiGraph => GraphicsPlots.Count > 0;
+    public string ModeLabel => MultiGraph ? "Обзор" : Selected?.Mode.Title ?? "Общий";
     public IReadOnlyList<ResourceCard> Cards { get; private set; } = [];
 
     [RelayCommand]
@@ -152,7 +154,11 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
     private void UpdateCards()
     {
         if (Selected == null || Point == null) return;
-        var cards = Selected.Fields.Cards.Where(Visible).Select(c => new ResourceCard(c.Title, c.Value(Point) ?? "—")).ToArray();
+        var mode = Selected.Mode;
+        string key = mode.Overview || mode.Split ? Selected.Fields.Cards[0].Key : mode.Key;
+        var cards = Selected.Fields.Cards.Where(c => Visible(c) || c.Key == key && !mode.Overview && !mode.Split)
+            .OrderByDescending(c => c.Key == key)
+            .Select(c => new ResourceCard(c.Title, c.Key == key ? Current : c.Value(Point) ?? Metric.Number(null), c.Key == key)).ToArray();
         if (Cards.SequenceEqual(cards)) return;
         Cards = cards;
         OnPropertyChanged(nameof(Cards));
@@ -269,6 +275,7 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
         Rows = [];
         Leaders = [];
         Chart = null;
+        GraphicsPlots = [];
         Description = SampleHint = Time = Scale = "";
         OnPropertyChanged(string.Empty);
     }
@@ -335,6 +342,15 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
         _ => point.TopCpu.Select(p => new Leader(p, $"{p.CpuPct:0.#} %")).ToArray()
     };
 
+    internal void ToggleGraphics(PlotMode plot)
+    {
+        if (Selected == null) return;
+        Selected.ToggleGraphics(plot);
+        Selected.ModeIndex = Selected.Fields.Modes.FindIndex(m => m.Overview);
+        Selected.SavePlot();
+        UpdateDetail();
+    }
+
     private void UpdateDetail()
     {
         if (!Ready || Selected?.Chart == null) return;
@@ -361,8 +377,16 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
         {
             Chart = Selected.Plot(_shown, mode, Cursor);
         }
+        var plots = mode.Overview ? Selected.GraphicsPlots : [];
+        if (!ReferenceEquals(plots, GraphicsPlots))
+        {
+            GraphicsPlots = plots;
+            OnPropertyChanged(nameof(GraphicsPlots));
+            OnPropertyChanged(nameof(MultiGraph));
+        }
         OnPropertyChanged(nameof(ModeLabel));
-        Scale = mode.Format(Chart.Maximum);
+        foreach (var plot in plots) plot.Update(Selected, _shown, Cursor);
+        Scale = MultiGraph ? "" : mode.Format(Chart.Maximum);
         Description = metric.Send != null ? metric.Key[3..] : metric.Subtitle ?? "";
         UpdateCards();
         Hover(null);
@@ -391,12 +415,12 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
         OnPropertyChanged(nameof(Ready));
     }
 
-    public void Hover(int? index, int processor = -1)
+    public void Hover(int? index, int processor = -1, ChartSeries? source = null)
     {
         if (!Ready || Selected == null) return;
         if (index is int i && i >= 0 && i < _shown.Length)
         {
-            Time = Chart?.Reading(i, processor) ?? "";
+            Time = (source ?? Chart)?.Reading(i, processor) ?? "";
         }
         else Time = $"{_shown[0].CapturedAtUtc.LocalDateTime:HH:mm:ss}   —   {_shown[^1].CapturedAtUtc.LocalDateTime:HH:mm:ss}";
     }

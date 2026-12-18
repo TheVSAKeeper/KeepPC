@@ -10,15 +10,17 @@ public partial class DashboardView : UserControl, IView<DashboardViewModel>
 {
     public DashboardView() => InitializeComponent();
 
-    private void FitCards(object sender, SizeChangedEventArgs args)
+    private void FitHeader(object sender, SizeChangedEventArgs args)
     {
-        if (sender is System.Windows.Controls.Primitives.UniformGrid grid)
-        {
-            int columns = Math.Max(1, (int)(args.NewSize.Width / (7 * FontSize)));
-            int count = Cards.Items.Count;
-            int rows = (count + columns - 1) / columns;
-            grid.Columns = rows == 0 ? columns : (count + rows - 1) / rows;
-        }
+        bool stacked = args.NewSize.Width < 21 * FontSize;
+        DockPanel.SetDock(PlotButtons, stacked ? Dock.Bottom : Dock.Right);
+        PlotButtons.HorizontalAlignment = stacked ? HorizontalAlignment.Left : HorizontalAlignment.Right;
+    }
+
+    private void FitPlotLabel(object sender, SizeChangedEventArgs args)
+    {
+        var panel = (DockPanel)sender;
+        DockPanel.SetDock(panel.Children[0], args.NewSize.Width < 12 * FontSize ? Dock.Bottom : Dock.Right);
     }
 
     private void SwitchResource(object sender, MouseWheelEventArgs e)
@@ -119,6 +121,19 @@ public partial class DashboardView : UserControl, IView<DashboardViewModel>
             menu.Items.Add(MenuChoices.Choice("Ползунок времени", shell.Preferences.ShowTimeline, value => shell.Preferences.ShowTimeline = value));
             menu.Items.Add(new Separator());
         }
+        if (row.GraphicsOptions.Length > 0)
+        {
+            var plots = new MenuItem { Header = "Графики видеокарты" };
+            foreach (var mode in row.GraphicsOptions)
+            {
+                var choice = MenuChoices.Choice(mode.Title, row.GraphicsPlots.Any(p => p.Mode == mode),
+                    _ => vm.ToggleGraphics(mode));
+                choice.StaysOpenOnClick = true;
+                plots.Items.Add(choice);
+            }
+            menu.Items.Add(plots);
+            menu.Items.Add(new Separator());
+        }
         foreach (var field in row.Fields.Cards)
         {
             var item = MenuChoices.Choice(field.Title, vm.Visible(field), value => vm.SetCard(field.Key, value));
@@ -141,14 +156,14 @@ public partial class DashboardView : UserControl, IView<DashboardViewModel>
 
     private void Pick(object sender, MouseButtonEventArgs e)
     {
-        if (DataContext is DashboardViewModel vm) vm.Seek(Graph.Hit(e.GetPosition(Graph), vm.LastIndex).Sample);
+        if (sender is TraceGraph graph && DataContext is DashboardViewModel vm) vm.Seek(graph.Hit(e.GetPosition(graph), vm.LastIndex).Sample);
     }
 
     private void Hover(object sender, MouseEventArgs e)
     {
-        if (DataContext is not DashboardViewModel vm) return;
-        var hit = Graph.Hit(e.GetPosition(Graph), vm.LastIndex);
-        vm.Hover(hit.Sample, hit.Processor);
+        if (sender is not TraceGraph graph || DataContext is not DashboardViewModel vm) return;
+        var hit = graph.Hit(e.GetPosition(graph), vm.LastIndex);
+        vm.Hover(hit.Sample, hit.Processor, graph.Series);
     }
 
     private void LeaveGraph(object sender, MouseEventArgs e)

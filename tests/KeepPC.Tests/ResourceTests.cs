@@ -8,6 +8,38 @@ namespace KeepPC.Tests;
 public sealed class ResourceTests
 {
     [Test]
+    [Arguments(16, 354, 370, 4, 4)]
+    [Arguments(12, 400, 300, 4, 3)]
+    [Arguments(8, 250, 300, 2, 4)]
+    public async Task ProcessorGridFits(int count, int width, int height, int columns, int rows)
+    {
+        await Assert.That(TraceGraph.Layout(count, width, height)).IsEqualTo((columns, rows));
+    }
+
+    [Test]
+    public async Task GraphicsLayoutKeepsMissingValuesAndAdapterPreferences()
+    {
+        var store = new KeepShell.Testing.MemorySettings();
+        var report = Report(Guid.NewGuid(), 1);
+        var point = report.Samples[0] with
+        {
+            Devices = new([], [new("gpu", 0, 25, "Example", Engines: new Dictionary<string, double> { ["3D"] = 0 })])
+        };
+        report = report with { Samples = [point] };
+        var dashboard = new DashboardViewModel(new ClipboardDouble(), new(), store);
+        dashboard.Display(report);
+        dashboard.Selected = dashboard.Rows[^1];
+        await Assert.That(dashboard.GraphicsPlots.Count).IsEqualTo(6);
+        await Assert.That(dashboard.GraphicsPlots[0].Value).IsEqualTo("0 %");
+        await Assert.That(dashboard.GraphicsPlots[1].Chart!.Values.Single()).IsNull();
+        dashboard.ToggleGraphics(dashboard.GraphicsPlots[1].Mode);
+        var restored = new DashboardViewModel(new ClipboardDouble(), new(), store);
+        restored.Display(report);
+        await Assert.That(restored.GraphicsPlots.Count).IsEqualTo(5);
+        await Assert.That(restored.GraphicsPlots[1].Title).IsEqualTo("Кодирование");
+    }
+
+    [Test]
     public async Task ProcessPathRequiresTheOriginalProcess()
     {
         using var current = System.Diagnostics.Process.GetCurrentProcess();

@@ -4,6 +4,7 @@
  xmlns:local="clr-namespace:KeepPC.Wpf"
  Foreground="{DynamicResource Fg.Primary}">
  <UserControl.Resources>
+  <local:ResourceHeight x:Key="ResourceHeight"/>
   <local:MiniWidth x:Key="MiniWidth"/>
   <ContextMenu x:Key="ResourceMenu" Opened="OpenResource"/>
   <Style x:Key="SampleButton" TargetType="Button" BasedOn="{StaticResource Monitor.Button}">
@@ -30,7 +31,7 @@
  </UserControl.Resources>
  <Grid>
   <Grid.ColumnDefinitions>
-   <ColumnDefinition Width="0.55*" MinWidth="152" MaxWidth="310"/>
+   <ColumnDefinition Width="0.48*" MinWidth="148" MaxWidth="258"/>
    <ColumnDefinition Width="*"/>
   </Grid.ColumnDefinitions>
   <DockPanel x:Name="ResourceList" PreviewMouseWheel="SwitchResource" Background="Transparent">
@@ -42,12 +43,21 @@
     <ListBox.ItemContainerStyle>
      <Style TargetType="ListBoxItem" BasedOn="{StaticResource Monitor.Row}">
       <Setter Property="ContextMenu" Value="{StaticResource ResourceMenu}"/>
+      <Setter Property="MinHeight">
+       <Setter.Value>
+        <MultiBinding Converter="{StaticResource ResourceHeight}">
+         <Binding Path="ActualHeight" RelativeSource="{RelativeSource AncestorType=ListBox}"/>
+         <Binding Path="Items.Count" RelativeSource="{RelativeSource AncestorType=ListBox}"/>
+         <Binding Path="FontSize" RelativeSource="{RelativeSource AncestorType=ListBox}"/>
+        </MultiBinding>
+       </Setter.Value>
+      </Setter>
      </Style>
     </ListBox.ItemContainerStyle>
     <ListBox.ItemTemplate>
      <DataTemplate>
       <DockPanel>
-       <local:TraceGraph x:Name="Mini" Series="{Binding MiniChart}" Width="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=ListBoxItem}, Converter={StaticResource MiniWidth}}" Height="29" Margin="0,0,6,0">
+       <local:TraceGraph x:Name="Mini" Series="{Binding MiniChart}" Width="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=ListBoxItem}, Converter={StaticResource MiniWidth}}" MinHeight="29" MaxHeight="48" Margin="0,4,6,4">
         <local:TraceGraph.Style>
          <Style TargetType="local:TraceGraph">
           <Setter Property="Visibility" Value="{Binding DataContext.Preferences.MiniCharts, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibility}}"/>
@@ -87,11 +97,10 @@
      <RowDefinition Height="Auto"/>
      <RowDefinition Height="Auto"/>
     </Grid.RowDefinitions>
-    <WrapPanel>
-     <TextBlock Text="{Binding Heading}" ToolTip="{Binding Heading}" Style="{DynamicResource TextBlock.Heading}" VerticalAlignment="Center" Margin="0,0,8,0" TextWrapping="Wrap"/>
-     <WrapPanel>
+    <DockPanel Margin="0,0,0,6" SizeChanged="FitHeader">
+     <StackPanel x:Name="PlotButtons" DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
      <Button Style="{DynamicResource Monitor.Button}" Content="{Binding RangeLabel}" Command="{Binding ToggleRangeCommand}" IsEnabled="{Binding Ready}" ToolTip="Период графика"/>
-     <Button Margin="4,0,6,0" Content="{Binding ModeLabel}" Command="{Binding NextModeCommand}" IsEnabled="{Binding Ready}" Tag="Следующий график. Колесо мыши над графиком переключает режимы в обе стороны">
+     <Button Margin="4,0,0,0" Content="{Binding ModeLabel}" Command="{Binding NextModeCommand}" IsEnabled="{Binding Ready}" Tag="Следующий график. Колесо меняет режимы, правая кнопка над графиком открывает настройки.">
       <Button.Style>
        <Style TargetType="Button" BasedOn="{StaticResource SampleButton}">
         <Style.Triggers>
@@ -102,11 +111,11 @@
        </Style>
       </Button.Style>
      </Button>
-     </WrapPanel>
-    </WrapPanel>
-    <StackPanel Grid.Row="1" Margin="0,6,0,12">
-     <TextBlock Text="{Binding Current}" TextWrapping="Wrap" FontSize="{DynamicResource Font.Size.Display}" FontWeight="SemiBold" Foreground="{Binding Foreground, ElementName=Graph}"/>
-     <TextBlock Text="{Binding Description}" TextWrapping="Wrap">
+     </StackPanel>
+     <TextBlock Text="{Binding Heading}" ToolTip="{Binding Heading}" Style="{DynamicResource TextBlock.Heading}" VerticalAlignment="Center" Margin="0,0,6,0" TextTrimming="CharacterEllipsis" TextWrapping="Wrap"/>
+    </DockPanel>
+    <StackPanel Grid.Row="1">
+     <TextBlock Text="{Binding Description}" Margin="0,0,0,6" TextWrapping="Wrap">
       <TextBlock.Style>
        <Style TargetType="TextBlock" BasedOn="{StaticResource Monitor.Sub}">
         <Style.Triggers><Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed"/></Trigger></Style.Triggers>
@@ -115,8 +124,28 @@
      </TextBlock>
     </StackPanel>
     <local:TraceGraph Grid.Row="2" x:Name="Graph" AutomationProperties.Name="График выбранного ресурса" Series="{Binding Chart}" Detail="True" Cursor="Cross" MouseLeftButtonDown="Pick" MouseMove="Hover" MouseLeave="LeaveGraph" PreviewMouseWheel="Cycle">
+     <local:TraceGraph.Style>
+      <Style TargetType="local:TraceGraph"><Style.Triggers>
+       <DataTrigger Binding="{Binding MultiGraph}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+      </Style.Triggers></Style>
+     </local:TraceGraph.Style>
      <local:TraceGraph.ContextMenu><ContextMenu Opened="OpenCards"/></local:TraceGraph.ContextMenu>
     </local:TraceGraph>
+    <ItemsControl Grid.Row="2" ItemsSource="{Binding GraphicsPlots}" Visibility="{Binding MultiGraph, Converter={StaticResource BoolToVisibility}}" PreviewMouseWheel="Cycle" Background="Transparent">
+     <ItemsControl.ContextMenu><ContextMenu Opened="OpenCards"/></ItemsControl.ContextMenu>
+     <ItemsControl.ItemsPanel><ItemsPanelTemplate><local:GraphicsPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+     <ItemsControl.ItemTemplate>
+      <DataTemplate>
+       <DockPanel Margin="2,2,5,4">
+        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,3" SizeChanged="FitPlotLabel">
+         <TextBlock DockPanel.Dock="Right" Text="{Binding Value}" Foreground="{DynamicResource Chart.Graphics}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding Value}"/>
+         <TextBlock Text="{Binding Title}" ToolTip="{Binding Title}" Style="{StaticResource Monitor.Sub}" TextWrapping="NoWrap"/>
+        </DockPanel>
+        <local:TraceGraph AutomationProperties.Name="{Binding Title}" Series="{Binding Chart}" Detail="True" MinHeight="44" Cursor="Cross" MouseLeftButtonDown="Pick" MouseMove="Hover" MouseLeave="LeaveGraph"/>
+       </DockPanel>
+      </DataTemplate>
+     </ItemsControl.ItemTemplate>
+    </ItemsControl>
     <DockPanel Grid.Row="3" Margin="0,5,0,0">
      <TextBlock DockPanel.Dock="Right" Text="{Binding Scale}" Style="{DynamicResource Monitor.Sub}"/>
      <TextBlock Text="{Binding Time}" TextWrapping="Wrap" Style="{DynamicResource Monitor.Sub}"/>
@@ -127,13 +156,25 @@
     <StackPanel Grid.Row="5">
      <ItemsControl x:Name="Cards" ItemsSource="{Binding Cards}" Background="Transparent" Margin="0,6,0,6" MinHeight="4">
       <ItemsControl.ContextMenu><ContextMenu Opened="OpenCards"/></ItemsControl.ContextMenu>
-      <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="3" SizeChanged="FitCards"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+      <ItemsControl.ItemsPanel><ItemsPanelTemplate><local:CardPanel FontSize="{DynamicResource Font.Size.M}"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
       <ItemsControl.ItemTemplate>
        <DataTemplate>
         <Border Background="{DynamicResource Bg.Surface}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="1" CornerRadius="{DynamicResource Radius.S}" Padding="6,4" Margin="0,0,4,5">
          <StackPanel>
           <TextBlock Text="{Binding Title}" ToolTip="{Binding Title}" TextWrapping="Wrap" Style="{StaticResource Monitor.Sub}"/>
-          <TextBlock Text="{Binding Value}" ToolTip="{Binding Value}" Foreground="{DynamicResource Fg.Primary}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" FontWeight="SemiBold"/>
+          <TextBlock Text="{Binding Value}" ToolTip="{Binding Value}" TextWrapping="Wrap" FontWeight="SemiBold">
+           <TextBlock.Style>
+            <Style TargetType="TextBlock">
+             <Setter Property="FontSize" Value="{DynamicResource Font.Size.L}"/>
+             <Setter Property="Foreground" Value="{DynamicResource Fg.Primary}"/>
+             <Style.Triggers>
+              <DataTrigger Binding="{Binding Primary}" Value="True">
+               <Setter Property="Foreground" Value="{Binding Foreground, ElementName=Graph}"/>
+              </DataTrigger>
+             </Style.Triggers>
+            </Style>
+           </TextBlock.Style>
+          </TextBlock>
          </StackPanel>
         </Border>
        </DataTemplate>

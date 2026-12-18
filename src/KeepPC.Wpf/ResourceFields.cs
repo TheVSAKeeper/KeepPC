@@ -31,7 +31,7 @@ internal sealed class ResourceFields
         switch (metric.BrushKey)
         {
             case "Chart.Cpu":
-                Field("load", "Загрузка", metric.Read, "%", false, false);
+                Field("load", "Загрузка", metric.Read, "%", true, false);
                 Field("frequency", "Частота", p => p.Cpu.FrequencyMhz / 1000, "ГГц",
                     format: v => v.HasValue ? $"≈ {v:0.00} ГГц" : "—");
                 Field("utility", "ProcUtil", p => p.Cpu.ProcessorUtilityPct, "%", false);
@@ -47,6 +47,7 @@ internal sealed class ResourceFields
                 Cards.Add(new("uptime", "Время работы", p => p.Cpu.Uptime is TimeSpan t ? $"{t.Days} д {t.Hours:00}:{t.Minutes:00}:{t.Seconds:00}" : null));
                 break;
             case "Chart.Memory":
+                Field("load", "Использовано", metric.Read, "%", true, false);
                 Field("used", "Занято", p => p.Memory.UsedGb, "ГБ");
                 Field("free", "Доступно", p => p.Memory.FreeGb, "ГБ");
                 Field("commit", "Выделено", p => p.Memory.CommitUsedGb, "ГБ");
@@ -60,12 +61,12 @@ internal sealed class ResourceFields
                 break;
             case "Chart.Graphics":
                 GraphicsActivity? Gpu(HistoryPoint p) => p.Devices.Graphics.FirstOrDefault(g => g.Id == metric.Key);
-                Field("busy", "Загрузка", metric.Read, "%", false, false);
+                Field("busy", "Загрузка", metric.Read, "%", true, false);
                 Field("temperature", "Температура", p => Gpu(p)?.TemperatureC, "°C");
-                Field("dedicated", "Видеопамять", p => Gpu(p)?.DedicatedMb, "МБ");
+                Field("dedicated", "Выделенная память", p => Gpu(p)?.DedicatedMb, "МБ");
                 Field("shared", "Общая память", p => Gpu(p)?.SharedMb, "МБ");
                 Field("combined", "Всего занято", p => Gpu(p)?.DedicatedMb + Gpu(p)?.SharedMb, "МБ", false);
-                foreach (var engine in new[] { "3D", "Copy", "VideoDecode", "VideoEncode" })
+                foreach (var engine in new[] { "3D", "Copy", "VideoEncode", "VideoDecode" })
                 {
                     var title = engine switch { "Copy" => "Копирование", "VideoDecode" => "Декодирование", "VideoEncode" => "Кодирование", _ => engine };
                     Field("engine" + engine, title, p => Gpu(p)?.Engines?.TryGetValue(engine, out double busy) == true ? busy : null, "%", false);
@@ -75,7 +76,7 @@ internal sealed class ResourceFields
             case "Chart.Disk":
                 var diskName = metric.Key[4..];
                 PhysicalDiskSummary? Disk(HistoryPoint p) => p.PhysicalDisks.FirstOrDefault(d => d.Name == diskName);
-                Field("active", "Активность", metric.Read, "%", false, false);
+                Field("active", "Активность", metric.Read, "%", true, false);
                 Field("read", "Чтение", p => Disk(p)?.ReadMbPerSec, "", format: Rate);
                 Field("write", "Запись", p => Disk(p)?.WriteMbPerSec, "", format: Rate);
                 Field("transfer", "Суммарно", p => Disk(p)?.ReadMbPerSec + Disk(p)?.WriteMbPerSec, "", false, format: Rate);

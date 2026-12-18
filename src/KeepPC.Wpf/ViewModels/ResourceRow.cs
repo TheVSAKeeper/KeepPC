@@ -18,8 +18,26 @@ public sealed partial class ResourceRow : ObservableObject
         _showSubtitle = store?.GetBool(_prefix + ".subtitle", metric.Subtitle != null) ?? metric.Subtitle != null;
         var mode = store?.GetStringValue(_prefix + ".plot");
         ModeIndex = Math.Max(0, Fields.Modes.FindIndex(m => m.Key == mode));
+        if (metric.BrushKey == "Chart.Graphics")
+        {
+            GraphicsOptions = Fields.Modes.Where(m => m.Key.StartsWith("engine", StringComparison.Ordinal))
+                .Concat(Fields.Modes.Where(m => m.Key is "dedicated" or "shared")).ToArray();
+            GraphicsPlots = GraphicsOptions.Where(m => store?.GetBool(_prefix + ".gpu." + m.Key, true) != false)
+                .Select(m => new GraphicsPlot(m)).ToArray();
+        }
         _miniMode = FindMode(store?.GetStringValue(_prefix + ".mode"));
     }
+    internal PlotMode[] GraphicsOptions { get; } = [];
+    internal GraphicsPlot[] GraphicsPlots { get; private set; } = [];
+
+    internal void ToggleGraphics(PlotMode mode)
+    {
+        var enabled = GraphicsPlots.Select(p => p.Mode).ToHashSet();
+        if (!enabled.Remove(mode)) enabled.Add(mode);
+        _store?.SetBool(_prefix + ".gpu." + mode.Key, enabled.Contains(mode));
+        GraphicsPlots = GraphicsOptions.Where(enabled.Contains).Select(m => new GraphicsPlot(m)).ToArray();
+    }
+
     private readonly ISettingsStore? _store;
     private readonly string _prefix;
     private PlotMode _miniMode;
