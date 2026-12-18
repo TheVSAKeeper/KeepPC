@@ -57,6 +57,10 @@
    </TextBlock>
    </Grid>
   </DockPanel>
+  <TextBlock DockPanel.Dock="Top" Margin="0,0,0,8" TextWrapping="Wrap"
+             Visibility="{Binding ShowActivityNotice, Converter={StaticResource Show}}"
+             Foreground="{DynamicResource State.WarningText}" AutomationProperties.LiveSetting="Polite"
+             Text="Для столбцов «Состояние», «Активность ЦП» и «Тенденция» нужна новая версия сборщика. Обновите и перезапустите сборщик KeepPC."/>
   <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
   <DockPanel Width="{Binding TableWidth}">
    <DockPanel.Style>

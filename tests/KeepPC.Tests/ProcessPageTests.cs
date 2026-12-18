@@ -17,6 +17,30 @@ public sealed class ProcessPageTests
     { Devices = new([new("Ethernet", 400, 600, true), new("Wi-Fi", 2000, 0, false)], []) };
 
     [Test]
+    [Arguments("Status")]
+    [Arguments("Power")]
+    [Arguments("Trend")]
+    public async Task ActivityNoticeFollowsCollectorAndVisibleColumns(string key)
+    {
+        var page = new ProcessesViewModel { Active = true };
+        var column = page.Columns.Single(c => c.Key == key);
+        var entries = new[] { Entry(8, "Editor") };
+        await page.DisplayLiveAsync(entries, Point, null);
+        await Assert.That(page.ShowActivityNotice).IsFalse();
+        column.Visible = true;
+        await Assert.That(page.ShowActivityNotice).IsTrue();
+        column.Visible = false;
+        await Assert.That(page.ShowActivityNotice).IsFalse();
+        column.Visible = true;
+        await page.DisplayLiveAsync(entries, Point, new Dictionary<int, ProcessActivity>());
+        await Assert.That(page.ShowActivityNotice).IsFalse();
+        await page.DisplayLiveAsync(entries, Point, null);
+        await Assert.That(page.ShowActivityNotice).IsTrue();
+        page.Disconnect();
+        await Assert.That(page.ShowActivityNotice).IsFalse();
+    }
+
+    [Test]
     public async Task SelectionFollowsTheInstanceAndPropertiesUseTheLatestSample()
     {
         var entry = Entry(8, "Editor") with { StartedAtUtc = DateTimeOffset.UnixEpoch };

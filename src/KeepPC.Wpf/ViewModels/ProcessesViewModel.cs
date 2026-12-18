@@ -80,6 +80,9 @@ public sealed partial class ProcessesViewModel : ObservableObject
 
     public bool Active { get; set; }
     public bool NeedsSample => Active && !Paused;
+    private bool _missingActivity;
+    private bool UsesActivity => VisibleColumns.Any(c => c.Key is "Power" or "Trend" or "Status");
+    public bool ShowActivityNotice => _missingActivity && UsesActivity;
     [ObservableProperty] private ProcessRow? _selectedRow;
 
     internal ProcessLiveEntry? EntryFor(ProcessRow row) => int.TryParse(row.Pid, out int pid)
@@ -101,9 +104,11 @@ public sealed partial class ProcessesViewModel : ObservableObject
         _descending ? ListSortDirection.Descending : ListSortDirection.Ascending;
 
     public void Display(IReadOnlyList<ProcessLiveEntry> entries, HistoryPoint point, IReadOnlySet<int> windows,
-        IReadOnlyDictionary<int, ProcessDetail>? details = null, IReadOnlyDictionary<int, string[]>? titles = null)
+        IReadOnlyDictionary<int, ProcessDetail>? details = null, IReadOnlyDictionary<int, string[]>? titles = null,
+        bool missingActivity = false)
     {
         if (Paused) return;
+        SetProperty(ref _missingActivity, missingActivity, nameof(ShowActivityNotice));
         _details = details ?? new Dictionary<int, ProcessDetail>();
         _point = point;
         Totals = ProcessTotals.From(point, entries);
@@ -121,6 +126,7 @@ public sealed partial class ProcessesViewModel : ObservableObject
 
     public void Disconnect()
     {
+        SetProperty(ref _missingActivity, false, nameof(ShowActivityNotice));
         _time = "Нет связи со сборщиком";
         Refresh();
     }
@@ -375,11 +381,11 @@ public sealed partial class ProcessesViewModel : ObservableObject
         try
         {
             bool commands = !Comparing && VisibleColumns.Any(c => c.Key == "Command");
-            bool accounting = !Comparing && VisibleColumns.Any(c => c.Key is "Power" or "Trend" or "Status");
+            bool accounting = !Comparing && UsesActivity;
             bool titles = !Comparing;
             var (details, windows) = await Task.Run(() => (_reader.Read(entries, commands, accounting ? activity : null),
                 titles ? WindowOwners.Read(entries) : new Dictionary<int, string[]>()));
-            if (NeedsSample) Display(entries, point, windows.Keys.ToHashSet(), details, windows);
+            if (NeedsSample) Display(entries, point, windows.Keys.ToHashSet(), details, windows, missingActivity: activity == null);
         }
         finally { _reading = false; }
     }
@@ -396,6 +402,7 @@ public sealed partial class ProcessesViewModel : ObservableObject
     {
         VisibleColumns = Columns.Where(c => c.Visible).ToArray();
         OnPropertyChanged(nameof(VisibleColumns));
+        OnPropertyChanged(nameof(ShowActivityNotice));
         OnPropertyChanged(nameof(TableWidth));
         OnPropertyChanged(nameof(DeviceSummary));
         if (_sort != "Name" && !VisibleColumns.Any(c => c.Key == _sort)) Sort("Name");
