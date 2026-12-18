@@ -86,8 +86,8 @@
     </ListBox.ItemTemplate>
    </ListBox>
   </DockPanel>
-  <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="14,0,0,0">
-   <Grid>
+  <ScrollViewer x:Name="DashboardScroll" SizeChanged="FitLeaders" Grid.Column="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="14,0,0,0">
+   <Grid x:Name="GraphPanel">
     <Grid.RowDefinitions>
      <RowDefinition Height="Auto"/>
      <RowDefinition Height="Auto"/>
@@ -114,7 +114,7 @@
      </StackPanel>
      <TextBlock Text="{Binding Heading}" ToolTip="{Binding Heading}" Style="{DynamicResource TextBlock.Heading}" VerticalAlignment="Center" Margin="0,0,6,0" TextTrimming="CharacterEllipsis" TextWrapping="Wrap"/>
     </DockPanel>
-    <StackPanel Grid.Row="1">
+    <StackPanel Grid.Row="1" SizeChanged="FitLeaders">
      <TextBlock Text="{Binding Description}" Margin="0,0,0,6" TextWrapping="Wrap">
       <TextBlock.Style>
        <Style TargetType="TextBlock" BasedOn="{StaticResource Monitor.Sub}">
@@ -153,7 +153,7 @@
     <Slider Grid.Row="4" Visibility="{Binding DataContext.Preferences.ShowTimeline, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibility}}" Minimum="0" Maximum="{Binding LastIndex, Mode=OneWay}" Value="{Binding Cursor, Mode=TwoWay}"
       IsEnabled="{Binding Ready}" SmallChange="1" LargeChange="5" IsSnapToTickEnabled="True" Margin="0,2,0,8"
       AutomationProperties.Name="Выбор замера" IsMoveToPointEnabled="True"/>
-    <StackPanel Grid.Row="5">
+    <StackPanel Grid.Row="5" SizeChanged="FitLeaders">
      <ItemsControl x:Name="Cards" ItemsSource="{Binding Cards}" Background="Transparent" Margin="0,6,0,6" MinHeight="4">
       <ItemsControl.ContextMenu><ContextMenu Opened="OpenCards"/></ItemsControl.ContextMenu>
       <ItemsControl.ItemsPanel><ItemsPanelTemplate><local:CardPanel FontSize="{DynamicResource Font.Size.Caption}"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
@@ -217,18 +217,37 @@
        </WrapPanel.ToolTip>
        <TextBlock Text="Процессы ПК" Margin="0,0,10,0" VerticalAlignment="Center" FontSize="{DynamicResource Font.Size.L}" FontWeight="SemiBold"/>
        <TextBlock Text="{Binding LeaderLabel}" Style="{StaticResource Monitor.Sub}" TextWrapping="Wrap"/>
-       <TextBlock Text="{Binding EmptyLeaders}" Margin="8,0,0,0">
-        <TextBlock.Style>
-         <Style TargetType="TextBlock" BasedOn="{StaticResource Monitor.Sub}">
-          <Setter Property="Visibility" Value="Collapsed"/>
-          <Style.Triggers><DataTrigger Binding="{Binding Leaders.Count}" Value="0"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers>
-         </Style>
-        </TextBlock.Style>
-       </TextBlock>
       </WrapPanel>
      </Border>
     </StackPanel>
-    <ItemsControl Visibility="{Binding DataContext.Preferences.ShowLeaders, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibility}}" Grid.Row="6" ItemsSource="{Binding Leaders}">
+    <ScrollViewer Grid.Row="6" x:Name="LeaderList" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                  MouseEnter="HoldLeaders" MouseLeave="HoldLeaders"
+                  Visibility="{Binding DataContext.Preferences.ShowLeaders, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibility}}">
+     <Grid>
+      <UniformGrid Columns="1" Rows="{Binding DataContext.Preferences.LeaderCount, RelativeSource={RelativeSource AncestorType=Window}}" Visibility="Hidden" IsHitTestVisible="False">
+       <TextBlock x:Name="LeaderMeasure" Text="0" FontSize="{DynamicResource Font.Size.Button}" SizeChanged="FitLeaders">
+        <TextBlock.Style>
+         <Style TargetType="TextBlock">
+          <Setter Property="Padding" Value="4,5"/>
+          <Setter Property="MinHeight" Value="{DynamicResource Control.Height.Compact}"/>
+          <Style.Triggers>
+           <DataTrigger Binding="{Binding DataContext.Preferences.DenseLeaders, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+            <Setter Property="Padding" Value="4,1"/>
+           </DataTrigger>
+          </Style.Triggers>
+         </Style>
+        </TextBlock.Style>
+       </TextBlock>
+      </UniformGrid>
+      <TextBlock Text="{Binding EmptyLeaders}" Margin="4,0" VerticalAlignment="Top" Height="{Binding ActualHeight, ElementName=LeaderMeasure}">
+       <TextBlock.Style>
+        <Style TargetType="TextBlock" BasedOn="{StaticResource Monitor.Sub}">
+         <Setter Property="Visibility" Value="Collapsed"/>
+         <Style.Triggers><DataTrigger Binding="{Binding Leaders.Count}" Value="0"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers>
+        </Style>
+       </TextBlock.Style>
+      </TextBlock>
+    <ItemsControl ItemsSource="{Binding Leaders}" VerticalAlignment="Top">
      <ItemsControl.ItemTemplate>
       <DataTemplate>
        <Button HorizontalContentAlignment="Stretch" Click="OpenLeader" ToolTip="Свойства процесса"
@@ -265,6 +284,8 @@
       </DataTemplate>
      </ItemsControl.ItemTemplate>
     </ItemsControl>
+     </Grid>
+    </ScrollViewer>
    </Grid>
   </ScrollViewer>
  </Grid>

@@ -149,6 +149,20 @@ public partial class DashboardView : UserControl, IView<DashboardViewModel>
         menu.Items.Add(reset);
     }
 
+    private void HoldLeaders(object sender, MouseEventArgs args)
+    {
+        if (DataContext is DashboardViewModel vm) vm.HoldLeaders(LeaderList.IsMouseOver);
+    }
+
+    private void FitLeaders(object sender, SizeChangedEventArgs args)
+    {
+        if (LeaderList == null || LeaderMeasure.ActualHeight <= 0) return;
+        var height = DashboardScroll.ActualHeight - GraphPanel.RowDefinitions[2].MinHeight;
+        foreach (UIElement element in GraphPanel.Children)
+            if (Grid.GetRow(element) is not (2 or 6)) height -= element.DesiredSize.Height;
+        LeaderList.MaxHeight = Math.Max(LeaderMeasure.ActualHeight, height);
+    }
+
     private void OpenLeader(object sender, RoutedEventArgs args)
     {
         if (sender is Button { DataContext: Leader leader }) _ = ProcessPropertiesWindow.OpenAsync(this, leader.Entry);

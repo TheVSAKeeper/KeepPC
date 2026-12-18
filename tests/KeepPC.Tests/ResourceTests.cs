@@ -178,6 +178,25 @@ public sealed class ResourceTests
     }
 
     [Test]
+    public async Task HoverKeepsTheDisplayedLeaderUntilPointerLeaves()
+    {
+        var dashboard = new DashboardViewModel(new ClipboardDouble(), new());
+        var report = Report(Guid.NewGuid(), 1, 2);
+        var entry = new ProcessLiveEntry(7, 0, "Test", "", false, 1, 2, 3, null, 1, 0, 0, 0, 0);
+        var first = report.Samples[0] with { TopCpu = [entry with { CpuPct = 1 }] };
+        var next = report.Samples[1] with { TopCpu = [] };
+        dashboard.Display(report with { Samples = [first], LastSequence = first.Sequence });
+        dashboard.HoldLeaders(true);
+        dashboard.Display(report with { Samples = [first, next] });
+        await Assert.That(dashboard.LastSequence).IsEqualTo(next.Sequence);
+        await Assert.That(dashboard.Leaders.Single().Pid).IsEqualTo(7);
+        await Assert.That(dashboard.LeaderTime).IsEqualTo(first.CapturedAtUtc);
+        dashboard.HoldLeaders(false);
+        await Assert.That(dashboard.Leaders.Count).IsEqualTo(0);
+        await Assert.That(dashboard.LeaderTime).IsEqualTo(next.CapturedAtUtc);
+    }
+
+    [Test]
     public async Task WheelSkipsHiddenResourcesAndKeepsThePausedSample()
     {
         var dashboard = new DashboardViewModel(new ClipboardDouble(), new());

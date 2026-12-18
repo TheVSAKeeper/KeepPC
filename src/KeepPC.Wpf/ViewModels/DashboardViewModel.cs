@@ -267,6 +267,8 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
         Resources = [];
         Rows = [];
         Leaders = [];
+        _heldMetric = null;
+        LeaderTime = null;
         Chart = null;
         GraphicsPlots = [];
         Description = SampleHint = Time = Scale = "";
@@ -329,15 +331,27 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
     [ObservableProperty] private string _emptyLeaders = "";
 
     private int _leaderCount = 3;
+    private Metric? _heldMetric;
+    internal DateTimeOffset? LeaderTime { get; private set; }
+
+    internal void HoldLeaders(bool hold)
+    {
+        _heldMetric = hold && Leaders.Count > 0 ? Selected?.Metric : null;
+        if (!hold && Point != null && Selected != null) UpdateLeaders(Point, Selected.Metric);
+    }
 
     internal void SetLeaderCount(int count)
     {
         _leaderCount = count;
+        _heldMetric = null;
         if (Point != null && Selected != null) UpdateLeaders(Point, Selected.Metric);
     }
 
     private void UpdateLeaders(HistoryPoint point, Metric metric)
     {
+        if (ReferenceEquals(_heldMetric, metric)) return;
+        _heldMetric = null;
+        LeaderTime = point.CapturedAtUtc;
         IReadOnlyList<ProcessLiveEntry> entries = metric.BrushKey switch
         {
             "Chart.Memory" => point.TopMemory,
@@ -403,9 +417,7 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
         OnPropertyChanged(nameof(ModeLabel));
         foreach (var plot in plots) plot.Update(Selected, _shown, Cursor);
         Scale = MultiGraph ? "" : mode.Format(Chart.Maximum);
-        Description = mode.Split && Chart.Processors.Any(line => line.Affinity?.Stacked == true)
-            ? "Акцентная полоса · 3D V-Cache"
-            : metric.Send != null ? metric.Key[3..] : metric.Subtitle ?? "";
+        Description = metric.Send != null ? metric.Key[3..] : metric.Subtitle ?? "";
         UpdateCards();
         Hover(null);
         UpdateLeaders(point, metric);
