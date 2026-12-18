@@ -90,8 +90,12 @@ public sealed partial class ResourceRow : ObservableObject
     [ObservableProperty] private string _value = "—";
     [ObservableProperty] private ChartSeries? _chart;
 
+    internal bool HasTemperature { get; private set; }
+
     internal void Update(HistoryPoint[] points)
     {
+        if (!HasTemperature && Fields.Modes.Find(m => m.Key == "temperature") is { } sensor)
+            HasTemperature = points.Any(p => sensor.Read(p).HasValue);
         var values = points.Select(Metric.Read).ToArray();
         var sent = Metric.Send == null ? [] : points.Select(Metric.Send).ToArray();
         double maximum = sent.Length == 0 ? 100 : Math.Max(1, Math.Max(values.Max() ?? 0, sent.Max() ?? 0));

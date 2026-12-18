@@ -148,6 +148,7 @@ public static class WindowsSampler
         {
             Processors = CpuSummary.ReadProcessors(pdh.ReadArray("processors")),
             Topology = inventory.Topology,
+            CoreTempMaxC = CoreTemperature.Read(),
             Threads = liveProcs.Sum(p => p.Threads),
             Handles = ProcessLiveEntry.CountHandles(liveProcs),
             Uptime = TimeSpan.FromMilliseconds(Environment.TickCount64)

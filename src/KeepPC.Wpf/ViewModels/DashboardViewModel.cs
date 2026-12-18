@@ -38,7 +38,7 @@ public sealed record ResourceCard(string Title, string Value, bool Primary = fal
     public string Prefix => Reading.StartsWith("≈ ", StringComparison.Ordinal) ? "≈ " : "";
     public string Unit { get; } = UnitOf(DisplayValue ?? Value);
     private static string UnitOf(string value) => value.LastIndexOf(' ') is > 0 and var split &&
-        value[(split + 1)..] is "%" or "ГГц" or "ГБ" or "МБ" or "КБ" or "°C" or "мс" or "оп/с"
+        value[(split + 1)..] is "%" or "МГц" or "об/мин" or "ГГц" or "ГБ" or "МБ" or "КБ" or "°C" or "мс" or "оп/с"
             or "Б/с" or "КБ/с" or "МБ/с" or "ГБ/с" or "ТБ/с" or "бит/с" or "кбит/с" or "Мбит/с" or "Гбит/с"
         ? value[split..] : "";
     public string Amount => Reading[Prefix.Length..^Unit.Length];
@@ -168,6 +168,8 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
         var mode = Selected.Mode;
         string key = mode.Overview || mode.Split ? Selected.Fields.Cards[0].Key : mode.Key;
         var cards = Selected.Fields.Cards.Where(c => Visible(c) || c.Key == key && !mode.Overview && !mode.Split)
+            .Where(c => c.Key != "temperature" || Selected.Metric.BrushKey == "Chart.Graphics" ||
+                Selected.HasTemperature)
             .OrderByDescending(c => c.Key == key)
             .Select(c => c.Card(Point, c.Key == key ? Current : null)).ToArray();
         if (Cards.SequenceEqual(cards)) return;

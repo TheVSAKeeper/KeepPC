@@ -11,6 +11,8 @@ internal sealed record ResourceField(string Key, string Title, Func<HistoryPoint
 {
     internal string ShortTitle => Key switch
     {
+        "temperature" => "Темп.",
+        "vramClock" => "Част. памяти",
         "dedicated" => "Выделенная",
         "shared" => "Общая",
         "paged" => "Выгр. пул",
@@ -67,6 +69,7 @@ internal sealed class ResourceFields
                 Field("load", "Загрузка", metric.Read, "%", true, false);
                 Field("frequency", "Частота", p => p.Cpu.FrequencyMhz / 1000, "ГГц",
                     format: v => v.HasValue ? $"≈ {v:0.00} ГГц" : "—");
+                Field("temperature", "Макс. температура (Core Temp)", p => p.Cpu.CoreTempMaxC, "°C");
                 Field("utility", "ProcUtil", p => p.Cpu.ProcessorUtilityPct, "%", false);
                 Field("processes", "Процессы", p => p.ProcessCount, "");
                 Field("threads", "Потоки", p => p.Cpu.Threads, "");
@@ -98,6 +101,9 @@ internal sealed class ResourceFields
                 Field("temperature", "Температура", p => Gpu(p)?.TemperatureC, "°C");
                 Field("dedicated", "Выделенная память", p => Gpu(p)?.DedicatedMb, "МБ");
                 Field("shared", "Общая память", p => Gpu(p)?.SharedMb, "МБ");
+                Field("vramClock", "Частота видеопамяти", p => Gpu(p)?.MemoryMhz, "МГц", false);
+                Field("fan", "Вентилятор", p => Gpu(p)?.FanRpm, "об/мин", false, format: v => v == null ? Metric.Number(null) : $"{v:0} об/мин");
+                Field("power", "Мощность", p => Gpu(p)?.PowerPct, "%", false);
                 Field("combined", "Всего занято", p => Gpu(p)?.DedicatedMb + Gpu(p)?.SharedMb, "МБ", false);
                 foreach (var engine in new[] { "3D", "Copy", "VideoEncode", "VideoDecode" })
                 {
@@ -113,6 +119,7 @@ internal sealed class ResourceFields
                 Field("read", "Чтение", p => Disk(p)?.ReadMbPerSec, "", format: Rate);
                 Field("write", "Запись", p => Disk(p)?.WriteMbPerSec, "", format: Rate);
                 Field("transfer", "Суммарно", p => Disk(p)?.ReadMbPerSec + Disk(p)?.WriteMbPerSec, "", false, format: Rate);
+                Field("temperature", "Температура", p => Disk(p)?.TemperatureC, "°C");
                 Field("response", "Время отклика", p => Disk(p)?.ResponseMs, "мс");
                 Field("queue", "Очередь", p => Disk(p)?.QueueLength, "");
                 Field("capacity", "Ёмкость", p => Disk(p)?.CapacityBytes / 1073741824d, "ГБ", false, false);

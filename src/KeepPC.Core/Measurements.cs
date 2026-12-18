@@ -17,6 +17,7 @@ public sealed record CpuTopology(int Cores, int Sockets, long L1Bytes, long L2By
 
 public sealed record CpuSummary(double? ProcessorTimePct, double? ProcessorUtilityPct, double? FrequencyMhz, int LogicalProcessors)
 {
+    public double? CoreTempMaxC { get; init; }
     public CpuTopology? Topology { get; init; }
     public int? Threads { get; init; }
     public long? Handles { get; init; }
@@ -50,7 +51,7 @@ public sealed record MemorySummary(double TotalGb, double UsedGb, double FreeGb,
 public sealed record VolumeSummary(string Drive, string Label, double SizeGb, double FreeGb, double FreePct);
 
 public sealed record PhysicalDiskSummary(string Name, double? ReadMbPerSec, double? WriteMbPerSec, double? QueueLength, double? ActivePct,
-    string? MediaType = null, string? BusType = null, double? ResponseMs = null, long? CapacityBytes = null);
+    string? MediaType = null, string? BusType = null, double? ResponseMs = null, long? CapacityBytes = null, double? TemperatureC = null);
 
 public sealed record ProcessLiveEntry(
     int Pid,

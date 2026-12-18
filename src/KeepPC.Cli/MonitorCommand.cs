@@ -93,15 +93,24 @@ internal static class MonitorCommand
             {
                 if (point.PeakMetrics.Count > 0) Console.WriteLine($"Пик {string.Join(", ", point.PeakMetrics)}");
                 Console.WriteLine($"{point.CapturedAtUtc:O}  CPU {point.Cpu.ProcessorTimePct?.ToString("F1") ?? "н/д"}%  RAM {point.Memory.UsedGb:F1} GB");
+                if (point.Cpu.CoreTempMaxC is double maxC) Console.WriteLine($"  Core Temp max {maxC:F1} °C");
                 foreach (var cpu in point.TopCpu) Console.WriteLine($"  CPU {cpu.Name} ({cpu.Pid}) {cpu.CpuPct:F1}%");
                 foreach (var io in point.TopIo) Console.WriteLine($"  I/O {io.Name} ({io.Pid}) R={io.ReadKbPerSec:F1} W={io.WriteKbPerSec:F1} KB/s");
                 foreach (var memory in point.TopMemory) Console.WriteLine($"  Private {memory.Name} ({memory.Pid}) {memory.PrivateMemoryMb:F1} MB");
                 foreach (var gpu in point.Devices.Graphics)
-                    Console.WriteLine($"  GPU {gpu.Name ?? gpu.Id} {gpu.TemperatureC?.ToString("0.#") ?? "н/д"} °C {gpu.BusyPct?.ToString("F1") ?? "н/д"}%");
+                {
+                    Console.WriteLine($"  GPU {gpu.Name ?? gpu.Id} {gpu.TemperatureC?.ToString("F1") ?? "н/д"} °C {gpu.BusyPct?.ToString("F1") ?? "н/д"}%");
+                    if (gpu.MemoryMhz is double mhz) Console.WriteLine($"    VRAM {mhz:F1} MHz");
+                    if (gpu.FanRpm is int rpm) Console.WriteLine($"    Fan {rpm} RPM");
+                    if (gpu.PowerPct is double power) Console.WriteLine($"    Power {power:F1}%");
+                }
                 foreach (var net in point.Devices.Network)
                     Console.WriteLine($"  {net.Name} RX={net.ReceiveBps?.ToString("F0") ?? "н/д"} TX={net.SendBps?.ToString("F0") ?? "н/д"} bit/s");
                 foreach (var disk in point.PhysicalDisks)
+                {
+                    if (disk.TemperatureC is double c) Console.WriteLine($"  {disk.Name} {c:F1} °C");
                     Console.WriteLine($"  {disk.Name} {disk.MediaType} {disk.BusType} R={disk.ReadMbPerSec?.ToString("F2") ?? "н/д"} W={disk.WriteMbPerSec?.ToString("F2") ?? "н/д"} MB/s");
+                }
                 foreach (var anomaly in point.Anomalies) Console.WriteLine($"  {anomaly.Summary}");
             }
             return 0;

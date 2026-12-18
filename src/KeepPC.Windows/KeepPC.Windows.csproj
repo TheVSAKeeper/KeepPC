@@ -3,6 +3,7 @@
     <TargetFramework>net11.0-windows</TargetFramework>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="KeepPC.Tests" />
     <ProjectReference Include="../KeepPC.Core/KeepPC.Core.csproj" />
   </ItemGroup>
 </Project>

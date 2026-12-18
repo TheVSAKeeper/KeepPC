@@ -145,7 +145,27 @@ internal sealed class DeviceInventory : IDisposable
     {
         if (!_disks.TryGetValue(disk.Name, out var info))
             _disks[disk.Name] = info = ReadDisk(disk.Name);
-        return disk with { MediaType = info.Media, BusType = info.Bus, CapacityBytes = info.Capacity };
+        return disk with { MediaType = info.Media, BusType = info.Bus, CapacityBytes = info.Capacity,
+            TemperatureC = info.Media == "SSD" || info.Bus == "NVMe" ? ReadTemperature(disk.Name) : null };
+    }
+
+    private readonly byte[] _temperature = new byte[512];
+
+    private double? ReadTemperature(string name)
+    {
+        if (!uint.TryParse(name.Split(' ')[0], out var number)) return null;
+        using var handle = CreateFileW($@"\\.\PhysicalDrive{number}", 0, FileShare.ReadWrite, 0, FileMode.Open, 0, 0);
+        if (handle.IsInvalid || !DeviceIoControl(handle, 0x2D1400, [52, 0, 0], 12, _temperature,
+            _temperature.Length, out uint size, 0) || size > _temperature.Length) return null;
+        return Temperature(_temperature.AsSpan(0, (int)size));
+    }
+
+    internal static double? Temperature(ReadOnlySpan<byte> data)
+    {
+        // ntddstor.h: StorageDeviceTemperatureProperty, STORAGE_TEMPERATURE_DATA_DESCRIPTOR.
+        if (data.Length < 40 || BitConverter.ToUInt16(data[12..]) == 0 || BitConverter.ToUInt16(data[24..]) != 0) return null;
+        short value = BitConverter.ToInt16(data[26..]);
+        return value == short.MinValue ? null : value;
     }
 
     private static (string?, string?, long?) ReadDisk(string name)

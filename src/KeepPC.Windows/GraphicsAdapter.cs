@@ -51,11 +51,18 @@ internal sealed class GraphicsAdapter : IDisposable
     public GraphicsActivity Describe(GraphicsActivity value)
     {
         if (_handle == 0) return value;
-        // D3DKMT_ADAPTER_PERFDATA.Temperature is in tenths of a degree Celsius.
+        // d3dkmthk.h, D3DKMT_ADAPTER_PERFDATA. Clear fields that a driver may leave untouched.
+        for (int i = 0; i < 64; i += 8) Marshal.WriteInt64(_buffer, i, 0);
         Marshal.WriteInt32(_buffer, _index);
-        Marshal.WriteInt32(_buffer, 56, 0);
-        var temperature = Query(62, 64) ? Marshal.ReadInt32(_buffer, 56) : 0;
-        return value with { Name = _name, Hardware = _hardware, TemperatureC = temperature > 0 ? temperature / 10d : null };
+        var adapter = value with { Name = _name, Hardware = _hardware };
+        if (!Query(62, 64)) return adapter;
+        return adapter with
+        {
+            TemperatureC = Marshal.ReadInt32(_buffer, 56) is > 0 and var temp ? temp / 10d : null,
+            MemoryMhz = Marshal.ReadInt64(_buffer, 8) is > 0 and var hz ? hz / 1e6 : null,
+            FanRpm = Marshal.ReadInt32(_buffer, 48) is > 0 and var rpm ? rpm : null,
+            PowerPct = Marshal.ReadInt32(_buffer, 52) is > 0 and var power ? power / 10d : null
+        };
     }
 
     public void Dispose()
