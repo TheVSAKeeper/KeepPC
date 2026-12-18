@@ -25,7 +25,26 @@ public partial class FeatureGuideView : UserControl, IView<FeatureGuideViewModel
         e.Handled = true;
     }
 
-    private void OnClearFilters(object sender, RoutedEventArgs e) => SearchBox.Focus();
+    private void OnClearFilters(object sender, RoutedEventArgs e)
+    {
+        GuideScroll.ScrollToTop();
+        SearchBox.Focus();
+    }
+
+    private void OnSearchChanged(object sender, TextChangedEventArgs e) => GuideScroll?.ScrollToTop();
+
+    // У нижней границы короткая карточка иначе сдвигает кнопку из-под указателя.
+    private void KeepReadingPosition(object sender, RoutedEventArgs e)
+    {
+        if (GuideScroll.VerticalOffset > 0)
+            GuideBody.MinHeight = Math.Max(0, GuideScroll.VerticalOffset + GuideScroll.ViewportHeight - GuideBody.Margin.Bottom);
+    }
+
+    private void OnScrollChanged(object sender, ScrollChangedEventArgs e)
+    {
+        if (e.OriginalSource == GuideScroll && (e.VerticalOffset == 0 || e.ViewportWidthChange != 0 || e.ViewportHeightChange != 0))
+            GuideBody.MinHeight = 0;
+    }
 
     private void OnAnnouncement(object sender, DataTransferEventArgs e)
     {

@@ -3,6 +3,7 @@
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  xmlns:ks="https://schemas.keepshell.dev/wpf"
  xmlns:views="clr-namespace:KeepPC.Wpf.Views"
+ xmlns:behaviors="clr-namespace:KeepShell.Views.Behaviors;assembly=KeepShell"
  Foreground="{DynamicResource Fg.Primary}" Loaded="OnLoaded" PreviewKeyDown="OnPreviewKeyDown">
  <UserControl.Resources>
   <BooleanToVisibilityConverter x:Key="Visible"/>
@@ -18,23 +19,64 @@
   <Style x:Key="Guide.Button" TargetType="Button" BasedOn="{StaticResource Monitor.Button}">
    <Setter Property="Margin" Value="0,3,6,3"/>
   </Style>
-  <Style x:Key="Guide.Card" TargetType="Border" BasedOn="{StaticResource Card.Inset}">
-   <Setter Property="Background" Value="{DynamicResource Bg.Surface}"/>
-   <Setter Property="Padding" Value="12"/>
-   <Setter Property="Margin" Value="0,0,0,6"/>
+  <Style x:Key="Guide.IconButton" TargetType="Button" BasedOn="{StaticResource Monitor.Button}">
+   <Setter Property="Padding" Value="6"/>
+   <Setter Property="MinWidth" Value="{DynamicResource Control.Height.Compact}"/>
+   <Setter Property="AutomationProperties.Name" Value="{Binding ToolTip, RelativeSource={RelativeSource Self}}"/>
   </Style>
   <DataTemplate x:Key="Guide.Instruction">
-   <Border Style="{StaticResource Guide.Card}">
-    <Expander x:Name="InstructionExpander" Foreground="{DynamicResource Fg.Primary}" AutomationProperties.Name="{Binding Title}">
+    <Expander x:Name="InstructionExpander" Foreground="{DynamicResource Fg.Primary}" AutomationProperties.Name="{Binding Title}"
+              Focusable="False" Margin="0,0,0,7">
+     <Expander.Template>
+      <ControlTemplate TargetType="Expander">
+       <Border x:Name="Frame" Background="{DynamicResource Bg.Surface}" BorderBrush="{DynamicResource Border.Default}"
+               BorderThickness="1" CornerRadius="{DynamicResource Radius.S}">
+        <StackPanel>
+         <ToggleButton IsChecked="{Binding IsExpanded, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"
+                       AutomationProperties.Name="{Binding Title}" Cursor="Hand" FocusVisualStyle="{StaticResource Inputs.FocusVisual}">
+          <ToggleButton.Template>
+           <ControlTemplate TargetType="ToggleButton">
+            <Border x:Name="Hit" Background="Transparent" Padding="12,10" CornerRadius="{DynamicResource Radius.S}">
+             <ContentPresenter/>
+            </Border>
+            <ControlTemplate.Triggers>
+             <Trigger Property="IsMouseOver" Value="True">
+              <Setter TargetName="Hit" Property="Background" Value="{DynamicResource Bg.SurfaceAlt}"/>
+             </Trigger>
+            </ControlTemplate.Triggers>
+           </ControlTemplate>
+          </ToggleButton.Template>
+          <DockPanel>
+           <ks:VectorIcon x:Name="Arrow" DockPanel.Dock="Right" Kind="ChevronDown" Foreground="{DynamicResource Fg.Secondary}"
+                          Width="16" Height="16" VerticalAlignment="Center" Margin="10,0,0,0"/>
+           <ContentPresenter ContentSource="Header"/>
+          </DockPanel>
+         </ToggleButton>
+         <Border x:Name="Details" Margin="12,0" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Border.Default}"
+                 Padding="0,10" Visibility="Collapsed">
+          <ContentPresenter/>
+         </Border>
+        </StackPanel>
+       </Border>
+       <ControlTemplate.Triggers>
+        <Trigger Property="IsExpanded" Value="True">
+         <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource Accent.Primary}"/>
+         <Setter TargetName="Arrow" Property="Kind" Value="ChevronUp"/>
+         <Setter TargetName="Arrow" Property="Foreground" Value="{DynamicResource Accent.Text}"/>
+         <Setter TargetName="Details" Property="Visibility" Value="Visible"/>
+        </Trigger>
+       </ControlTemplate.Triggers>
+      </ControlTemplate>
+     </Expander.Template>
      <Expander.Header>
-      <StackPanel Margin="4,0,0,0">
+      <StackPanel>
        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap"/>
        <TextBlock Text="{Binding Summary}" Style="{StaticResource Guide.Description}" Margin="0,3,0,0"/>
        <TextBlock Text="{Binding Badge}" Foreground="{DynamicResource Accent.Text}" Margin="0,5,0,0" TextWrapping="Wrap"
                   Visibility="{Binding HasBadge, Converter={StaticResource Visible}}"/>
       </StackPanel>
      </Expander.Header>
-     <StackPanel Margin="0,10,0,0" KeyboardNavigation.TabNavigation="Continue">
+     <StackPanel KeyboardNavigation.TabNavigation="Continue">
       <TextBlock Text="{Binding Usage}" TextWrapping="Wrap"/>
       <TextBlock Text="{Binding Limits}" Style="{StaticResource Guide.Description}" Margin="0,7,0,3"/>
       <ItemsControl ItemsSource="{Binding Commands}">
@@ -58,7 +100,6 @@
               CommandParameter="{Binding Action}"/>
      </StackPanel>
     </Expander>
-   </Border>
   </DataTemplate>
  </UserControl.Resources>
  <DockPanel>
@@ -67,19 +108,45 @@
    <TextBlock x:Name="FeedbackText" Text="{Binding Feedback, NotifyOnTargetUpdated=True}"
               AutomationProperties.LiveSetting="Polite" TargetUpdated="OnAnnouncement" TextWrapping="Wrap"/>
   </Border>
-  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-   <StackPanel Margin="0,0,8,8">
-    <TextBlock x:Name="SearchLabel" Text="Поиск по всем возможностям" FontWeight="SemiBold" Margin="0,0,0,5"/>
-    <TextBox x:Name="SearchBox" Style="{DynamicResource TextBox.Form}" AutomationProperties.LabeledBy="{Binding ElementName=SearchLabel}"
+  <Grid DockPanel.Dock="Top" Margin="0,0,0,10">
+   <Grid.ColumnDefinitions><ColumnDefinition Width="3*"/><ColumnDefinition Width="2*" MaxWidth="210"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+   <Grid>
+    <TextBox x:Name="SearchBox" Style="{DynamicResource TextBox.Form}" AutomationProperties.Name="Поиск по всем возможностям"
+             Padding="32,0,6,0" behaviors:PlaceholderBehavior.Placeholder="Поиск" VerticalContentAlignment="Center" TextChanged="OnSearchChanged"
              AutomationProperties.AcceleratorKey="Ctrl+F" Text="{Binding Query, UpdateSourceTrigger=PropertyChanged}"/>
-    <WrapPanel Margin="0,5,0,9">
-     <ComboBox Style="{DynamicResource ComboBox.Form}" MinWidth="155" Margin="0,3,6,3" AutomationProperties.Name="Фильтр по выпуску"
-               ItemsSource="{Binding ReleaseFilters}" SelectedItem="{Binding SelectedRelease}" DisplayMemberPath="Label"/>
-     <Button Content="Сбросить фильтры" Style="{StaticResource Guide.Button}" Command="{Binding ClearFiltersCommand}" Click="OnClearFilters"
-             Visibility="{Binding HasFilters, Converter={StaticResource Visible}}"/>
-    </WrapPanel>
-    <ListBox ItemsSource="{Binding Categories}" SelectedItem="{Binding SelectedCategory}" Background="Transparent"
-             BorderThickness="0" Padding="0" AutomationProperties.Name="Категории возможностей"
+    <ks:VectorIcon Kind="Search" Width="15" Height="15" Margin="10,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center"
+                   Foreground="{DynamicResource Fg.Secondary}" IsHitTestVisible="False"/>
+   </Grid>
+   <ComboBox Grid.Column="1" Style="{DynamicResource ComboBox.Form}" Margin="6,0,0,0" AutomationProperties.Name="Фильтр по выпуску"
+             ItemsSource="{Binding ReleaseFilters}" SelectedItem="{Binding SelectedRelease}" TextSearch.TextPath="Label"
+             ToolTip="{Binding SelectedRelease.Label}">
+    <ComboBox.ItemTemplate>
+     <DataTemplate>
+      <ks:FirstFitPanel>
+       <TextBlock Text="{Binding Label}" TextWrapping="NoWrap"/>
+       <TextBlock Text="{Binding ShortLabel}" TextWrapping="NoWrap"/>
+       <ks:VectorIcon Kind="Funnel" Foreground="{DynamicResource Accent.Text}" Width="16" Height="16" VerticalAlignment="Center"/>
+      </ks:FirstFitPanel>
+     </DataTemplate>
+    </ComboBox.ItemTemplate>
+   </ComboBox>
+   <Button Grid.Column="2" Margin="6,0,0,0" ToolTip="Сбросить фильтры" Style="{StaticResource Guide.IconButton}"
+           IsEnabled="{Binding HasFilters}" Command="{Binding ClearFiltersCommand}" Click="OnClearFilters">
+    <ks:VectorIcon Kind="RotateCcw" Width="16" Height="16"/>
+   </Button>
+  </Grid>
+  <ScrollViewer x:Name="GuideScroll" VerticalScrollBarVisibility="Visible" HorizontalScrollBarVisibility="Disabled"
+                ScrollChanged="OnScrollChanged" Expander.Collapsed="KeepReadingPosition">
+   <ScrollViewer.Resources>
+    <Style TargetType="ScrollBar" BasedOn="{StaticResource {x:Type ScrollBar}}">
+     <Style.Triggers>
+      <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0"/></Trigger>
+     </Style.Triggers>
+    </Style>
+   </ScrollViewer.Resources>
+   <StackPanel x:Name="GuideBody" Margin="0,0,8,8">
+    <ListBox x:Name="GuideCategories" ItemsSource="{Binding Categories}" SelectedItem="{Binding SelectedCategory}" Background="Transparent"
+             BorderThickness="0" Padding="0" Margin="0,0,-5,0" AutomationProperties.Name="Категории возможностей"
              Visibility="{Binding ShowCategories, Converter={StaticResource Visible}}">
      <ListBox.Template>
       <ControlTemplate TargetType="ListBox"><ItemsPresenter/></ControlTemplate>
@@ -98,7 +165,7 @@
         <Setter.Value>
          <ControlTemplate TargetType="ListBoxItem">
           <Border x:Name="Tile" CornerRadius="{DynamicResource Radius.S}" Background="{DynamicResource Bg.Surface}"
-                  BorderBrush="{DynamicResource Border.Default}" BorderThickness="2" Padding="{TemplateBinding Padding}">
+                  BorderBrush="{DynamicResource Border.Default}" BorderThickness="1" Padding="{TemplateBinding Padding}">
            <ContentPresenter VerticalAlignment="Top"/>
           </Border>
           <ControlTemplate.Triggers>
@@ -122,27 +189,37 @@
       <DataTemplate>
        <Grid>
         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-        <ks:VectorIcon Kind="{Binding IconKind}" Width="20" Height="20" Foreground="{DynamicResource Accent.Text}" Margin="0,1,8,0" VerticalAlignment="Top"/>
+        <ks:VectorIcon x:Name="CategoryIcon" Kind="{Binding IconKind}" Width="20" Height="20" Foreground="{DynamicResource Accent.Text}" Margin="0,1,8,0" VerticalAlignment="Top"/>
         <StackPanel Grid.Column="1">
-         <TextBlock Text="{Binding Title}" Foreground="{DynamicResource Fg.Primary}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+         <TextBlock x:Name="CategoryTitle" Text="{Binding Title}" Foreground="{DynamicResource Fg.Primary}" FontWeight="SemiBold" TextWrapping="Wrap"/>
          <TextBlock Text="{Binding Summary}" Style="{StaticResource Guide.Description}" FontSize="{DynamicResource Font.Size.S}" Margin="0,3,0,0"/>
         </StackPanel>
        </Grid>
+       <DataTemplate.Triggers>
+        <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+         <Setter TargetName="CategoryIcon" Property="Kind" Value="CircleCheck"/>
+         <Setter TargetName="CategoryTitle" Property="Foreground" Value="{DynamicResource Accent.Text}"/>
+        </DataTrigger>
+       </DataTemplate.Triggers>
       </DataTemplate>
      </ListBox.ItemTemplate>
     </ListBox>
-    <Border x:Name="TryPanel" Style="{StaticResource Guide.Card}" Margin="0,10,0,0" Background="{DynamicResource Bg.SurfaceAlt}"
+    <StackPanel x:Name="TryPanel" Margin="0,12,0,0"
             Visibility="{Binding ShowSuggestions, Converter={StaticResource Visible}}">
-     <StackPanel>
-      <TextBlock Text="Попробуйте" Style="{StaticResource Guide.Heading}" AutomationProperties.HeadingLevel="Level2"/>
-      <WrapPanel Margin="0,3,0,5">
-       <Button Content="Назад" AutomationProperties.Name="Предыдущий совет" Style="{StaticResource Guide.Button}" Command="{Binding PreviousSuggestionCommand}"/>
-       <Button Content="Далее" AutomationProperties.Name="Следующий совет" Style="{StaticResource Guide.Button}" Command="{Binding NextSuggestionCommand}"/>
-       <TextBlock Text="{Binding SuggestionPosition}" VerticalAlignment="Center" Margin="3,0"/>
-      </WrapPanel>
+      <DockPanel Margin="0,0,0,7">
+       <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+        <TextBlock Text="{Binding SuggestionPosition}" Foreground="{DynamicResource Fg.Secondary}" VerticalAlignment="Center" Margin="4,0,10,0"/>
+        <Button ToolTip="Предыдущий совет" Click="KeepReadingPosition" Style="{StaticResource Guide.IconButton}" Command="{Binding PreviousSuggestionCommand}">
+         <ks:VectorIcon Kind="ArrowLeft" Width="15" Height="15"/>
+        </Button>
+        <Button ToolTip="Следующий совет" Click="KeepReadingPosition" Margin="5,0,0,0" Style="{StaticResource Guide.IconButton}" Command="{Binding NextSuggestionCommand}">
+         <ks:VectorIcon Kind="ArrowRight" Width="15" Height="15"/>
+        </Button>
+       </StackPanel>
+       <TextBlock Text="Попробуйте" VerticalAlignment="Center" Style="{StaticResource Guide.Heading}" AutomationProperties.HeadingLevel="Level2"/>
+      </DockPanel>
       <ContentControl Focusable="False" Content="{Binding Suggestion}" ContentTemplate="{StaticResource Guide.Instruction}"/>
-     </StackPanel>
-    </Border>
+    </StackPanel>
     <TextBlock x:Name="ResultStatus" Text="{Binding SearchStatus, NotifyOnTargetUpdated=True}" TargetUpdated="OnAnnouncement"
                AutomationProperties.LiveSetting="Polite" Margin="0,6,0,3" Style="{StaticResource Guide.Description}"
                Visibility="{Binding HasFilters, Converter={StaticResource Visible}}"/>

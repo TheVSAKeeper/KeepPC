@@ -30,7 +30,7 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
         new("settings", "title-filtered"), new("settings", "title-hidden"), new("settings", "window"),
         new("settings", "updates"), new("settings", "sampling"), new("settings", "monitor"), new("logs", "logs"), new("diagnostics", "diagnostics"), new("about", "about"),
         new("features", "features"), new("features", "navigation"), new("features", "features-try"), new("features", "features-search"),
-        new("features", "features-empty"), new("features", "features-settings"),
+        new("features", "features-selected"), new("features", "features-release"), new("features", "features-empty"), new("features", "features-settings"),
         new("monitor", "update-pill"), new("monitor", "update-dialog"), new("monitor", "update-ready"), new("monitor", "update-error")
     ];
 
@@ -300,6 +300,20 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
         if (name == "features-search") guide.Query = "ОЗУ";
         if (name == "features-empty") guide.Query = "несуществующая функция";
         await context.SettleAsync();
+        if (name is "features-selected" or "features-release")
+        {
+            var categories = (ListBox)(ViewCapture.Find(window, "GuideCategories")
+                ?? throw new InvalidOperationException("GuideCategories"));
+            var first = (ListBoxItem)categories.ItemContainerGenerator.ContainerFromIndex(0);
+            Rect Bounds() => new(first.TranslatePoint(default, window), first.RenderSize);
+            var before = Bounds();
+            if (name == "features-selected") guide.SelectedCategory = guide.Categories[0];
+            else guide.SelectedRelease = guide.ReleaseFilters[^1];
+            await context.SettleAsync(preserveScroll: true);
+            if ((name == "features-selected" && !first.IsSelected) || Bounds() != before)
+                throw new InvalidOperationException("При выборе категории изменилась геометрия плитки.");
+            return context.Save(name);
+        }
         if (name == "features-try")
         {
             guide.NextSuggestionCommand.Execute(null);
@@ -313,7 +327,13 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
                 await context.SettleAsync();
                 panel.BringIntoView();
                 await context.SettleAsync(preserveScroll: true);
-                return context.Save(name);
+                var shot = context.Save(name);
+                var position = panel.TranslatePoint(default, window);
+                instruction.IsExpanded = false;
+                await context.SettleAsync(preserveScroll: true);
+                if (position != panel.TranslatePoint(default, window))
+                    throw new InvalidOperationException("При сворачивании совета сдвинулись кнопки навигации.");
+                return shot;
             }
             finally { guide.PreviousSuggestionCommand.Execute(null); }
         }

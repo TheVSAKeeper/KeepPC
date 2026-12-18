@@ -8,7 +8,7 @@ using KeepShell.Services.Platform;
 namespace KeepPC.Wpf.ViewModels;
 
 public sealed record FeatureGuideResults(string Title, FeatureGuideCard[] Cards);
-public sealed record FeatureGuideReleaseFilter(string Kind, string Label);
+public sealed record FeatureGuideReleaseFilter(string Kind, string Label, string ShortLabel);
 
 public sealed partial class FeatureGuideViewModel : ObservableObject
 {
@@ -54,9 +54,9 @@ public sealed partial class FeatureGuideViewModel : ObservableObject
         _catalog = FeatureCatalog.Load();
         ReleaseFilters =
         [
-            new("", "Все выпуски"),
-            new("new", $"Новое в {_catalog.LatestRelease}"),
-            new("updated", $"Обновлено в {_catalog.LatestRelease}")
+            new("", "Все выпуски", "Все"),
+            new("new", $"Новое в {_catalog.LatestRelease}", "Новое"),
+            new("updated", $"Обновлено в {_catalog.LatestRelease}", "Обновлено")
         ];
         OnPropertyChanged(nameof(Categories));
         OnPropertyChanged(nameof(ReleaseFilters));
