@@ -205,7 +205,9 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
             try
             {
                 await context.SettleAsync();
-                return context.Save(window, tip, graph.TranslatePoint(new Point(tip.HorizontalOffset, tip.VerticalOffset), window), item.Name);
+                var origin = graph.TranslatePoint(new Point(tip.HorizontalOffset, tip.VerticalOffset), window);
+                origin.X = Math.Max(0, Math.Min(origin.X, window.ActualWidth - tip.ActualWidth - 8));
+                return context.Save(window, tip, origin, item.Name);
             }
             finally { graph.CloseReading(); }
         }
