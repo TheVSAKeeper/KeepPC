@@ -1,0 +1,30 @@
+using KeepPC.Core;
+
+namespace KeepPC.Wpf.ViewModels;
+
+public sealed record ChartSeries(string BrushKey, IReadOnlyList<double?> Values,
+    IReadOnlyList<double?> Secondary, double Maximum, int Cursor)
+{
+    internal Func<int, string>? Timestamp { get; init; }
+    internal Func<int, string>? Label { get; init; }
+    public string Reading(int index, int processor = -1)
+    {
+        if (index < 0 || index >= Values.Count) return "";
+        if (processor >= 0 && processor < Processors.Count)
+        {
+            var line = Processors[processor];
+            return $"{Timestamp?.Invoke(index)}   {line.Label}   {Metric.Number(line.Values[index])} %";
+        }
+        return $"{Timestamp?.Invoke(index)}   {Label?.Invoke(index)}";
+    }
+    public IReadOnlyList<ProcessorSeries> Processors { get; init; } = [];
+}
+
+public sealed record ProcessorSeries(int Group, int Number, double?[] Values)
+{
+    public CoreAffinity? Affinity { get; init; }
+    public string Label => (Group == 0 ? $"ЦП {Number}" : $"ЦП {Group}:{Number}") +
+        (Affinity is { } core ? $" · Ядро {core.Core}" : "");
+    public string Cache => Affinity?.L3Bytes is long bytes
+        ? $"L3 {bytes / 1048576d:0.##} МБ" + (Affinity.Stacked ? " · 3D V-Cache" : "") : "";
+}

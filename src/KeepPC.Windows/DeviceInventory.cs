@@ -45,32 +45,80 @@ internal sealed class DeviceInventory : IDisposable
 
     private static CpuTopology? ReadTopology()
     {
-        const int All = 0xffff, Core = 0, Cache = 2, Package = 3;
+        const int All = 0xffff;
         int length = 0;
         GetLogicalProcessorInformationEx(All, null, ref length);
         if (length <= 0) return null;
         var buffer = new byte[length];
         if (!GetLogicalProcessorInformationEx(All, buffer, ref length)) return null;
+        return ParseTopology(buffer.AsSpan(0, length), IsAmdX3D());
+    }
+
+    private static bool IsAmdX3D()
+    {
+        if (!System.Runtime.Intrinsics.X86.X86Base.IsSupported) return false;
+        Span<byte> name = stackalloc byte[48];
+        for (int i = 0; i < 3; i++)
+        {
+            var brand = System.Runtime.Intrinsics.X86.X86Base.CpuId(unchecked((int)0x80000002) + i, 0);
+            MemoryMarshal.Write(name[(i * 16)..], in brand);
+        }
+        return name.IndexOf("AMD"u8) >= 0 && name.IndexOf("X3D"u8) >= 0;
+    }
+
+    internal static CpuTopology? ParseTopology(ReadOnlySpan<byte> remaining, bool x3d)
+    {
+        const int Core = 0, Cache = 2, Package = 3;
+        var coresByMask = new List<(ushort Group, ulong Mask, int Core)>();
+        var l3 = new List<(ushort Group, ulong Mask, uint Size)>();
         int cores = 0, sockets = 0;
         Span<long> caches = stackalloc long[4];
         caches.Clear();
-        var remaining = buffer.AsSpan(0, length);
         while (remaining.Length >= 8)
         {
             int size = BitConverter.ToInt32(remaining[4..]);
             if (size < 8 || size > remaining.Length) return null;
             switch (BitConverter.ToInt32(remaining))
             {
-                case Core: cores++; break;
+                case Core:
+                    AddMasks(remaining[..size], 32, (group, mask) => coresByMask.Add((group, mask, cores)));
+                    cores++;
+                    break;
                 case Package: sockets++; break;
                 // CACHE_RELATIONSHIP follows the eight-byte relationship header.
                 case Cache when size >= 16 && remaining[8] is >= 1 and <= 3:
-                    caches[remaining[8]] += BitConverter.ToUInt32(remaining[12..]);
+                    uint bytes = BitConverter.ToUInt32(remaining[12..]);
+                    caches[remaining[8]] += bytes;
+                    if (remaining[8] == 3)
+                        AddMasks(remaining[..size], 40, (group, mask) => l3.Add((group, mask, bytes)));
                     break;
             }
             remaining = remaining[size..];
         }
-        return cores == 0 ? null : new(cores, sockets, caches[1], caches[2], caches[3]);
+        if (cores == 0 || !remaining.IsEmpty) return null;
+        var groups = coresByMask.Select(core =>
+        {
+            var cache = l3.Find(c => c.Group == core.Group && (c.Mask & core.Mask) == core.Mask);
+            return new CoreAffinity(core.Group, core.Mask, core.Core, cache.Size > 0 ? cache.Size : null,
+                x3d && cache.Size >= 96 * 1024 * 1024);
+        }).ToArray();
+        return new(cores, sockets, caches[1], caches[2], caches[3]) { Groups = groups };
+    }
+
+    // winnt.h: SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX, PROCESSOR_RELATIONSHIP and CACHE_RELATIONSHIP.
+    private static void AddMasks(ReadOnlySpan<byte> record, int start, Action<ushort, ulong> add)
+    {
+        int stride = IntPtr.Size + 8;
+        if (record.Length < start + stride) return;
+        int count = BitConverter.ToUInt16(record[(start - 2)..]);
+        if (count == 0 && start == 40) count = 1; // Older CACHE_RELATIONSHIP has one GroupMask.
+        if (count > (record.Length - start) / stride) return;
+        for (int i = 0; i < count; i++)
+        {
+            var item = record[(start + i * stride)..];
+            ulong mask = IntPtr.Size == 8 ? BitConverter.ToUInt64(item) : BitConverter.ToUInt32(item);
+            if (mask != 0) add(BitConverter.ToUInt16(item[IntPtr.Size..]), mask);
+        }
     }
 
     [DllImport("kernel32.dll")]

@@ -7,29 +7,6 @@ using KeepShell.Bootstrap;
 
 namespace KeepPC.Wpf.ViewModels;
 
-public sealed record ChartSeries(string BrushKey, IReadOnlyList<double?> Values,
-    IReadOnlyList<double?> Secondary, double Maximum, int Cursor)
-{
-    internal Func<int, string>? Timestamp { get; init; }
-    internal Func<int, string>? Label { get; init; }
-    public string Reading(int index, int processor = -1)
-    {
-        if (index < 0 || index >= Values.Count) return "";
-        if (processor >= 0 && processor < Processors.Count)
-        {
-            var line = Processors[processor];
-            return $"{Timestamp?.Invoke(index)}   {line.Label}   {Metric.Number(line.Values[index])} %";
-        }
-        return $"{Timestamp?.Invoke(index)}   {Label?.Invoke(index)}";
-    }
-    public IReadOnlyList<ProcessorSeries> Processors { get; init; } = [];
-}
-
-public sealed record ProcessorSeries(int Group, int Number, double?[] Values)
-{
-    public string Label => Group == 0 ? $"ЦП {Number}" : $"ЦП {Group}:{Number}";
-}
-
 public sealed record ResourceCard(string Title, string Value, bool Primary = false, bool Compact = false,
     string? ShortTitle = null, string? DisplayValue = null, bool Descriptive = false)
 {
@@ -179,6 +156,7 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
 
     private ProcessorSeries[] ProcessorCharts()
     {
+        var groups = _shown[^1].Cpu.Topology?.Groups;
         var series = new Dictionary<(int, int), ProcessorSeries>();
         for (int i = 0; i < _shown.Length; i++)
         {
@@ -186,7 +164,10 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
             {
                 var key = (cpu.Group, cpu.Number);
                 if (!series.TryGetValue(key, out var line))
-                    series[key] = line = new(cpu.Group, cpu.Number, new double?[_shown.Length]);
+                    series[key] = line = new(cpu.Group, cpu.Number, new double?[_shown.Length])
+                    {
+                        Affinity = groups?.FirstOrDefault(g => g.Contains(cpu.Group, cpu.Number))
+                    };
                 line.Values[i] = cpu.BusyPct;
             }
         }
@@ -422,7 +403,9 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
         OnPropertyChanged(nameof(ModeLabel));
         foreach (var plot in plots) plot.Update(Selected, _shown, Cursor);
         Scale = MultiGraph ? "" : mode.Format(Chart.Maximum);
-        Description = metric.Send != null ? metric.Key[3..] : metric.Subtitle ?? "";
+        Description = mode.Split && Chart.Processors.Any(line => line.Affinity?.Stacked == true)
+            ? "Акцентная полоса · 3D V-Cache"
+            : metric.Send != null ? metric.Key[3..] : metric.Subtitle ?? "";
         UpdateCards();
         Hover(null);
         UpdateLeaders(point, metric);

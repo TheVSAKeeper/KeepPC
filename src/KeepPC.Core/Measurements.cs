@@ -13,7 +13,15 @@ public sealed record AnomalyItem(AnomalySeverity Severity, string Category, stri
     public string? Subject { get; init; }
 }
 
-public sealed record CpuTopology(int Cores, int Sockets, long L1Bytes, long L2Bytes, long L3Bytes);
+public sealed record CpuTopology(int Cores, int Sockets, long L1Bytes, long L2Bytes, long L3Bytes)
+{
+    public IReadOnlyList<CoreAffinity> Groups { get; init; } = [];
+}
+
+public sealed record CoreAffinity(int Group, ulong Mask, int Core, long? L3Bytes, bool Stacked)
+{
+    public bool Contains(int group, int number) => group == Group && (uint)number < 64 && (Mask & (1UL << number)) != 0;
+}
 
 public sealed record CpuSummary(double? ProcessorTimePct, double? ProcessorUtilityPct, double? FrequencyMhz, int LogicalProcessors)
 {

@@ -70,6 +70,8 @@ public sealed class TraceGraph : Control
         }
         _tip ??= new ToolTip { PlacementTarget = this, Placement = PlacementMode.Relative, IsHitTestVisible = false };
         _tip.Content = Series.Reading(hit.Sample, hit.Processor);
+        if (hit.Processor >= 0 && Series.Processors[hit.Processor].Cache is { Length: > 0 } cache)
+            _tip.Content += "\n" + cache;
         _tip.HorizontalOffset = location.X + 12;
         _tip.VerticalOffset = location.Y + 16;
         _tip.IsOpen = true;
@@ -141,9 +143,19 @@ public sealed class TraceGraph : Control
         }
         var layout = Layout(graph.Processors.Count, w, h);
         if (w / layout.Columns <= 4 || h / layout.Rows <= 7) return;
+        var normal = new Pen((Brush)FindResource("Fg.Muted"), 2);
+        var stacked = new Pen((Brush)FindResource("Accent.Text"), 2);
         for (int i = 0; i < graph.Processors.Count; i++)
         {
             var bounds = Cell(graph.Processors.Count, i, layout);
+            if (graph.Processors[i].Affinity is { } core)
+            {
+                bool joined = i % layout.Columns != 0 && graph.Processors[i - 1].Affinity?.Core == core.Core;
+                dc.PushOpacity(core.Stacked ? 0.85 : 0.45);
+                dc.DrawLine(core.Stacked ? stacked : normal, new(bounds.Left + (joined ? -6 : 2), bounds.Top - 1),
+                    new(bounds.Right - 2, bounds.Top - 1));
+                dc.Pop();
+            }
             dc.PushTransform(new TranslateTransform(bounds.Left, bounds.Top));
             var cell = new ChartSeries(graph.BrushKey, graph.Processors[i].Values, [], 100,
                 graph.Cursor == graph.Values.Count - 1 ? -1 : graph.Cursor);

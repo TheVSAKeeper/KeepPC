@@ -53,6 +53,11 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
         if (item.Name != "waiting") dashboard.Display(_report);
         switch (item.Name)
         {
+            case "cpu-hover":
+                var cpu = dashboard.Rows.First(r => r.Metric.Key == "cpu");
+                cpu.ModeIndex = 0;
+                dashboard.Selected = cpu;
+                break;
             case "total": dashboard.NextModeCommand.Execute(null); break;
             case "graphics": dashboard.Selected = dashboard.Rows.FirstOrDefault(r => r.Metric.BrushKey == "Chart.Graphics"); break;
             case "disk": dashboard.Selected = dashboard.Rows.FirstOrDefault(r => r.Metric.BrushKey == "Chart.Disk"); break;
