@@ -18,7 +18,8 @@ public sealed class PackageInstaller(ProductInstallation installation, Component
             candidate.Variant.SelfContained != installation.SelfContained)
             throw new UpdateException("Нужен ZIP для установленной редакции KeepPC.");
 
-        var folder = Directory.CreateTempSubdirectory("keeppc-update-");
+        var paths = new InstallationPaths(installation.Desktop!);
+        var folder = paths.Portable ? CreatePortableExtractionFolder(paths) : Directory.CreateTempSubdirectory("keeppc-update-");
         try
         {
             var zip = await downloader.DownloadVerifiedAsync(candidate, folder.FullName, progress, cancellationToken)
@@ -43,10 +44,11 @@ public sealed class PackageInstaller(ProductInstallation installation, Component
 
             var desktop = await ExtractAsync(ProductInstallation.DesktopFile).ConfigureAwait(false);
             var cli = await ExtractAsync(ProductInstallation.CliAsset).ConfigureAwait(false);
-            var package = ProductInstallation.FromCli(Path.Combine(folder.FullName, ProductInstallation.CliAsset));
-            if (package.Desktop == null || package.SelfContained != installation.SelfContained ||
-                UpdateVersioning.Normalize(ProductInstallation.VersionOf(package.Desktop)!) != UpdateVersioning.Normalize(candidate.Version) ||
-                UpdateVersioning.Normalize(ProductInstallation.VersionOf(package.Cli)!) != UpdateVersioning.Normalize(candidate.Version))
+            var desktopPath = Path.Combine(folder.FullName, ProductInstallation.DesktopFile);
+            var cliPath = Path.Combine(folder.FullName, ProductInstallation.CliAsset);
+            if (!ProductInstallation.MatchesCli(desktopPath, cliPath) ||
+                new ProductInstallation(desktopPath, cliPath).SelfContained != installation.SelfContained ||
+                UpdateVersioning.Normalize(ProductInstallation.VersionOf(desktopPath)!) != UpdateVersioning.Normalize(candidate.Version))
                 throw new UpdateException("Версия или редакция файлов в архиве не совпадает с выпуском.");
 
             if (installation.Cli != null) desktop = desktop with { Companions = [cli] };
@@ -55,6 +57,13 @@ public sealed class PackageInstaller(ProductInstallation installation, Component
                 .ConfigureAwait(false);
         }
         finally { folder.Delete(true); }
+    }
+
+    private static DirectoryInfo CreatePortableExtractionFolder(InstallationPaths paths)
+    {
+        if (!InstallationPaths.IsOrdinaryPath(paths.Update))
+            throw new UpdateException("Папка обновления KeepPC указывает на другой каталог.");
+        return Directory.CreateDirectory(Path.Combine(paths.Update, $"extract-{Guid.NewGuid():N}"));
     }
 
     private sealed class ExtractedFiles(string folder) : IReleaseSource

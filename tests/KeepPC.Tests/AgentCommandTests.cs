@@ -15,6 +15,7 @@ public sealed class AgentCommandTests
         {
             var cli = Path.Combine(root.FullName, "keeppc.exe");
             var desktop = Path.Combine(root.CreateSubdirectory(directory).FullName, "KeepPC.Desktop.exe");
+            File.Copy(Path.Combine(AppContext.BaseDirectory, "KeepPC.Desktop.dll"), desktop);
             var agent = new AgentCommand(desktop);
             await Assert.That(agent.ForSample("sample")).IsNull();
             await File.WriteAllTextAsync(cli, "other", TestContext.Current!.Execution.CancellationToken);

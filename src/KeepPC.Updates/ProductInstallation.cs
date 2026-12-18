@@ -17,14 +17,15 @@ public sealed record ProductInstallation(string? Desktop, string? Cli)
     public static ProductInstallation FromDesktop(string path)
     {
         var layout = new InstallationPaths(path);
-        if (IsProduct(layout.Cli, "keeppc")) return new(path, layout.Cli);
-        if (layout.Portable || string.Equals(Path.GetFileName(path), CliAsset, StringComparison.OrdinalIgnoreCase))
+        if (MatchesCli(path, layout.Cli)) return new(path, layout.Cli);
+        if (layout.Portable || File.Exists(layout.Cli) || Directory.Exists(layout.Cli) ||
+            string.Equals(Path.GetFileName(path), CliAsset, StringComparison.OrdinalIgnoreCase))
             return new(path, null);
         var folder = Path.GetDirectoryName(path)!;
         var cli = Path.Combine(folder, CliAsset);
         if (!File.Exists(cli) && IsSubfolder(folder))
             cli = Path.GetFullPath(Path.Combine(folder, "..", CliAsset));
-        return new(path, IsProduct(cli, "keeppc") ? cli : null);
+        return new(path, MatchesCli(path, cli) ? cli : null);
     }
 
     private static bool IsSubfolder(string folder) =>
@@ -48,7 +49,11 @@ public sealed record ProductInstallation(string? Desktop, string? Cli)
     }
 
     internal static bool IsProduct(string path, string name) =>
-        File.Exists(path) && string.Equals(FileVersionInfo.GetVersionInfo(path).ProductName, name, StringComparison.OrdinalIgnoreCase);
+        InstallationPaths.IsPlainFile(path) &&
+        string.Equals(FileVersionInfo.GetVersionInfo(path).ProductName, name, StringComparison.OrdinalIgnoreCase);
+
+    internal static bool MatchesCli(string desktop, string cli) =>
+        IsProduct(cli, "keeppc") && IsProduct(desktop, "KeepPC.Desktop") && VersionOf(cli) == VersionOf(desktop);
 
     public static Version? VersionOf(string? path)
     {
