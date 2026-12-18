@@ -127,7 +127,7 @@ public partial class DashboardView : UserControl, IView<DashboardViewModel>
             foreach (var mode in row.GraphicsOptions)
             {
                 var choice = MenuChoices.Choice(mode.Title, row.GraphicsPlots.Any(p => p.Mode == mode),
-                    _ => vm.ToggleGraphics(mode));
+                    value => vm.SetGraphics(mode, value));
                 choice.StaysOpenOnClick = true;
                 plots.Items.Add(choice);
             }
@@ -136,7 +136,7 @@ public partial class DashboardView : UserControl, IView<DashboardViewModel>
         }
         foreach (var field in row.Fields.Cards)
         {
-            var item = MenuChoices.Choice(field.Title, vm.Visible(field), value => vm.SetCard(field.Key, value));
+            var item = MenuChoices.Choice(field.Title, vm.Visible(field), value => vm.SetCard(field, value));
             item.StaysOpenOnClick = true;
             menu.Items.Add(item);
         }
@@ -144,7 +144,7 @@ public partial class DashboardView : UserControl, IView<DashboardViewModel>
         var reset = new MenuItem { Header = "Сбросить карточки" };
         reset.Click += (_, _) =>
         {
-            foreach (var field in row.Fields.Cards) vm.SetCard(field.Key, field.DefaultVisible);
+            foreach (var field in row.Fields.Cards) vm.SetCard(field, field.DefaultVisible);
         };
         menu.Items.Add(reset);
     }

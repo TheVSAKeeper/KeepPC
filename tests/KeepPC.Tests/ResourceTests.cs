@@ -74,11 +74,34 @@ public sealed class ResourceTests
         await Assert.That(dashboard.GraphicsPlots.Count).IsEqualTo(6);
         await Assert.That(dashboard.GraphicsPlots[0].Value).IsEqualTo("0 %");
         await Assert.That(dashboard.GraphicsPlots[1].Chart!.Values.Single()).IsNull();
-        dashboard.ToggleGraphics(dashboard.GraphicsPlots[1].Mode);
+        dashboard.SetGraphics(dashboard.GraphicsPlots[1].Mode, false);
         var restored = new DashboardViewModel(new ClipboardDouble(), new(), store);
         restored.Display(report);
         await Assert.That(restored.GraphicsPlots.Count).IsEqualTo(5);
         await Assert.That(restored.GraphicsPlots[1].Title).IsEqualTo("Кодирование");
+    }
+
+    [Test]
+    public async Task MenuFromRemovedAdapterCannotChangeTheRemainingAdapter()
+    {
+        var dashboard = new DashboardViewModel(new ClipboardDouble(), new(), new KeepShell.Testing.MemorySettings());
+        var report = Report(Guid.NewGuid(), 1, 2);
+        var first = new GraphicsActivity("a", 1, 5, "A");
+        var second = new GraphicsActivity("b", 2, 6, "B");
+        dashboard.Display(report with { Samples = [report.Samples[0] with { Devices = new([], [first, second]) }] });
+        dashboard.Selected = dashboard.Rows[^1];
+        var plot = dashboard.GraphicsPlots[0].Mode;
+        var card = dashboard.Rows[^1].Fields.Cards.First();
+        dashboard.Display(report with { Samples = [report.Samples[1] with { Devices = new([], [first]) }] });
+        dashboard.Selected = dashboard.Rows[^1];
+        dashboard.SetGraphics(plot, false);
+        dashboard.SetCard(card, false);
+        await Assert.That(dashboard.GraphicsPlots.Count).IsEqualTo(6);
+        await Assert.That(dashboard.Cards.Any(c => c.Primary)).IsTrue();
+        var current = dashboard.GraphicsPlots[0].Mode;
+        dashboard.SetGraphics(current, false);
+        dashboard.SetGraphics(current, false);
+        await Assert.That(dashboard.GraphicsPlots.Count).IsEqualTo(5);
     }
 
     [Test]

@@ -184,8 +184,8 @@ public sealed class ShellTests
         var dashboard = new DashboardViewModel(new ClipboardDouble(), new(), store);
         dashboard.Display(report);
         dashboard.Selected = dashboard.Rows[^1];
-        dashboard.SetCard("write", false);
-        dashboard.SetCard("transfer", true);
+        dashboard.SetCard(dashboard.Rows[^1].Fields.Cards.Single(c => c.Key == "write"), false);
+        dashboard.SetCard(dashboard.Rows[^1].Fields.Cards.Single(c => c.Key == "transfer"), true);
         var reopened = new DashboardViewModel(new ClipboardDouble(), new(), store);
         reopened.Display(report);
         await Assert.That(reopened.Selected).IsEqualTo(reopened.Rows[^1]);

@@ -162,20 +162,20 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
         await context.SettleAsync();
         if (item.Name is "leaders" or "cpu-cards" && dashboard.Selected is { } selected)
         {
-            var cards = selected.Fields.Cards.Select(field => (field.Key, Visible: dashboard.Visible(field))).ToArray();
+            var cards = selected.Fields.Cards.Select(field => (Field: field, Visible: dashboard.Visible(field))).ToArray();
             try
             {
                 foreach (var card in cards)
                 {
-                    bool visible = item.Name == "cpu-cards" && card.Key is "load" or "frequency" or "utility" or "processes";
-                    if (visible != card.Visible) dashboard.SetCard(card.Key, visible);
+                    bool visible = item.Name == "cpu-cards" && card.Field.Key is "load" or "frequency" or "utility" or "processes";
+                    if (visible != card.Visible) dashboard.SetCard(card.Field, visible);
                 }
                 await context.SettleAsync();
                 return context.Save(item.Name);
             }
             finally
             {
-                foreach (var card in cards) dashboard.SetCard(card.Key, card.Visible);
+                foreach (var card in cards) dashboard.SetCard(card.Field, card.Visible);
             }
         }
         if (item.Name == "sample-hint")

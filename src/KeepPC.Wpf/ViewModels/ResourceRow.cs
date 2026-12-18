@@ -30,12 +30,16 @@ public sealed partial class ResourceRow : ObservableObject
     internal PlotMode[] GraphicsOptions { get; } = [];
     internal GraphicsPlot[] GraphicsPlots { get; private set; } = [];
 
-    internal void ToggleGraphics(PlotMode mode)
+    internal bool SetGraphics(PlotMode mode, bool visible)
     {
+        if (!Array.Exists(GraphicsOptions, option => ReferenceEquals(option, mode))) return false;
         var enabled = GraphicsPlots.Select(p => p.Mode).ToHashSet();
-        if (!enabled.Remove(mode)) enabled.Add(mode);
-        _store?.SetBool(_prefix + ".gpu." + mode.Key, enabled.Contains(mode));
+        if (visible == enabled.Contains(mode)) return false;
+        if (visible) enabled.Add(mode);
+        else enabled.Remove(mode);
+        _store?.SetBool(_prefix + ".gpu." + mode.Key, visible);
         GraphicsPlots = GraphicsOptions.Where(enabled.Contains).Select(m => new GraphicsPlot(m)).ToArray();
+        return true;
     }
 
     private readonly ISettingsStore? _store;

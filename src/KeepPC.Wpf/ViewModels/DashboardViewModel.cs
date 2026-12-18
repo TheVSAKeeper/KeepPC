@@ -149,9 +149,9 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
         return shown;
     }
 
-    public void SetCard(string key, bool visible)
+    internal void SetCard(ResourceField field, bool visible)
     {
-        if (Selected?.Fields.Cards.FirstOrDefault(c => c.Key == key) is not { } field) return;
+        if (Selected == null || !Selected.Fields.Cards.Exists(c => ReferenceEquals(c, field))) return;
         string path = CardKey(field);
         _visibility[path] = visible;
         settings?.SetInt(path, visible ? 1 : 0);
@@ -350,10 +350,9 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
         _ => point.TopCpu.Select(p => new Leader(p, $"{p.CpuPct:0.#} %")).ToArray()
     };
 
-    internal void ToggleGraphics(PlotMode plot)
+    internal void SetGraphics(PlotMode plot, bool visible)
     {
-        if (Selected == null) return;
-        Selected.ToggleGraphics(plot);
+        if (Selected == null || !Selected.SetGraphics(plot, visible)) return;
         Selected.ModeIndex = Selected.Fields.Modes.FindIndex(m => m.Overview);
         Selected.SavePlot();
         UpdateDetail();
