@@ -46,8 +46,8 @@
       },
       "KeepShell.Localization": {
         "type": "Transitive",
-        "resolved": "0.1.622",
-        "contentHash": "UhzZ/Z9FfbYlrafvydD8s+JuVJS9qt7GDpHzl/iLT7DEo4bwnpLr3Ht3Ln7/PJtuQLXBcDL2upaSiovOQ9m9GQ=="
+        "resolved": "0.1.623",
+        "contentHash": "fgmRtBwoQkIhqgEgBFPz4nNxVUycgaf61cA/aXQdTs+b98eqd7pynoARfNik6VP0s2gkwH+gOBPqoAA0nfvf1w=="
       },
       "Microsoft.Extensions.Configuration": {
         "type": "Transitive",
@@ -109,7 +109,7 @@
       "keeppc.updates": {
         "type": "Project",
         "dependencies": {
-          "KeepShell.Updates": "[0.1.622, )"
+          "KeepShell.Updates": "[0.1.623, )"
         }
       },
       "keeppc.windows": {
@@ -120,11 +120,11 @@
       },
       "KeepShell.Updates": {
         "type": "CentralTransitive",
-        "requested": "[0.1.622, )",
-        "resolved": "0.1.622",
-        "contentHash": "LOlavU/HPLYnQ4ryqntLpX/E7NGBgjZCq9uu0Udt/HXevvrpKXLVqMN4FPdou3dXxcPw/tqF/xWsGikGzXrofQ==",
+        "requested": "[0.1.623, )",
+        "resolved": "0.1.623",
+        "contentHash": "0r8Lp8ai5PbVdBXkkK+tGymFtDoYrkKsghCtuEFexLIjxvZjhY8hruZaihP5ZyO4IdwBmhtoPgRERLhtfZbEWg==",
         "dependencies": {
-          "KeepShell.Localization": "0.1.622",
+          "KeepShell.Localization": "0.1.623",
           "Microsoft.Extensions.Http": "11.0.0"
         }
       },
