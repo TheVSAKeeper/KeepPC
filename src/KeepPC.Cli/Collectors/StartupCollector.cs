@@ -83,13 +83,30 @@ public static class StartupCollector
 
     internal static StartupSource ReadTasks(ProcessRunner.RunResult run, List<StartupEntry> list)
     {
-        bool incomplete = false;
         var lines = run.StdOut.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
+        // schtasks quotes every field, but also emits raw quotes in commands and line breaks in descriptions.
+        const string separator = "\",\"";
+        var header = lines.FirstOrDefault();
+        int width = header?.Split(separator).Length ?? 0;
+        bool incomplete = header != null && width < 9;
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         for (var i = 1; i < lines.Length; i++)
         {
-            var cols = SplitCsvLine(lines[i]);
-            if (cols.Count < 9)
+            var row = lines[i];
+            if (row == header) continue;
+            if (!row.EndsWith('"'))
+            {
+                int first = i;
+                while (i + 1 < lines.Length && !lines[i].EndsWith('"') && !lines[i + 1].StartsWith('"')) i++;
+                row = string.Join("\n", lines, first, i - first + 1);
+            }
+            if (row.Length < 2 || !row.StartsWith('"') || !row.EndsWith('"'))
+            {
+                incomplete = true;
+                continue;
+            }
+            string[] cols = row[1..^1].Split(separator);
+            if (cols.Length < 9 || cols.Length != width)
             {
                 incomplete = true;
                 continue;
@@ -113,27 +130,5 @@ public static class StartupCollector
             run.ExitCode != 0 ? "Не удалось запросить список задач." :
             incomplete ? "Часть записей планировщика не распознана." : null;
         return new(nameof(StartupReport.ScheduledTasks), "TaskScheduler", error);
-    }
-
-    private static List<string> SplitCsvLine(string line)
-    {
-        var cols = new List<string>();
-        var inQuotes = false;
-        var start = 0;
-        for (var i = 0; i < line.Length; i++)
-        {
-            if (line[i] == '"')
-            {
-                inQuotes = !inQuotes;
-            }
-            else if (line[i] == ',' && !inQuotes)
-            {
-                cols.Add(line[start..i].Trim().Trim('"'));
-                start = i + 1;
-            }
-        }
-
-        cols.Add(line[start..].Trim().Trim('"'));
-        return cols;
     }
 }
