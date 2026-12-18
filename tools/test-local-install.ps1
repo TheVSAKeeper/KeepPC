@@ -35,6 +35,24 @@ try {
     }
     if (@(Get-ChildItem -LiteralPath $install -Recurse -File).Count -ne 2) { throw "Unexpected files: $case" }
   }
+  foreach ($upgrade in $false, $true) {
+    $target = Join-Path $install $files[1]
+    if ($upgrade) { [IO.File]::WriteAllText($target, 'previous') }
+    else { [IO.File]::Delete($target) }
+    try {
+      Set-KeepPcFiles $stage $install {
+        [IO.File]::WriteAllText($target, 'independent')
+        throw 'failed startup'
+      }
+      throw 'Missing conflict'
+    }
+    catch { if (!$_.Exception.Data['RollbackIncomplete']) { throw } }
+    if ([IO.File]::ReadAllText($target) -ne 'independent') { throw 'Independent change lost' }
+    if ($upgrade) {
+      $backup = Get-ChildItem -LiteralPath (Split-Path $target) -Filter '*.old'
+      if ([IO.File]::ReadAllText($backup.FullName) -ne 'previous') { throw 'Backup lost' }
+    }
+  }
   Write-Host 'Local install: first install, locked file, failed startup and replacement passed.'
 }
 finally {

@@ -33,7 +33,7 @@ function Start-KeepPcWindow([string]$Path) {
   finally { $process.Dispose() }
 }
 
-function Set-KeepPcFiles([string]$Stage, [string]$Destination, [scriptblock]$AfterInstall) {
+function Set-KeepPcFiles([string]$Stage, [string]$Destination, [scriptblock]$AfterInstall, [scriptblock]$BeforeRollback = {}) {
   $changes = [Collections.Generic.Stack[object]]::new()
   $stamp = [guid]::NewGuid().ToString('N')
   try {
@@ -44,24 +44,52 @@ function Set-KeepPcFiles([string]$Stage, [string]$Destination, [scriptblock]$Aft
       $temporary = "$target.$stamp.new"
       try {
         [IO.File]::Copy($source, $temporary)
+        $hash = (Get-FileHash -LiteralPath $temporary -ErrorAction Stop).Hash
         if ([IO.File]::Exists($target)) {
           [IO.File]::Replace($temporary, $target, $previous)
         } else {
           [IO.File]::Move($temporary, $target)
           $previous = $null
         }
-        $changes.Push(@{ Target = $target; Previous = $previous })
+        $changes.Push(@{ Target = $target; Previous = $previous; Hash = $hash })
       }
       finally { [IO.File]::Delete($temporary) }
     }
     & $AfterInstall
   }
   catch {
-    while ($changes.Count) {
-      $change = $changes.Pop()
-      if ($change.Previous) { [IO.File]::Move($change.Previous, $change.Target, $true) }
-      else { [IO.File]::Delete($change.Target) }
+    $failure = $_
+    $locks = @()
+    try {
+      $locks = @(& $BeforeRollback)
+      $conflicts = @()
+      foreach ($change in $changes) {
+        # Capture first. A writer racing restoration cannot be overwritten by Move.
+        $captured = "$($change.Target).$stamp.rollback"
+        [IO.File]::Move($change.Target, $captured)
+        try {
+          if ((Get-FileHash -LiteralPath $captured -ErrorAction Stop).Hash -ne $change.Hash) {
+            [IO.File]::Move($captured, $change.Target)
+            $conflicts += $change.Target
+            continue
+          }
+          if ($change.Previous) { [IO.File]::Move($change.Previous, $change.Target) }
+        }
+        catch {
+          [IO.File]::Move($captured, $change.Target)
+          throw
+        }
+        [IO.File]::Delete($captured)
+      }
+      if ($conflicts) { throw "Файлы изменены другим участником: $conflicts" }
     }
+    catch {
+      $errorInfo = [InvalidOperationException]::new(
+        "Откат не завершён в $Destination. Проверьте файлы *.$stamp.*. $($_.Exception.Message)", $failure.Exception)
+      $errorInfo.Data['RollbackIncomplete'] = $true
+      throw $errorInfo
+    }
+    finally { foreach ($held in $locks) { $held.Dispose() } }
     throw
   }
   foreach ($change in $changes) {
@@ -111,13 +139,22 @@ function Install-KeepPcLocal([string]$Stage, [string]$Destination, [switch]$NoRe
         $session.Dispose()
         $transaction.Dispose()
         if ($stopped -and !$NoRestart) { Start-KeepPcWindow $app }
+      } {
+        if (!$transaction.CanWrite) {
+          $guard = [IO.File]::Open((Join-Path $folder 'transaction.lock'), 'OpenOrCreate', 'ReadWrite', 'None')
+          try {
+            [IO.File]::Open((Join-Path $folder 'session.lock'), 'OpenOrCreate', 'ReadWrite', 'None')
+            $guard
+          }
+          catch { $guard.Dispose(); throw }
+        }
       }
     }
     finally { $session.Dispose() }
   }
   catch {
     $transaction.Dispose()
-    if ($stopped -and !(Get-Process -Name KeepPC.Desktop -ErrorAction SilentlyContinue | Where-Object Path -EQ $app)) {
+    if ($stopped -and !$_.Exception.Data['RollbackIncomplete'] -and !(Get-Process -Name KeepPC.Desktop -ErrorAction SilentlyContinue | Where-Object Path -EQ $app)) {
       Write-Warning 'Установка не завершена. Повторный запуск KeepPC.'
       Start-KeepPcWindow $app
     }
