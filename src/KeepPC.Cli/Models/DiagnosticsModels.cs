@@ -75,12 +75,17 @@ public sealed record HardwareReport(
 
 public sealed record StartupEntry(string Source, string Name, string Command, string State);
 
+public sealed record StartupSource(string Section, string Name, string? Error);
+
 public sealed record StartupReport(
     DateTimeOffset CapturedAtLocal,
     IReadOnlyList<StartupEntry> RegistryRun,
     IReadOnlyList<StartupEntry> StartupFolders,
     IReadOnlyList<StartupEntry> ScheduledTasks,
-    IReadOnlyList<DriverStatus> AutoMonitoringDrivers);
+    IReadOnlyList<DriverStatus> AutoMonitoringDrivers)
+{
+    public IReadOnlyList<StartupSource> Sources { get; init; } = [];
+}
 
 public sealed record CountBucket(string Key, int Count);
 

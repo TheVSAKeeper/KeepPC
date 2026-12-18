@@ -112,10 +112,24 @@ public static class ConsoleFormatter
     {
         var sb = new StringBuilder();
         sb.AppendLine($"Startup {r.CapturedAtLocal:yyyy-MM-dd HH:mm:ss}");
-        AppendStartupSection(sb, "Registry Run", r.RegistryRun);
-        AppendStartupSection(sb, "Startup Folders", r.StartupFolders);
-        AppendStartupSection(sb, "Non-Microsoft Scheduled Tasks", r.ScheduledTasks);
-        sb.AppendLine("Auto monitoring drivers:");
+        void Heading(string section, string title, int count)
+        {
+            var failures = r.Sources.Where(s => s.Section == section && s.Error != null).ToArray();
+            string status = failures.Length == 0 ? count.ToString() : count == 0 ? "incomplete" : $"{count}, incomplete";
+            sb.AppendLine($"{title} ({status}):");
+            foreach (var failure in failures) sb.AppendLine($"  {failure.Name}: {failure.Error}");
+        }
+
+        void Entries(string section, string title, IReadOnlyList<StartupEntry> entries)
+        {
+            Heading(section, title, entries.Count);
+            foreach (var entry in entries) sb.AppendLine($"  [{entry.State}] {entry.Name}: {entry.Command}");
+        }
+
+        Entries(nameof(r.RegistryRun), "Registry Run", r.RegistryRun);
+        Entries(nameof(r.StartupFolders), "Startup Folders", r.StartupFolders);
+        Entries(nameof(r.ScheduledTasks), "Non-Microsoft Scheduled Tasks", r.ScheduledTasks);
+        Heading(nameof(r.AutoMonitoringDrivers), "Auto monitoring drivers", r.AutoMonitoringDrivers.Count);
         foreach (var d in r.AutoMonitoringDrivers)
         {
             sb.AppendLine($"  {d.Name} ({d.StartMode}, {d.State})");
@@ -319,15 +333,6 @@ public static class ConsoleFormatter
         foreach (var p in list)
         {
             sb.AppendLine($"  {format(p)}");
-        }
-    }
-
-    private static void AppendStartupSection(StringBuilder sb, string title, IReadOnlyList<StartupEntry> entries)
-    {
-        sb.AppendLine($"{title} ({entries.Count}):");
-        foreach (var e in entries)
-        {
-            sb.AppendLine($"  [{e.State}] {e.Name}: {e.Command}");
         }
     }
 

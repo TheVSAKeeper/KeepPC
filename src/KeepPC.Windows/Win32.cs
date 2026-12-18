@@ -258,8 +258,11 @@ public static class Win32
         return status;
     }
 
-    public static List<ServiceEntry> EnumerateServices(bool driversOnly)
+    public static List<ServiceEntry> EnumerateServices(bool driversOnly) => EnumerateServices(driversOnly, out _);
+
+    public static List<ServiceEntry> EnumerateServices(bool driversOnly, out bool complete)
     {
+        complete = false;
         var result = new List<ServiceEntry>();
         var scm = OpenSCManagerW(null, null, ScManagerEnumerateService);
         if (scm == nint.Zero)
@@ -273,9 +276,10 @@ public static class Win32
                 ? ServiceKernelDriver | ServiceFileSystemDriver
                 : ServiceWin32OwnProcess | ServiceWin32ShareProcess;
             uint resume = 0;
-            EnumServicesStatusExW(scm, ScEnumProcessInfo, svcType, ServiceStateAll, nint.Zero, 0, out var needed, out _, ref resume, null);
+            bool empty = EnumServicesStatusExW(scm, ScEnumProcessInfo, svcType, ServiceStateAll, nint.Zero, 0, out var needed, out _, ref resume, null);
             if (needed == 0)
             {
+                complete = empty;
                 return result;
             }
 
@@ -288,6 +292,7 @@ public static class Win32
                     return result;
                 }
 
+                complete = true;
                 var itemSize = Marshal.SizeOf<EnumServiceStatusProcess>();
                 for (var i = 0; i < count; i++)
                 {

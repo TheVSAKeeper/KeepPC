@@ -8,55 +8,66 @@ public static class StartupCollector
 {
     public static StartupReport CollectStartup()
     {
-        var regEntries = new List<StartupEntry>();
-        ReadRunKey(Registry.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\Run", "HKCU\\Run", regEntries);
-        ReadRunKey(Registry.LocalMachine, @"Software\Microsoft\Windows\CurrentVersion\Run", "HKLM\\Run", regEntries);
-        ReadRunKey(Registry.LocalMachine, @"Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Run", "HKLM\\WOW6432\\Run", regEntries);
+        var registry = new List<StartupEntry>();
+        var folders = new List<StartupEntry>();
+        var tasks = new List<StartupEntry>();
+        var drivers = new List<DriverStatus>();
+        var sources = new List<StartupSource>();
 
-        var startupFolders = new List<StartupEntry>();
-        var userStartup = Environment.GetFolderPath(Environment.SpecialFolder.Startup);
-        var commonStartup = Environment.GetFolderPath(Environment.SpecialFolder.CommonStartup);
-        ReadStartupFolder(userStartup, "UserStartup", startupFolders);
-        ReadStartupFolder(commonStartup, "CommonStartup", startupFolders);
+        void RegistrySource(RegistryKey root, string path, string name) =>
+            sources.Add(ReadSource(nameof(StartupReport.RegistryRun), name, () =>
+            {
+                using var key = root.OpenSubKey(path);
+                if (key == null) return;
+                foreach (var value in key.GetValueNames().Order(StringComparer.OrdinalIgnoreCase))
+                {
+                    var command = key.GetValue(value)?.ToString() ?? throw new IOException();
+                    registry.Add(new(name, value, command, "Enabled"));
+                }
+            }));
 
-        var tasks = CollectNonMicrosoftScheduledTasks();
-        var autoDrivers = Win32.EnumerateServices(driversOnly: true)
-            .Where(d => d.StartMode is "Auto" or "System" or "Boot" &&
-                        SystemCollector.IsMonitoredDriver(d.Name))
-            .Select(d => new DriverStatus(d.Name, d.DisplayName, d.State, d.StartMode, d.Path))
-            .OrderBy(d => d.Name, StringComparer.OrdinalIgnoreCase)
-            .ToList();
+        void FolderSource(Environment.SpecialFolder folder, string name) =>
+            sources.Add(ReadSource(nameof(StartupReport.StartupFolders), name, () =>
+                ReadStartupFolder(Environment.GetFolderPath(folder), name, folders)));
 
-        return new StartupReport(DateTimeOffset.Now, regEntries, startupFolders, tasks, autoDrivers);
+        RegistrySource(Registry.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\Run", @"HKCU\Run");
+        RegistrySource(Registry.LocalMachine, @"Software\Microsoft\Windows\CurrentVersion\Run", @"HKLM\Run");
+        RegistrySource(Registry.LocalMachine, @"Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Run", @"HKLM\WOW6432\Run");
+        FolderSource(Environment.SpecialFolder.Startup, "UserStartup");
+        FolderSource(Environment.SpecialFolder.CommonStartup, "CommonStartup");
+        sources.Add(ReadTasks(ProcessRunner.Run("schtasks.exe", ["/Query", "/FO", "CSV", "/V"], timeoutMs: 6000), tasks));
+        sources.Add(ReadSource(nameof(StartupReport.AutoMonitoringDrivers), "Drivers", () =>
+        {
+            var monitored = Win32.EnumerateServices(driversOnly: true, out bool complete)
+                .Where(d => SystemCollector.IsMonitoredDriver(d.Name)).ToList();
+            drivers.AddRange(monitored.Where(d => d.StartMode is "Auto" or "System" or "Boot")
+                .Select(d => new DriverStatus(d.Name, d.DisplayName, d.State, d.StartMode, d.Path))
+                .OrderBy(d => d.Name, StringComparer.OrdinalIgnoreCase));
+            if (!complete || monitored.Any(d => d.StartMode == "Unknown")) throw new IOException();
+        }));
+        return new StartupReport(DateTimeOffset.Now, registry, folders, tasks, drivers) { Sources = sources };
     }
 
-    private static void ReadRunKey(RegistryKey root, string subKey, string label, List<StartupEntry> target)
+    internal static StartupSource ReadSource(string section, string name, Action read)
     {
         try
         {
-            using var key = root.OpenSubKey(subKey);
-            if (key is null)
-            {
-                return;
-            }
-
-            foreach (var name in key.GetValueNames().OrderBy(n => n, StringComparer.OrdinalIgnoreCase))
-            {
-                var val = key.GetValue(name)?.ToString() ?? string.Empty;
-                target.Add(new StartupEntry(label, name, val, "Enabled"));
-            }
+            read();
+            return new(section, name, null);
         }
-        catch
+        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException)
         {
+            return new(section, name, "Нет доступа к источнику.");
+        }
+        catch (IOException)
+        {
+            return new(section, name, "Не удалось прочитать все записи.");
         }
     }
 
     private static void ReadStartupFolder(string folder, string label, List<StartupEntry> target)
     {
-        if (string.IsNullOrEmpty(folder) || !Directory.Exists(folder))
-        {
-            return;
-        }
+        if (string.IsNullOrEmpty(folder)) throw new DirectoryNotFoundException();
 
         foreach (var file in Directory.EnumerateFiles(folder).OrderBy(f => f, StringComparer.OrdinalIgnoreCase))
         {
@@ -70,15 +81,9 @@ public static class StartupCollector
         }
     }
 
-    private static List<StartupEntry> CollectNonMicrosoftScheduledTasks()
+    internal static StartupSource ReadTasks(ProcessRunner.RunResult run, List<StartupEntry> list)
     {
-        var list = new List<StartupEntry>();
-        var run = ProcessRunner.Run("schtasks.exe", ["/Query", "/FO", "CSV", "/V"], timeoutMs: 6000);
-        if (run.ExitCode != 0)
-        {
-            return list;
-        }
-
+        bool incomplete = false;
         var lines = run.StdOut.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         for (var i = 1; i < lines.Length; i++)
@@ -86,6 +91,7 @@ public static class StartupCollector
             var cols = SplitCsvLine(lines[i]);
             if (cols.Count < 9)
             {
+                incomplete = true;
                 continue;
             }
 
@@ -102,7 +108,11 @@ public static class StartupCollector
             list.Add(new StartupEntry("TaskScheduler", taskName, action, status));
         }
 
-        return list.OrderBy(t => t.Name, StringComparer.OrdinalIgnoreCase).ToList();
+        list.Sort((a, b) => StringComparer.OrdinalIgnoreCase.Compare(a.Name, b.Name));
+        string? error = run.TimedOut ? "Истекло время ожидания планировщика." :
+            run.ExitCode != 0 ? "Не удалось запросить список задач." :
+            incomplete ? "Часть записей планировщика не распознана." : null;
+        return new(nameof(StartupReport.ScheduledTasks), "TaskScheduler", error);
     }
 
     private static List<string> SplitCsvLine(string line)
