@@ -105,7 +105,10 @@ public sealed record SnapshotDiffReport(
     int ProcessCountDelta,
     IReadOnlyList<string> VolumeFreeDeltas,
     IReadOnlyList<string> ResolvedAnomalies,
-    IReadOnlyList<string> NewAnomalies);
+    IReadOnlyList<string> NewAnomalies)
+{
+    public IReadOnlyList<string> ChangedAnomalies { get; init; } = [];
+}
 
 public sealed record DirectorySizeEntry(string Name, string FullPath, double SizeGb);
 

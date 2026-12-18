@@ -241,10 +241,25 @@ public static partial class SystemCollector
             }
         }
 
-        var beforeKeys = before.Anomalies.Select(a => $"{a.Category}: {a.Summary}").ToHashSet(StringComparer.Ordinal);
-        var afterKeys = after.Anomalies.Select(a => $"{a.Category}: {a.Summary}").ToHashSet(StringComparer.Ordinal);
-        var resolved = beforeKeys.Except(afterKeys).OrderBy(x => x, StringComparer.Ordinal).ToList();
-        var added = afterKeys.Except(beforeKeys).OrderBy(x => x, StringComparer.Ordinal).ToList();
+        var remaining = before.Anomalies.ToList();
+        var changed = new List<string>();
+        var added = new List<string>();
+        foreach (var current in after.Anomalies)
+        {
+            int index = remaining.FindIndex(previous => SameIssue(previous, current));
+            if (index < 0)
+            {
+                added.Add($"{current.Category}: {current.Summary}");
+                continue;
+            }
+
+            var previous = remaining[index];
+            remaining.RemoveAt(index);
+            if (previous.Severity != current.Severity || previous.Summary != current.Summary)
+                changed.Add($"{current.Category}: [{previous.Severity}] {previous.Summary} -> [{current.Severity}] {current.Summary}");
+        }
+        var resolved = remaining.Select(a => $"{a.Category}: {a.Summary}").Order(StringComparer.Ordinal).ToList();
+        added.Sort(StringComparer.Ordinal);
 
         return new SnapshotDiffReport(
             before.CapturedAtLocal,
@@ -255,7 +270,26 @@ public static partial class SystemCollector
             after.ProcessCount - before.ProcessCount,
             volDeltas,
             resolved,
-            added);
+            added) { ChangedAnomalies = changed };
+    }
+
+    private static bool SameIssue(AnomalyItem previous, AnomalyItem current)
+    {
+        if (previous.Category != current.Category) return false;
+        if (previous.Subject != null && current.Subject != null)
+            return string.Equals(previous.Subject, current.Subject, StringComparison.OrdinalIgnoreCase);
+
+        // Snapshots written before Subject only contain the formatted message.
+        static string LegacySubject(AnomalyItem item) => item.Category switch
+        {
+            "DiskSpace" => item.Summary.Split(" свободно ", 2)[0],
+            "DiskIO" => item.Summary.Split(": запись ", 2)[0],
+            "Memory" when item.Summary.StartsWith("Мало свободной RAM:", StringComparison.Ordinal) => "machine",
+            "Memory" or "ProcessWrite" => item.Summary.Split("): ", 2)[0],
+            "CpuCounter" or "CpuSpinner" => "machine",
+            _ => item.Summary
+        };
+        return string.Equals(LegacySubject(previous), LegacySubject(current), StringComparison.OrdinalIgnoreCase);
     }
 
     public static GpuSummary? ParseNvidiaSmiCsv(string stdout)

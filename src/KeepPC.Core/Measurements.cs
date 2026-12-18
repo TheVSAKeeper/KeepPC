@@ -8,7 +8,10 @@ public enum AnomalySeverity
     Critical = 3
 }
 
-public sealed record AnomalyItem(AnomalySeverity Severity, string Category, string Summary);
+public sealed record AnomalyItem(AnomalySeverity Severity, string Category, string Summary)
+{
+    public string? Subject { get; init; }
+}
 
 public sealed record CpuTopology(int Cores, int Sockets, long L1Bytes, long L2Bytes, long L3Bytes);
 

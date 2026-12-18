@@ -16,6 +16,21 @@ public sealed class SnapshotTests
     }
 
     [Test]
+    [Arguments(7, 1, 1)]
+    [Arguments(12, 1, 1)]
+    [Arguments(16, 0, 2)]
+    public async Task DiskIssueFollowsDriveAcrossChanges(int free, int changed, int resolved)
+    {
+        var before = Snapshot(new("C:", "", 100, 8, 8), new("D:", "", 100, 9, 9));
+        var after = Snapshot(new("C:", "", 100, free, free), new("E:", "", 100, 8, 8));
+        var diff = SystemCollector.ComputeDiff(before, after);
+        await Assert.That(diff.ChangedAnomalies.Count).IsEqualTo(changed);
+        await Assert.That(diff.ResolvedAnomalies.Count).IsEqualTo(resolved);
+        await Assert.That(diff.NewAnomalies.Single()).Contains("E:");
+        if (changed > 0) await Assert.That(ConsoleFormatter.FormatDiff(diff)).Contains("Changed anomalies:");
+    }
+
+    [Test]
     [Arguments(true, false)]
     [Arguments(false, true)]
     [Arguments(false, false)]

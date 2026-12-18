@@ -170,6 +170,12 @@ public static class ConsoleFormatter
             }
         }
 
+        if (r.ChangedAnomalies.Count > 0)
+        {
+            sb.AppendLine("Changed anomalies:");
+            foreach (var change in r.ChangedAnomalies) sb.AppendLine($"  {change}");
+        }
+
         if (r.NewAnomalies.Count > 0)
         {
             sb.AppendLine("New anomalies:");

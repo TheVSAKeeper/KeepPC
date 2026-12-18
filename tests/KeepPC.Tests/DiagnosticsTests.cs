@@ -82,7 +82,7 @@ public sealed class DiagnosticsTests
         var afterAnomalies = new[] { new AnomalyItem(AnomalySeverity.Warning, "DiskSpace", "Диск C: свободно 170.0 ГБ (10.7% < 15%)") };
         var after = new SnapshotReport(DateTimeOffset.Now, 3, 410, afterCpu, mem, afterVols, [], null, [], [], [], [], afterAnomalies);
         var diff = SystemCollector.ComputeDiff(before, after);
-        await Assert.That(diff.ProcessCountDelta == -40 && diff.ResolvedAnomalies.Count == anomalies.Count && diff.NewAnomalies.Count == 1 && diff.VolumeFreeDeltas.Count == 1).IsTrue().Because("ComputeDiff tracks process, volume and anomaly deltas");
+        await Assert.That(diff.ProcessCountDelta == -40 && diff.ResolvedAnomalies.Count == anomalies.Count - 1 && diff.NewAnomalies.Count == 0 && diff.ChangedAnomalies.Count == 1 && diff.VolumeFreeDeltas.Count == 1).IsTrue().Because("ComputeDiff tracks process, volume and anomaly deltas");
     }
 
     [Test]
