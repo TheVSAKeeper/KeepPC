@@ -11,6 +11,20 @@ namespace KeepPC.Tests;
 public sealed class CpuGridPreferencesTests
 {
     [Test]
+    [Arguments(0, CpuGridTintStrength.Weak)]
+    [Arguments(1, CpuGridTintStrength.Moderate)]
+    [Arguments(2, CpuGridTintStrength.Strong)]
+    public async Task SavedIntensityKeepsOriginalMeaning(int saved, CpuGridTintStrength strength)
+    {
+        PackScheme.Ensure();
+        var store = new MemorySettings();
+        ((KeepShell.Bootstrap.ISettingsStore)store).SetInt("wpf.monitor.cpuGridTintStrength", saved);
+        using var themes = new ThemeSelectionViewModel(store);
+        var preferences = new PreferencesViewModel(store, themes);
+        await Assert.That(preferences.CpuGridTintStrength).IsEqualTo(strength);
+    }
+
+    [Test]
     public async Task PersistsTintAndRestoresMonitorDefaults()
     {
         PackScheme.Ensure();

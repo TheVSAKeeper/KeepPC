@@ -2,7 +2,8 @@ namespace KeepPC.Wpf;
 
 public enum CpuGridTintStrength
 {
-    Weak = 0,
-    Moderate = 1,
-    Strong = 2
+    None = 0,
+    Weak = 1,
+    Moderate = 2,
+    Strong = 3
 }

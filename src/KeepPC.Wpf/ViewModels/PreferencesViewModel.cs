@@ -85,9 +85,9 @@ public sealed partial class PreferencesViewModel : ShellPreferencesBase
         Bind("monitor", "cpuGridTintMode", (int)CpuGridTintMode.Auto, nameof(CpuGridTintMode),
             () => (int)CpuGridTintMode, v => CpuGridTintMode = (CpuGridTintMode)v,
             CpuGridTintModes.Select(option => (int)option.Mode).ToArray());
-        Bind("monitor", "cpuGridTintStrength", (int)CpuGridTintStrength.Weak, nameof(CpuGridTintStrength),
-            () => (int)CpuGridTintStrength, v => CpuGridTintStrength = (CpuGridTintStrength)v,
-            CpuGridTintStrengths.Select(option => (int)option.Key).ToArray());
+        Bind("monitor", "cpuGridTintStrength", 0, nameof(CpuGridTintStrength),
+            () => (int)CpuGridTintStrength - 1, v => CpuGridTintStrength = (CpuGridTintStrength)(v + 1),
+            CpuGridTintStrengths.Select(option => (int)option.Key - 1).ToArray());
         UpdateCpuGridAvailability(null);
         Bind("monitor", "leaders", true, nameof(ShowLeaders), () => ShowLeaders, v => ShowLeaders = v);
         Bind("monitor", "leaderCount", 3, nameof(LeaderCount), () => LeaderCount, v => LeaderCount = v, LeaderCounts);
