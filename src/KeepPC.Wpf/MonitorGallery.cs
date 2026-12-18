@@ -21,10 +21,10 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
     public Window Window => window;
     public IReadOnlyList<GalleryCase> Cases { get; } = catalogOnly ? [new("settings", "theme-catalog")] :
     [
-        new("monitor", "waiting"), new("monitor", "overview"), new("monitor", "sample-hint"), new("monitor", "network"),
+        new("monitor", "waiting"), new("monitor", "overview"), new("monitor", "sample-hint"), new("monitor", "leaders"), new("monitor", "network"),
         new("monitor", "total"), new("monitor", "graphics"), new("monitor", "disk"),
         new("monitor", "resource-list"), new("monitor", "resource-item"), new("monitor", "memory"), new("monitor", "cards"), new("monitor", "hover"), new("monitor", "cpu-hover"),
-        new("monitor", "offline"), new("processes", "compact"), new("processes", "processes"), new("processes", "expanded"), new("processes", "flat"), new("processes", "columns"), new("processes", "resources"), new("processes", "handles"), new("processes", "pinned"), new("processes", "compare"), new("processes", "comparison-waiting"), new("processes", "differences"), new("processes", "comparison-options"), new("comparison", "empty-comparison"), new("settings", "appearance"),
+        new("monitor", "offline"), new("processes", "properties"), new("processes", "properties-unavailable"), new("processes", "compact"), new("processes", "processes"), new("processes", "expanded"), new("processes", "flat"), new("processes", "columns"), new("processes", "resources"), new("processes", "handles"), new("processes", "pinned"), new("processes", "compare"), new("processes", "comparison-waiting"), new("processes", "differences"), new("processes", "comparison-options"), new("comparison", "empty-comparison"), new("settings", "appearance"),
         new("settings", "title-filtered"), new("settings", "title-hidden"), new("settings", "window"),
         new("settings", "updates"), new("settings", "sampling"), new("settings", "monitor"), new("logs", "logs"), new("diagnostics", "diagnostics"), new("about", "about")
     ];
@@ -79,6 +79,19 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
         {
             var point = _report.Samples[^1];
             var entries = point.TopMemory.Concat(point.TopCpu).Concat(point.TopIo).DistinctBy(p => p.Pid).ToArray();
+            if (item.Name is "properties" or "properties-unavailable")
+            {
+                var entry = (entries.FirstOrDefault() ?? new KeepPC.Core.ProcessLiveEntry(40000, 0, "Studio", "", false, 0, 0, 0, null, 0, 0, 0, 0, 0)) with { ParentName = "Explorer", ParentPid = 100, ParentAlive = true };
+                string? path = item.Name == "properties" ? @"C:\Program Files\Example Studio\Application\Studio.exe" : null;
+                var properties = new Views.ProcessPropertiesWindow(window, entry, path, path == null ? null : "Нет");
+                properties.Show();
+                try
+                {
+                    await context.SettleAsync();
+                    return context.Save(properties, item.Name);
+                }
+                finally { properties.Close(); }
+            }
             if (item.Name == "handles")
             {
                 var handles = shell.Processes.Columns.Single(c => c.Key == "Handles");
@@ -129,6 +142,20 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
             }
         }
         await context.SettleAsync();
+        if (item.Name == "leaders" && dashboard.Selected is { } selected)
+        {
+            var cards = selected.Fields.Cards.Where(dashboard.Visible).ToArray();
+            try
+            {
+                foreach (var card in cards) dashboard.SetCard(card.Key, false);
+                await context.SettleAsync();
+                return context.Save(item.Name);
+            }
+            finally
+            {
+                foreach (var card in cards) dashboard.SetCard(card.Key, true);
+            }
+        }
         if (item.Name == "sample-hint")
         {
             var button = ViewCapture.Find(window, "LeaderHeading") ?? throw new InvalidOperationException("LeaderHeading");

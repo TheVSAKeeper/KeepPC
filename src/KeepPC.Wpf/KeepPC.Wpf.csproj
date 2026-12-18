@@ -24,6 +24,7 @@
     <AssemblyMetadata Include="KeepShellSelfContained" Value="$(SelfContained)" />
     <PackageReference Include="KeepShell.Updates" />
     <PackageReference Include="KeepShell.Updates.Wpf" />
+    <InternalsVisibleTo Include="KeepPC.Tests" />
     <Resource Include="Resources/KeepPC.ico" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
     <PackageReference Include="KeepShell.Automation" />

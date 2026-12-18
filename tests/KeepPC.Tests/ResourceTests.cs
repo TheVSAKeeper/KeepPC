@@ -1,4 +1,5 @@
 using KeepPC.Core;
+using KeepPC.Wpf;
 using KeepPC.Wpf.ViewModels;
 using static KeepPC.Tests.ShellTests;
 
@@ -6,6 +7,17 @@ namespace KeepPC.Tests;
 
 public sealed class ResourceTests
 {
+    [Test]
+    public async Task ProcessPathRequiresTheOriginalProcess()
+    {
+        using var current = System.Diagnostics.Process.GetCurrentProcess();
+        var entry = new ProcessLiveEntry(current.Id, 0, current.ProcessName, "", false, 0, 0, 0, null, 0, 0, 0, 0, 0);
+        await Assert.That(ProcessDetails.Location(entry).Path).IsNull();
+        var started = new DateTimeOffset(current.StartTime);
+        await Assert.That(ProcessDetails.Location(entry with { StartedAtUtc = started.AddSeconds(-1) }).Path).IsNull();
+        await Assert.That(ProcessDetails.Location(entry with { StartedAtUtc = started }).Path).IsEqualTo(Environment.ProcessPath);
+    }
+
     [Test]
     public async Task WheelSkipsHiddenResourcesAndKeepsThePausedSample()
     {

@@ -67,8 +67,23 @@ public partial class ProcessesView : UserControl, IView<ProcessesViewModel>
         args.Handled = true;
     }
 
+    private void ProcessKey(object sender, KeyEventArgs args)
+    {
+        if (args.Key != Key.Enter || Keyboard.Modifiers != ModifierKeys.None ||
+            sender is not ListBox { SelectedItem: ProcessRow { Members: [var entry] } }) return;
+        args.Handled = true;
+        ProcessPropertiesWindow.Open(this, entry);
+    }
+
     private void SelectComparison(object sender, MouseButtonEventArgs args)
     {
+        if (args.ClickCount == 2 && Keyboard.Modifiers == ModifierKeys.None &&
+            sender is Grid { DataContext: ProcessRow { Members: [var entry] } })
+        {
+            args.Handled = true;
+            ProcessPropertiesWindow.Open(this, entry);
+            return;
+        }
         if (Keyboard.Modifiers != ModifierKeys.Control || DataContext is not ProcessesViewModel page ||
             sender is not Grid { DataContext: ProcessRow { Instance: not null } row }) return;
         args.Handled = true;
@@ -77,13 +92,17 @@ public partial class ProcessesView : UserControl, IView<ProcessesViewModel>
 
     private void OpenProcess(object sender, ContextMenuEventArgs args)
     {
-        if (sender is not Grid { DataContext: ProcessRow { Instance: not null } row, ContextMenu: { } menu } ||
+        if (sender is not Grid { DataContext: ProcessRow { Members: [var entry] } row, ContextMenu: { } menu } ||
             DataContext is not ProcessesViewModel page)
         {
             args.Handled = true;
             return;
         }
         menu.Items.Clear();
+        var properties = new MenuItem { Header = "Свойства…", InputGestureText = "Enter" };
+        properties.Click += (_, _) => ProcessPropertiesWindow.Open(this, entry);
+        menu.Items.Add(properties);
+        if (row.Instance == null) return;
         menu.Items.Add(new MenuItem
         {
             Header = row.Pinned ? "Открепить" : "Закрепить",

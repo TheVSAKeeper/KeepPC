@@ -97,6 +97,13 @@ internal sealed class ProcessDetails
         return new(icon, publisher);
     }
 
+    internal static (string? Path, string? Isolation) Location(ProcessLiveEntry entry)
+    {
+        if (entry.StartedAtUtc is not { } started || started < DateTimeOffset.FromFileTime(0)) return default;
+        var identity = Identify(entry.Pid, started.ToFileTime(), false);
+        return (identity.Path, identity.Isolation);
+    }
+
     private static Identity Identify(int pid, long created, bool commands)
     {
         using var handle = OpenProcess(0x1000, false, pid);

@@ -162,11 +162,31 @@
     <ItemsControl Visibility="{Binding DataContext.Preferences.ShowLeaders, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibility}}" Grid.Row="6" ItemsSource="{Binding Leaders}">
      <ItemsControl.ItemTemplate>
       <DataTemplate>
-       <DockPanel Margin="0,6">
-        <TextBlock DockPanel.Dock="Right" Text="{Binding Value}" FontWeight="SemiBold"/>
-        <TextBlock DockPanel.Dock="Right" Text="{Binding Pid}" Width="56" Style="{DynamicResource Monitor.Sub}"/>
-        <TextBlock Text="{Binding Name}" ToolTip="{Binding Name}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
-       </DockPanel>
+       <Button HorizontalContentAlignment="Stretch" Padding="4,5" Click="OpenLeader" ToolTip="Свойства процесса"
+               AutomationProperties.Name="{Binding Name, StringFormat=Свойства процесса {0}}">
+        <Button.Style>
+         <Style TargetType="Button" BasedOn="{StaticResource Monitor.Button}">
+          <Setter Property="Template">
+           <Setter.Value>
+            <ControlTemplate TargetType="Button">
+             <Border x:Name="Row" Background="Transparent" CornerRadius="{DynamicResource Radius.S}" Padding="{TemplateBinding Padding}">
+              <ContentPresenter/>
+             </Border>
+             <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Row" Property="Background" Value="{DynamicResource Bg.SurfaceAlt}"/></Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Row" Property="Background" Value="{DynamicResource Accent.Soft}"/></Trigger>
+             </ControlTemplate.Triggers>
+            </ControlTemplate>
+           </Setter.Value>
+          </Setter>
+         </Style>
+        </Button.Style>
+        <DockPanel>
+         <TextBlock DockPanel.Dock="Right" Text="{Binding Value}" FontWeight="SemiBold"/>
+         <TextBlock DockPanel.Dock="Right" Text="{Binding Pid}" Margin="8,0" Style="{DynamicResource Monitor.Sub}"/>
+         <TextBlock Text="{Binding Name}" Foreground="{DynamicResource Fg.Primary}" ToolTip="{Binding Name}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
+        </DockPanel>
+       </Button>
       </DataTemplate>
      </ItemsControl.ItemTemplate>
     </ItemsControl>

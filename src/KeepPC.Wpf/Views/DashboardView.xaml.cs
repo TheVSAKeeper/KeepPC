@@ -13,7 +13,12 @@ public partial class DashboardView : UserControl, IView<DashboardViewModel>
     private void FitCards(object sender, SizeChangedEventArgs args)
     {
         if (sender is System.Windows.Controls.Primitives.UniformGrid grid)
-            grid.Columns = Math.Max(1, (int)(args.NewSize.Width / (7 * FontSize)));
+        {
+            int columns = Math.Max(1, (int)(args.NewSize.Width / (7 * FontSize)));
+            int count = Cards.Items.Count;
+            int rows = (count + columns - 1) / columns;
+            grid.Columns = rows == 0 ? columns : (count + rows - 1) / rows;
+        }
     }
 
     private void SwitchResource(object sender, MouseWheelEventArgs e)
@@ -127,6 +132,11 @@ public partial class DashboardView : UserControl, IView<DashboardViewModel>
             foreach (var field in row.Fields.Cards) vm.SetCard(field.Key, field.DefaultVisible);
         };
         menu.Items.Add(reset);
+    }
+
+    private void OpenLeader(object sender, RoutedEventArgs args)
+    {
+        if (sender is Button { DataContext: Leader leader }) ProcessPropertiesWindow.Open(this, leader.Entry);
     }
 
     private void Pick(object sender, MouseButtonEventArgs e)
