@@ -7,10 +7,41 @@ using Microsoft.Extensions.Logging;
 
 namespace KeepPC.Wpf;
 
-public sealed class MonitorFeed(MonitorSession session, ProcessesViewModel processes, PreferencesViewModel preferences, IUiDispatcher dispatcher, ILogger<MonitorFeed> log)
+public sealed class MonitorFeed(MonitorSession session, ProcessesViewModel processes, PreferencesViewModel preferences,
+    IUiDispatcher dispatcher, ILogger<MonitorFeed> log, string? updateHistoryPath = null)
 {
+    private bool _reading;
+    private bool _historySaved;
+    private bool _updateArmed;
+    private bool _readerAtShutdown;
+
+    public bool CanApplyUpdate { get; private set; }
+
     internal Func<int, int, CancellationToken, Task<string>>? Probe { get; private set; }
     internal ProcessReadings? Readings { get; set; }
+
+    internal void ArmUpdateShutdown()
+    {
+        _readerAtShutdown = _reading;
+        if (updateHistoryPath != null)
+        {
+            try { _updateArmed = session.ArmHistoryForUpdate(updateHistoryPath); }
+            catch (Exception ex) when (ex is ArgumentException or IOException or NotSupportedException or UnauthorizedAccessException)
+            {
+                log.LogWarning(ex, "Не удалось подготовить сохранение истории");
+            }
+        }
+    }
+
+    internal void CompleteUpdateShutdown(bool preparedIsCurrent)
+    {
+        CanApplyUpdate = preparedIsCurrent && (_updateArmed ? _historySaved : _readerAtShutdown);
+        if (!CanApplyUpdate)
+            log.LogWarning("Обновление KeepPC отложено. История не сохранена или подготовленный пакет изменился");
+    }
+
+    internal void ReportShutdownError(Exception ex) =>
+        log.LogError(ex, "Не удалось завершить работу KeepPC перед обновлением");
 
     private async Task ShowProcessesAsync(HistoryPoint point, IReadOnlyList<KeepPC.Core.ProcessLiveEntry> entries)
     {
@@ -41,18 +72,21 @@ public sealed class MonitorFeed(MonitorSession session, ProcessesViewModel proce
                                 Readings?.Update(point.CapturedAtUtc, entries);
                                 if (processes.NeedsSample) _ = ShowProcessesAsync(point, entries);
                             }
-                        }), () => preferences.LeaderCount);
+                        }), () => preferences.LeaderCount, updateHistoryPath,
+                        ex => log.LogWarning(ex, "Не удалось сохранить или восстановить историю обновления"),
+                        () => _historySaved = true);
                     return;
                 }
                 catch (MonitorBusyException)
                 {
+                    _reading = true;
                     try
                     {
                         int seconds = 0;
                         bool compact = false;
                         while (!token.IsCancellationRequested)
                         {
-                            bool full = seconds > 0 && (processes.NeedsSample || Readings is { Paused: false, CanTrack: true });
+                            bool full = seconds > 0 && (processes.NeedsSample || Readings is { CanTrack: true });
                             var report = full
                                 ? await session.ReadForWindowAsync(seconds, compact, token, preferences.LeaderCount)
                                 : await session.ReadAsync(new HistoryQuery(seconds, preferences.LeaderCount, 0), token);
@@ -77,6 +111,7 @@ public sealed class MonitorFeed(MonitorSession session, ProcessesViewModel proce
                         dashboard.ShowError("Нет связи со сборщиком. Повторное подключение…");
                         await Task.Delay(period, token);
                     }
+                    finally { _reading = false; }
                 }
             }
         }

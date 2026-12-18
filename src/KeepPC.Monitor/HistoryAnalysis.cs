@@ -2,11 +2,17 @@ namespace KeepPC.Monitor;
 
 public static class HistoryAnalysis
 {
-    public static string SampleKey(this HistoryReport report, long sequence) => $"{report.SessionId:N}/{sequence}";
+    public static string SampleKey(this HistoryReport report, long sequence) =>
+        FormatKey(report.Samples.FirstOrDefault(point => point.Sequence == sequence)?.SourceSessionId ?? report.SessionId, sequence);
+
+    public static string SampleKey(this HistoryReport report, HistoryPoint point) =>
+        FormatKey(point.SourceSessionId ?? report.SessionId, point.Sequence);
+
+    private static string FormatKey(Guid session, long sequence) => $"{session:N}/{sequence}";
 
     public static HistoryReport SelectSample(this HistoryReport report, string key)
     {
-        var point = report.Samples.FirstOrDefault(p => report.SampleKey(p.Sequence) == key)
+        var point = report.Samples.FirstOrDefault(p => report.SampleKey(p) == key)
             ?? throw new InvalidOperationException("Замер недоступен. Проверьте сеанс и срок хранения истории.");
         return report with { Samples = [point] };
     }

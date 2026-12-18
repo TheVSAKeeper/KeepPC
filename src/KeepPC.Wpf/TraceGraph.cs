@@ -247,6 +247,7 @@ public sealed class TraceGraph : Control
 
     private void DrawPlot(DrawingContext dc, ChartSeries graph, double w, double h, Pen gridLine, bool detail)
     {
+        var breakBefore = Series?.BreakBefore;
         if (detail)
         {
             int divisions = graph.Values.Count > 0 && Series?.Processors.Count > 0 ? 4 : 6;
@@ -272,7 +273,7 @@ public sealed class TraceGraph : Control
                 using (var ctx = area.Open())
                 {
                     ctx.BeginFigure(new(X(i), Y(first)), true, false);
-                    while (++i < series.Count && series[i] is double v)
+                    while (++i < series.Count && series[i] is double v && breakBefore?.Invoke(i) != true)
                         ctx.LineTo(new(X(i), Y(v)), true, true);
                     ctx.LineTo(new(X(i - 1), h), false, false);
                     ctx.LineTo(new(X(start), h), false, false);

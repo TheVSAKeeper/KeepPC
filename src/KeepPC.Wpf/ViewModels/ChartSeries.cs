@@ -6,6 +6,7 @@ public sealed record ChartSeries(string BrushKey, IReadOnlyList<double?> Values,
     IReadOnlyList<double?> Secondary, double Maximum, int Cursor)
 {
     internal Func<int, string>? Timestamp { get; init; }
+    internal Func<int, bool>? BreakBefore { get; init; }
     internal Func<int, string>? Label { get; init; }
     public string Reading(int index, int processor = -1)
     {

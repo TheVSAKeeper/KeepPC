@@ -9,7 +9,8 @@ using KeepShell.Services.Platform;
 
 namespace KeepPC.Wpf;
 
-internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel shell, string input, bool catalogOnly) : IGalleryHost
+internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel shell, string input, bool catalogOnly,
+    GalleryUpdates preview) : IGalleryHost
 {
     private static readonly JsonSerializerOptions Options = new() { Converters = { new JsonStringEnumConverter() } };
     private readonly HistoryReport _report = JsonSerializer.Deserialize<HistoryReport>(File.ReadAllText(input), Options)
@@ -26,7 +27,8 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
         new("monitor", "resource-list"), new("monitor", "resource-item"), new("monitor", "memory"), new("monitor", "cards"), new("monitor", "hover"), new("monitor", "cpu-hover"),
         new("monitor", "offline"), new("processes", "properties"), new("processes", "properties-paused"), new("processes", "properties-unavailable"), new("processes", "compact"), new("processes", "processes"), new("processes", "expanded"), new("processes", "flat"), new("processes", "columns"), new("processes", "resources"), new("processes", "handles"), new("processes", "pinned"), new("processes", "compare"), new("processes", "comparison-replace"), new("processes", "comparison-waiting"), new("processes", "differences"), new("processes", "comparison-options"), new("comparison", "empty-comparison"), new("settings", "appearance"),
         new("settings", "title-filtered"), new("settings", "title-hidden"), new("settings", "window"),
-        new("settings", "updates"), new("settings", "sampling"), new("settings", "monitor"), new("logs", "logs"), new("diagnostics", "diagnostics"), new("about", "about")
+        new("settings", "updates"), new("settings", "sampling"), new("settings", "monitor"), new("logs", "logs"), new("diagnostics", "diagnostics"), new("about", "about"),
+        new("monitor", "update-pill"), new("monitor", "update-dialog"), new("monitor", "update-ready"), new("monitor", "update-error")
     ];
 
     public async Task<GalleryShot> CaptureAsync(GalleryCase item, GalleryContext context)
@@ -51,6 +53,28 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
         var dashboard = shell.Dashboard;
         dashboard.Reset();
         if (item.Name != "waiting") dashboard.Display(_report);
+        if (item.Name.StartsWith("update-", StringComparison.Ordinal))
+        {
+            preview.Show(item.Name switch
+            {
+                "update-ready" => KeepShell.Updates.UpdateStage.ReadyToApply,
+                "update-error" => KeepShell.Updates.UpdateStage.Failed,
+                _ => KeepShell.Updates.UpdateStage.Available
+            });
+            await context.SettleAsync();
+            var dialog = item.Name == "update-pill" ? Task.CompletedTask : shell.Banner!.DetailsCommand.ExecuteAsync(null);
+            try
+            {
+                await context.SettleAsync();
+                return context.Save(window, item.Name);
+            }
+            finally
+            {
+                shell.Modal.RequestCancel();
+                await dialog;
+                preview.Show(KeepShell.Updates.UpdateStage.Idle);
+            }
+        }
         switch (item.Name)
         {
             case "cpu-hover":

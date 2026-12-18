@@ -75,6 +75,7 @@ public sealed partial class ResourceRow : ObservableObject
             values, [], values.Max() is > 0 and double peak ? peak : 1, cursor)
         {
             Timestamp = i => points[i].CapturedAtUtc.LocalDateTime.ToString("HH:mm:ss"),
+            BreakBefore = i => points[i].StartsCollectorRun || (i > 0 && points[i - 1].SourceSessionId != points[i].SourceSessionId),
             Label = i => $"{mode.Title}   {mode.Format(values[i])}"
         };
     }
@@ -102,6 +103,7 @@ public sealed partial class ResourceRow : ObservableObject
         Chart = new(Metric.BrushKey, values, sent, maximum, -1)
         {
             Timestamp = i => points[i].CapturedAtUtc.LocalDateTime.ToString("HH:mm:ss"),
+            BreakBefore = i => points[i].StartsCollectorRun || (i > 0 && points[i - 1].SourceSessionId != points[i].SourceSessionId),
             Label = i => sent.Length == 0
                 ? $"{Title}   {Metric.Value(points[i])}"
                 : $"Приём {Metric.Speed(values[i])}   Отправка {Metric.Speed(sent[i])}"

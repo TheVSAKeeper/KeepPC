@@ -29,7 +29,8 @@ public partial class App : Application
     private readonly CancellationTokenSource _themeStop = new();
     private bool _restartForThemes;
 
-    public static ServiceProvider ConfigureServices(ISettingsStore settings, KeepShellLogging? logging = null)
+    public static ServiceProvider ConfigureServices(ISettingsStore settings, KeepShellLogging? logging = null,
+        IUpdateCoordinator? preview = null)
     {
         var services = new ServiceCollection();
         services.AddKeepShell();
@@ -45,6 +46,7 @@ public partial class App : Application
         services.AddKeepShellUpdateSettings();
         var environment = UpdateEnvironment.FromAssembly(typeof(App).Assembly);
         ProductInstallation.FromDesktop(environment.ExecutablePath).Register(services, environment);
+        if (preview != null) services.AddSingleton(preview);
         services.AddSingleton<UpdateBannerModel>();
         services.AddSingleton<UpdatePreferences>();
         services.AddSingleton(new ErrorReportOptions { IssueRepo = () => string.Empty, LogFileGlobs = ["keeppc-*.log"] });
@@ -68,7 +70,12 @@ public partial class App : Application
         services.AddSingleton<MonitorShellViewModel>();
         services.AddSingleton<AgentCommand>();
         services.AddSingleton<MonitorSession>();
-        services.AddSingleton<MonitorFeed>();
+        services.AddSingleton(provider =>
+        {
+            using var process = Process.GetCurrentProcess();
+            var history = Path.Combine(new InstallationPaths(environment.ExecutablePath).Update, $"history-{process.SessionId}.json");
+            return ActivatorUtilities.CreateInstance<MonitorFeed>(provider, history);
+        });
         services.AddSingleton<MainWindow>();
         return services.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });
     }
@@ -80,20 +87,6 @@ public partial class App : Application
         try
         {
             base.OnStartup(e);
-            var paths = new InstallationPaths(Environment.ProcessPath!);
-            var directory = paths.Data;
-            _logging = KeepShellLogging.Bootstrap(new() { LogsDirectory = Path.Combine(directory, "logs"), FileNamePrefix = "keeppc-" });
-            using (var cli = typeof(App).Assembly.GetManifestResourceStream(ProductInstallation.CliAsset))
-            {
-                if (cli != null || paths.Portable)
-                {
-                    try { BundledCli.Ensure(paths, cli); }
-                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-                    {
-                        _logging.CreateLogger<App>().LogError(ex, "Не удалось распаковать CLI");
-                    }
-                }
-            }
             Themes.WindowsTheme.Register();
             ThemeManager.Register(ThemeManager.DefaultLight);
             ThemeManager.Register(ThemeManager.DefaultDark);
@@ -114,8 +107,23 @@ public partial class App : Application
 
             if (gallery != null || seconds > 0)
                 _temporaryProfile = Directory.CreateTempSubdirectory("keeppc-");
-            _settings = new SettingsStore(Path.Combine(_temporaryProfile?.FullName ?? directory, "monitor.toml"));
-            _services = ConfigureServices(_settings, _logging);
+            Exception? startupError = null;
+            var directory = _temporaryProfile?.FullName;
+            if (directory == null)
+            {
+                using var cli = typeof(App).Assembly.GetManifestResourceStream(ProductInstallation.CliAsset);
+                try { directory = BundledCli.PrepareStartup(Environment.ProcessPath!, cli).Data; }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    startupError = ex;
+                    directory = new InstallationPaths(Environment.ProcessPath!).Data;
+                }
+            }
+            _logging = KeepShellLogging.Bootstrap(new() { LogsDirectory = Path.Combine(directory, "logs"), FileNamePrefix = "keeppc-" });
+            if (startupError != null) _logging.CreateLogger<App>().LogError(startupError, "Не удалось распаковать CLI");
+            _settings = new SettingsStore(Path.Combine(directory, "monitor.toml"));
+            var preview = gallery != null ? new GalleryUpdates() : null;
+            _services = ConfigureServices(_settings, _logging, preview);
             var loader = _services.GetRequiredService<ThemePackLoader>();
             var startupTheme = loader.Restore(_settings) ?? PreferencesViewModel.DefaultTheme;
             loader.RegisterInstalled();
@@ -128,6 +136,8 @@ public partial class App : Application
             _settings.WriteFailed += OnWriteFailed;
             var window = _services.GetRequiredService<MainWindow>();
             MainWindow = window;
+            var banner = _services.GetRequiredService<UpdateBannerModel>();
+            banner.RestartRequested += (_, _) => RestartToUpdate(window);
             _logging.CreateLogger<App>().LogInformation("Запущен монитор KeepPC");
             window.ContentRendered += ReportFirstFrame;
             void ReportFirstFrame(object? sender, EventArgs args)
@@ -139,7 +149,7 @@ public partial class App : Application
             if (gallery != null)
             {
                 var host = new MonitorGallery(window, _services.GetRequiredService<MonitorShellViewModel>(), e.Args[1],
-                    gallery.Pages is ["theme-catalog"]);
+                    gallery.Pages is ["theme-catalog"], preview!);
                 Shutdown(await GalleryRunner.RunAsync(host, gallery));
                 return;
             }
@@ -155,8 +165,8 @@ public partial class App : Application
                     {
                         _logging.CreateLogger<App>().LogWarning(ex, "Не удалось открыть сеанс обновления");
                     }
-                    window.ContentRendered += FinalizeInstallation;
                 }
+                window.ContentRendered += FinalizeInstallation;
             }
             window.Start(remember: seconds == 0);
             if (seconds == 0)
@@ -175,11 +185,44 @@ public partial class App : Application
         }
     }
 
+    private void RestartToUpdate(Window window)
+    {
+        try
+        {
+            if (_session != null && _installer != null)
+            {
+                if (_installer.HasOtherOpenSessions(_session))
+                    _services?.GetRequiredService<ToastHostViewModel>().Show(
+                        "Закройте остальные окна KeepPC и повторите перезапуск. Обновление сохранено.", StatusSeverity.Error);
+                else window.Close();
+                return;
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logging?.CreateLogger<App>().LogWarning(ex, "Не удалось проверить открытые окна KeepPC");
+        }
+        _services?.GetRequiredService<ToastHostViewModel>().Show(
+            "Не удалось проверить открытые окна. Обновление сохранено. Повторите попытку позже.", StatusSeverity.Error);
+    }
+
     private void FinalizeInstallation(object? sender, EventArgs e)
     {
         if (sender is Window window) window.ContentRendered -= FinalizeInstallation;
+        try { BundledCli.FinalizeLegacyMigration(new InstallationPaths(Environment.ProcessPath!)); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logging?.CreateLogger<App>().LogWarning(ex, "Не удалось завершить перенос CLI");
+        }
         try { _installer?.FinalizeInstallation(); }
         catch (Exception ex) { _logging?.CreateLogger<App>().LogWarning(ex, "Не удалось завершить очистку обновления"); }
+        if (_services != null && Environment.GetCommandLineArgs().Contains(UpdateApplier.FinalizeArgument))
+        {
+            var shell = _services.GetRequiredService<MonitorShellViewModel>();
+            var version = _services.GetRequiredService<IUpdateEnvironment>().CurrentVersion;
+            shell.Toasts.Show($"KeepPC обновлён до {version.ToString(3)}", StatusSeverity.Info, null, "Что нового",
+                new CommunityToolkit.Mvvm.Input.RelayCommand(() => shell.NavigateByKey("about")));
+        }
     }
 
     private void OnWriteFailed(object? sender, SettingsWriteFailedEventArgs e)
@@ -207,7 +250,8 @@ public partial class App : Application
         _settings?.Close();
         if (_settings != null) _settings.WriteFailed -= OnWriteFailed;
         _session?.Dispose();
-        if (e.ApplicationExitCode == 0 && _installer != null && _logging != null)
+        if (e.ApplicationExitCode == 0 && _installer != null && _logging != null &&
+            _services?.GetRequiredService<MonitorFeed>().CanApplyUpdate == true)
         {
             var logger = _logging.CreateLogger<App>();
             try { if (_installer.Apply(new ProcessRelauncher(_logging.LoggerFactory.CreateLogger<ProcessRelauncher>()))) _restartForThemes = false; }

@@ -1,0 +1,201 @@
+using System.IO;
+using System.IO.Pipes;
+using System.Text.Json;
+using KeepPC.Core;
+using KeepPC.Monitor;
+
+namespace KeepPC.Tests;
+
+public sealed class HistoryContinuityTests
+{
+    private static readonly TimeSpan Period = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan Retention = TimeSpan.FromSeconds(10);
+    private static readonly HistoryQuery Query = new(0, 3, 0);
+
+    private sealed class Clock : TimeProvider
+    {
+        public long Seconds { get; set; }
+        public override long TimestampFrequency => 1;
+        public override long GetTimestamp() => Seconds;
+    }
+
+    private static LiveSample Sample(DateTimeOffset captured, int interval) =>
+        new(captured, TimeSpan.FromSeconds(interval), new(10, null, null, 8),
+            new(32, 12, 20, 40, 12, null, null), [],
+            [new(10, 0, "private-process", "", false, 1, 1, 1, null, 1, 0, 0, 0, 0)], null, null)
+        {
+            Devices = new([new("adapter", 10, 20, LocalAddress: "10.11.12.13")], [])
+        };
+
+    [Test]
+    public async Task RoundTripPreservesIntervalsKeysAndMonotonicAge()
+    {
+        var clock = new Clock { Seconds = 20 };
+        var old = new SampleHistory(Period, Retention, clock);
+        var captured = DateTimeOffset.UtcNow;
+        old.Append(Sample(captured, 2));
+        clock.Seconds = 22;
+        old.Append(Sample(captured.AddHours(-2), 3));
+        var before = old.Read(Query);
+        var boot = Guid.NewGuid();
+        using var directory = new TempDirectory();
+        string path = Path.Combine(directory.Info.FullName, "checkpoint.json");
+        await old.Capture("test", boot).SaveAsync(path);
+        string contents = await File.ReadAllTextAsync(path);
+        await Assert.That(contents.Contains("private-process", StringComparison.Ordinal)).IsFalse();
+        await Assert.That(contents.Contains("10.11.12.13", StringComparison.Ordinal)).IsFalse();
+
+        clock.Seconds = 26;
+        var resumed = new SampleHistory(Period, Retention, clock);
+        await HistoryCheckpoint.RestoreAsync(path, resumed, "test", boot, CancellationToken.None);
+        await Assert.That(File.Exists(path)).IsFalse();
+        var restored = resumed.Read(Query);
+        await Assert.That(restored.Samples.Select(p => p.Elapsed.TotalSeconds).SequenceEqual([2d, 3d])).IsTrue();
+        await Assert.That(restored.Samples.All(p => p.IsRestored && p.ProcessCount == 1)).IsTrue();
+        await Assert.That(restored.Samples[1].CapturedAtUtc).IsEqualTo(captured.AddHours(-2));
+        await Assert.That(restored.SelectSample(before.SampleKey(2)).Samples.Single().Sequence).IsEqualTo(2L);
+        await Assert.That(resumed.Read(new(5, 3, 0)).Samples.Single().Sequence).IsEqualTo(2L);
+
+        clock.Seconds = 28;
+        resumed.Append(Sample(captured.AddHours(3), 1));
+        var report = resumed.Read(Query);
+        var latest = report.Samples[^1];
+        await Assert.That(latest.StartsCollectorRun && !latest.IsRestored).IsTrue();
+        await Assert.That(latest.Elapsed).IsEqualTo(Period);
+        await Assert.That(latest.SessionElapsed - report.Samples[1].SessionElapsed).IsEqualTo(TimeSpan.FromSeconds(6));
+        await Assert.That(report.SampleKey(latest)).IsNotEqualTo(before.SampleKey(2));
+        await Assert.That(latest.Sequence).IsEqualTo(3L);
+        clock.Seconds = 30;
+        await Assert.That(resumed.Read(Query).Samples[0].Sequence).IsEqualTo(2L);
+    }
+
+    [Test]
+    [Arguments("truncated")]
+    [Arguments("version")]
+    [Arguments("boot")]
+    [Arguments("owner")]
+    [Arguments("sequence")]
+    [Arguments("future")]
+    [Arguments("overflow")]
+    public async Task InvalidCheckpointDoesNotInstallAnyHistory(string defect)
+    {
+        var clock = new Clock { Seconds = 20 };
+        var old = new SampleHistory(Period, Retention, clock);
+        old.Append(Sample(DateTimeOffset.UtcNow, 1));
+        clock.Seconds++;
+        old.Append(Sample(DateTimeOffset.UtcNow, 1));
+        var boot = Guid.NewGuid();
+        var checkpoint = old.Capture("test", boot);
+        checkpoint = defect switch
+        {
+            "version" => checkpoint with { Version = 0 },
+            "boot" => checkpoint with { Boot = Guid.NewGuid() },
+            "owner" => checkpoint with { Owner = "other" },
+            "sequence" => checkpoint with { Samples = [checkpoint.Samples[0], checkpoint.Samples[1] with { Sequence = 1 }] },
+            "future" => checkpoint with { SavedTimestamp = 99 },
+            _ => checkpoint
+        };
+        using var directory = new TempDirectory();
+        string path = Path.Combine(directory.Info.FullName, "checkpoint.json");
+        await checkpoint.SaveAsync(path);
+        if (defect == "truncated") await File.WriteAllTextAsync(path, "{");
+        if (defect == "overflow")
+        {
+            string json = await File.ReadAllTextAsync(path);
+            await File.WriteAllTextAsync(path, json.Replace("\"ProcessorTimePct\":10",
+                "\"ProcessorTimePct\":1e309", StringComparison.Ordinal));
+        }
+
+        var resumed = new SampleHistory(Period, Retention, clock);
+        Func<Task> restore = async () => await HistoryCheckpoint.RestoreAsync(path, resumed, "test", boot, CancellationToken.None);
+        if (defect is "truncated" or "overflow") await Assert.That(restore).Throws<JsonException>();
+        else await Assert.That(restore).Throws<InvalidDataException>();
+        await Assert.That(resumed.Read(Query).LastSequence).IsEqualTo(0L);
+        await Assert.That(File.Exists(path)).IsTrue();
+    }
+
+    [Test]
+    public async Task OnlyOwnerCanSaveAndConsumeAndReaderCloseLeavesOwnerRunning()
+    {
+        string name = $"KeepPC-tests-{Guid.NewGuid():N}";
+        var owner = new MonitorSession(name);
+        var reader = new MonitorSession(name);
+        using var directory = new TempDirectory();
+        string path = Path.Combine(directory.Info.FullName, "checkpoint.json");
+        using var stop = new CancellationTokenSource();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        Task<long> run = owner.RunCollectorAsync(Period, Retention, null, stop.Token, Observe);
+        string key;
+        try
+        {
+            await Assert.That(owner.ArmHistoryForUpdate(path)).IsTrue();
+            await Assert.That(reader.ArmHistoryForUpdate(path)).IsFalse();
+            await Assert.That(() => reader.RunCollectorAsync(Period, Retention, null, stop.Token, Observe,
+                restoreHistoryPath: path)).Throws<MonitorBusyException>();
+            await using (var pipe = new NamedPipeClientStream(".", name, PipeDirection.InOut, PipeOptions.Asynchronous))
+            {
+                await pipe.ConnectAsync(timeout.Token);
+                await pipe.WriteAsync(new byte[1], timeout.Token);
+            }
+            HistoryReport report;
+            do
+            {
+                report = await reader.ReadAsync(Query, timeout.Token);
+            } while (report.Samples.Count == 0);
+            key = report.SampleKey(report.Samples.Single());
+            await Assert.That(run.IsCompleted).IsFalse();
+            await Assert.That(File.Exists(path)).IsFalse();
+        }
+        finally
+        {
+            await stop.CancelAsync();
+            await run;
+        }
+
+        await Assert.That(File.Exists(path)).IsTrue();
+        var reports = new List<HistoryReport>();
+        await owner.RunCollectorAsync(Period, Retention, 1, timeout.Token, Observe, reports.Add,
+            restoreHistoryPath: path);
+        await Assert.That(File.Exists(path)).IsFalse();
+        var recovered = reports[0].Samples.Single();
+        await Assert.That(reports[0].LatestProcesses).IsNull();
+        await Assert.That(reports[0].SampleKey(recovered)).IsEqualTo(key);
+        await Assert.That(reports[1].Samples.Single().StartsCollectorRun).IsTrue();
+        await Assert.That(reports[1].LatestProcesses!.Count).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task PreservesRejectedCheckpointAndAllowsNextSave()
+    {
+        var host = new MonitorSession($"KeepPC-tests-{Guid.NewGuid():N}");
+        using var directory = new TempDirectory();
+        using var stop = new CancellationTokenSource();
+        string path = Path.Combine(directory.Info.FullName, "checkpoint.json");
+        await File.WriteAllTextAsync(path, "{}");
+        var errors = new List<Exception>();
+        await host.RunCollectorAsync(Period, Retention, null, stop.Token, Observe, _ =>
+        {
+            if (!host.ArmHistoryForUpdate(path)) throw new InvalidOperationException();
+            stop.Cancel();
+        }, restoreHistoryPath: path, onHistoryError: errors.Add);
+
+        await Assert.That(errors.Count).IsEqualTo(1);
+        await Assert.That(errors[0] is JsonException).IsTrue();
+        var rejected = directory.Info.GetFiles("*.rejected").Single();
+        string contents = await File.ReadAllTextAsync(rejected.FullName);
+        await Assert.That(contents).IsEqualTo("{}");
+        await Assert.That(File.Exists(path)).IsTrue();
+    }
+
+    private static IEnumerable<LiveSample> Observe(TimeSpan period, CancellationToken token)
+    {
+        yield return Sample(DateTimeOffset.UtcNow, (int)period.TotalSeconds);
+        token.WaitHandle.WaitOne();
+    }
+
+    private sealed class TempDirectory : IDisposable
+    {
+        internal DirectoryInfo Info { get; } = Directory.CreateTempSubdirectory("KeepPC-history-");
+        public void Dispose() => Info.Delete(recursive: true);
+    }
+}

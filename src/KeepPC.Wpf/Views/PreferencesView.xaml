@@ -96,11 +96,11 @@
          <TextBlock Text="{Binding Title}" TextAlignment="Center" TextWrapping="Wrap"/>
         </DataTemplate></ListBox.ItemTemplate>
        </views:RequiredSegments>
-       <Button Margin="0,12,0,6" Content="Проверить сейчас" Command="{Binding CheckNowCommand}"/>
+       <Button Margin="0,12,0,6" Content="Проверить сейчас" Command="{Binding DataContext.Banner.CheckForUpdateCommand, RelativeSource={RelativeSource AncestorType=Window}}"/>
        <TextBlock Text="{Binding LastCheckText}" TextWrapping="Wrap"/>
        <Button Command="{Binding ResetSkippedCommand}" Content="Вернуть пропущенную версию" Visibility="{Binding HasSkippedVersion, Converter={StaticResource BoolToVisibility}}"/>
       </StackPanel>
-      <TextBlock TextWrapping="Wrap" Margin="0,12" Text="Обновления доступны в готовых выпусках KeepPC. После загрузки закройте окно для установки. Перед закрытием сохраните нужную историю. CLI рядом с окном обновляется вместе с ним."/>
+      <TextBlock TextWrapping="Wrap" Margin="0,12" Text="KeepPC и CLI обновляются вместе. После загрузки можно перезапустить приложение или установить обновление при выходе."/>
       <Button Content="Выпуски и CLI на GitHub" Command="{Binding OpenReleasesCommand}"/>
      </StackPanel>
     </HeaderedContentControl>

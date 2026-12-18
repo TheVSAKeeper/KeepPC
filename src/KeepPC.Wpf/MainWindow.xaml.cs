@@ -32,6 +32,9 @@ public partial class MainWindow : Window
 
     internal MonitorFeed Feed => _feed;
 
+    private void FitUpdateLabel(object sender, SizeChangedEventArgs e) =>
+        ((System.Windows.Controls.DockPanel)sender).Tag = e.NewSize.Width < 42 * FontSize ? Visibility.Collapsed : Visibility.Visible;
+
     internal void Start(bool remember)
     {
         _saveBounds = remember;
@@ -62,15 +65,31 @@ public partial class MainWindow : Window
 
     protected override async void OnClosing(CancelEventArgs e)
     {
-        if (_watch is { IsCompleted: false })
+        if (_watch != null)
         {
             e.Cancel = true;
             if (_closing) return;
             _closing = true;
-            _stop.Cancel();
-            await _updates.CancelPendingDownloadsAsync();
-            await _watch;
-            await Dispatcher.InvokeAsync(Close);
+            PendingUpdate? prepared = null;
+            try
+            {
+                if (_saveBounds && _updates.IsUpdatable && _updates.PreparedUpdate == null)
+                    _updates.RestorePending();
+                prepared = _saveBounds && _updates.IsUpdatable ? _updates.PreparedUpdate : null;
+                if (prepared != null) _feed.ArmUpdateShutdown();
+            }
+            catch (Exception ex) { _feed.ReportShutdownError(ex); }
+            try
+            {
+                await Task.WhenAll(_watch, _stop.CancelAsync(), _updates.CancelPendingDownloadsAsync());
+                if (prepared != null) _feed.CompleteUpdateShutdown(prepared == _updates.PreparedUpdate);
+            }
+            catch (Exception ex) { _feed.ReportShutdownError(ex); }
+            await Dispatcher.InvokeAsync(() =>
+            {
+                _watch = null;
+                Close();
+            });
             return;
         }
         if (_saveBounds && _shell.Preferences.RememberPosition) WindowPlacement.Save(this, _settings, Placement);

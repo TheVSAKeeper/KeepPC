@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.IO.Pipes;
 using System.Security.Principal;
 using System.Text.Json;
+using KeepPC.Core;
 using KeepPC.Windows;
 
 namespace KeepPC.Monitor;
@@ -13,10 +14,18 @@ public sealed class MonitorSession
     // Negotiated via SupportsWindowQuery. Normal requests always use a nonnegative PID.
     private const int WindowPid = -1;
     private readonly string _name;
+    private readonly Func<TimeSpan, CancellationToken, IEnumerable<LiveSample>> _observe;
+    private readonly Lock _ownerGate = new();
+    private bool _ownsCollector;
+    private string? _checkpointPath;
 
     public MonitorSession() : this(CurrentName()) { }
 
-    internal MonitorSession(string name) => _name = name;
+    internal MonitorSession(string name, Func<TimeSpan, CancellationToken, IEnumerable<LiveSample>>? observe = null)
+    {
+        _name = name;
+        _observe = observe ?? WindowsSampler.Observe;
+    }
 
     private static string CurrentName()
     {
@@ -25,8 +34,31 @@ public sealed class MonitorSession
         return $"KeepPC-v1-{identity.User!.Value}-{process.SessionId}";
     }
 
-    public async Task<long> RunAsync(TimeSpan period, TimeSpan retention, int? count, CancellationToken token,
-        Action<HistoryReport>? onSample = null, Func<int>? rankingSize = null)
+    public bool ArmHistoryForUpdate(string path)
+    {
+        lock (_ownerGate)
+        {
+            if (!_ownsCollector) return false;
+            _checkpointPath = Path.GetFullPath(path);
+            return true;
+        }
+    }
+
+    public void DisarmHistoryForUpdate()
+    {
+        lock (_ownerGate) _checkpointPath = null;
+    }
+
+    public Task<long> RunAsync(TimeSpan period, TimeSpan retention, int? count, CancellationToken token,
+        Action<HistoryReport>? onSample = null, Func<int>? rankingSize = null,
+        string? restoreHistoryPath = null, Action<Exception>? onHistoryError = null, Action? onHistorySaved = null) =>
+        RunCollectorAsync(period, retention, count, token, _observe, onSample, rankingSize,
+            restoreHistoryPath, onHistoryError, onHistorySaved);
+
+    internal async Task<long> RunCollectorAsync(TimeSpan period, TimeSpan retention, int? count, CancellationToken token,
+        Func<TimeSpan, CancellationToken, IEnumerable<LiveSample>> observe, Action<HistoryReport>? onSample = null,
+        Func<int>? rankingSize = null, string? restoreHistoryPath = null, Action<Exception>? onHistoryError = null,
+        Action? onHistorySaved = null)
     {
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(period, TimeSpan.Zero);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(retention, TimeSpan.Zero);
@@ -34,13 +66,60 @@ public sealed class MonitorSession
         token.ThrowIfCancellationRequested();
         using var owner = new Mutex(false, _name, out bool created);
         if (!created) throw new MonitorBusyException();
-        using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(token);
+        lock (_ownerGate) _ownsCollector = true;
         var history = new SampleHistory(period, retention, TimeProvider.System);
+        string? checkpoint;
+        long completed;
+        try
+        {
+            if (restoreHistoryPath != null)
+            {
+                await ReportHistoryErrorAsync(() => HistoryCheckpoint.RestoreForCollectorAsync(
+                    Path.GetFullPath(restoreHistoryPath), history, _name, token), onHistoryError).ConfigureAwait(false);
+                var restored = history.Read(new HistoryQuery(0, rankingSize?.Invoke() ?? 3, 0));
+                if (restored.Samples.Count > 0) onSample?.Invoke(restored);
+            }
+            completed = await CollectAsync(history, period, count, token, observe, onSample, rankingSize).ConfigureAwait(false);
+        }
+        finally
+        {
+            lock (_ownerGate)
+            {
+                _ownsCollector = false;
+                checkpoint = _checkpointPath;
+                _checkpointPath = null;
+            }
+        }
+
+        if (checkpoint != null && token.IsCancellationRequested)
+            await ReportHistoryErrorAsync(async () =>
+            {
+                await history.Capture(_name, WindowsBoot.GetIdentifier()).SaveAsync(checkpoint).ConfigureAwait(false);
+                onHistorySaved?.Invoke();
+            }, onHistoryError).ConfigureAwait(false);
+        return completed;
+    }
+
+    private static async Task ReportHistoryErrorAsync(Func<Task> operation, Action<Exception>? onError)
+    {
+        try { await operation().ConfigureAwait(false); }
+        catch (Exception ex) when (onError != null && ex is IOException or InvalidDataException or
+            UnauthorizedAccessException or JsonException or ArgumentException or NotSupportedException)
+        {
+            onError(ex);
+        }
+    }
+
+    private async Task<long> CollectAsync(SampleHistory history, TimeSpan period, int? count, CancellationToken token,
+        Func<TimeSpan, CancellationToken, IEnumerable<LiveSample>> observe, Action<HistoryReport>? onSample,
+        Func<int>? rankingSize)
+    {
+        using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(token);
         var server = ServeAsync(history, lifetime.Token);
         long completed = 0;
         var sampler = Task.Run(() =>
         {
-            foreach (var sample in WindowsSampler.Observe(period, lifetime.Token))
+            foreach (var sample in observe(period, lifetime.Token))
             {
                 if (lifetime.IsCancellationRequested) break;
                 history.Append(sample);
@@ -124,7 +203,7 @@ public sealed class MonitorSession
         var query = compact ? new HistoryQuery(seconds, top, WindowPid) : new HistoryQuery(seconds, int.MaxValue, 0);
         var report = await RequestAsync(query, token).ConfigureAwait(false);
         if (report.Samples.Count == 0) return report;
-        var entries = report.Samples[^1].TopMemory;
+        var entries = report.Samples[^1].IsRestored ? null : report.Samples[^1].TopMemory;
         // Older collectors only support one common limit for all rankings.
         var samples = compact ? report.Samples.ToArray() : report.Samples.Select(point => point with
         {
@@ -135,7 +214,7 @@ public sealed class MonitorSession
             TopGraphics = point.TopGraphics.ToDictionary(pair => pair.Key, pair => pair.Value.Take(top).ToArray()),
             TopIo = point.TopIo.Take(top).ToArray()
         }).ToArray();
-        if (compact) samples[^1] = samples[^1] with { TopMemory = entries.Take(top).ToArray() };
+        if (compact && entries != null) samples[^1] = samples[^1] with { TopMemory = entries.Take(top).ToArray() };
         return report with { Samples = samples, LatestProcesses = entries };
     }
 

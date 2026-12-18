@@ -478,7 +478,7 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
     private void Copy()
     {
         if (!CanCopy) return;
-        var command = agent.ForSample(_report!.SampleKey(Point!.Sequence));
+        var command = agent.ForSample(_report!.SampleKey(Point!));
         _feedback = command == null ? "Не найден CLI этой установки KeepPC" : clipboard.TrySetText(command)
             ? "Команда скопирована" : "Буфер обмена занят. Повторите копирование.";
         OnPropertyChanged(nameof(Footer));
