@@ -185,7 +185,7 @@ public static class Win32
         uint bufSize,
         out uint bytesNeeded);
 
-    internal static Dictionary<int, (int ParentPid, int Threads)> GetProcessParentMap()
+    public static Dictionary<int, (int ParentPid, int Threads)> GetProcessParentMap()
     {
         var map = new Dictionary<int, (int, int)>();
         var snap = CreateToolhelp32Snapshot(Th32csSnapProcess, 0);

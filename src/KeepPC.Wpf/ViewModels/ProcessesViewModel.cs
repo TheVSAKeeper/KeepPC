@@ -5,32 +5,13 @@ using CommunityToolkit.Mvvm.Input;
 using KeepPC.Core;
 using KeepPC.Monitor;
 using KeepShell.Bootstrap;
-using System.Windows.Media;
 
 namespace KeepPC.Wpf.ViewModels;
-
-public sealed record ProcessRow(string Name, string? Pid, double? Cpu, double? Memory, double? Io,
-    string? Group = null, bool Expanded = false, bool Child = false)
-{
-    public DateTimeOffset? StartedAtUtc { get; init; }
-    public ProcessInstance? Instance { get; init; }
-    public bool Pinned { get; init; }
-    public bool Compared { get; init; }
-    public bool CanClose { get; init; }
-    public double CpuBar { get; init; }
-    public double MemoryBar { get; init; }
-    public double IoBar { get; init; }
-    public string? ExpandLabel => Group == null ? null : $"{(Expanded ? "Свернуть" : "Развернуть")} группу {Name}";
-    public bool Heading => Memory == null;
-    public string? CpuText => Heading ? null : Cpu is null ? "—" : $"{Cpu:0.#} %";
-    public ImageSource? Icon { get; init; }
-    public IReadOnlyList<ProcessCell> Cells { get; init; } = [];
-    public IReadOnlyList<ProcessLiveEntry> Members { get; init; } = [];
-}
 
 public sealed partial class ProcessesViewModel : ObservableObject
 {
     private IReadOnlyList<ProcessLiveEntry> _entries = [];
+    private IReadOnlyDictionary<int, string[]> _titles = new Dictionary<int, string[]>();
     private IReadOnlySet<int> _windows = new HashSet<int>();
     private readonly HashSet<string> _expanded = new(StringComparer.OrdinalIgnoreCase);
     public ProcessTotals Totals { get; private set; } = new("—", "—", "—", "—", "—");
@@ -107,7 +88,7 @@ public sealed partial class ProcessesViewModel : ObservableObject
         _descending ? ListSortDirection.Descending : ListSortDirection.Ascending;
 
     public void Display(IReadOnlyList<ProcessLiveEntry> entries, HistoryPoint point, IReadOnlySet<int> windows,
-        IReadOnlyDictionary<int, ProcessDetail>? details = null)
+        IReadOnlyDictionary<int, ProcessDetail>? details = null, IReadOnlyDictionary<int, string[]>? titles = null)
     {
         if (Paused) return;
         _details = details ?? new Dictionary<int, ProcessDetail>();
@@ -117,6 +98,7 @@ public sealed partial class ProcessesViewModel : ObservableObject
         _entries = entries;
         UpdateHeaders();
         _windows = windows;
+        _titles = titles ?? new Dictionary<int, string[]>();
         _time = point.CapturedAtUtc.LocalDateTime.ToString("HH:mm:ss");
         var before = (_selection.PinCount, _selection.Count, _selection.LiveCount);
         _selection.Reconcile(entries);
@@ -232,7 +214,7 @@ public sealed partial class ProcessesViewModel : ObservableObject
                 next = next with { Cells = cells, Members = [] };
             }
             if (i == Rows.Count) Rows.Add(next);
-            else if (Rows[i] with { Cells = next.Cells } != next || !Rows[i].Cells.SequenceEqual(next.Cells)) Rows[i] = next;
+            else if (Rows[i] with { Cells = next.Cells, Windows = next.Windows } != next || !Rows[i].Cells.SequenceEqual(next.Cells) || !Rows[i].Windows.SequenceEqual(next.Windows)) Rows[i] = next;
         }
         Status = PinnedOnly && _selection.PinCount == 0
             ? "Снимите фильтр и выберите «Закрепить» в меню строки"
@@ -266,10 +248,14 @@ public sealed partial class ProcessesViewModel : ObservableObject
     {
         var first = group[0];
         bool many = group.Length > 1;
+        string? expand = many ? first.Name : _titles.ContainsKey(first.Pid) ? $"window:{first.Pid}:{first.StartedAtUtc?.UtcTicks}" : null;
+        bool expanded = expand != null && _expanded.Contains(expand);
         return new(many ? $"{first.Name} ({group.Length})" : first.Name, many ? null : first.Pid.ToString(),
             Cpu(group), group.Sum(p => p.WorkingSetMb), Io(group),
-            many ? first.Name : null, many && _expanded.Contains(first.Name))
+            expand, expanded)
         {
+            Entry = many ? null : first,
+            Windows = !many && expanded ? _titles[first.Pid] : [],
             Instance = many ? null : ProcessInstance.From(first),
             Pinned = !many && _selection.Pinned(first),
             Compared = !many && ProcessInstance.From(first) is { } key && _selection.Compared(key),
@@ -375,8 +361,10 @@ public sealed partial class ProcessesViewModel : ObservableObject
         {
             bool commands = !Comparing && VisibleColumns.Any(c => c.Key == "Command");
             bool accounting = !Comparing && VisibleColumns.Any(c => c.Key is "Power" or "Trend" or "Status");
-            var details = await Task.Run(() => _reader.Read(entries, commands, accounting));
-            if (NeedsSample) Display(entries, point, WindowOwners.Read(), details);
+            bool titles = !Comparing;
+            var (details, windows) = await Task.Run(() => (_reader.Read(entries, commands, accounting),
+                titles ? WindowOwners.Read(entries) : new Dictionary<int, string[]>()));
+            if (NeedsSample) Display(entries, point, windows.Keys.ToHashSet(), details, windows);
         }
         finally { _reading = false; }
     }

@@ -167,8 +167,9 @@
     <DataTemplate>
      <Grid x:Name="RowGrid" MinHeight="31" ContextMenuOpening="OpenProcess" PreviewMouseLeftButtonDown="SelectComparison">
       <Grid.ContextMenu><ContextMenu/></Grid.ContextMenu>
+      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
       <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-      <Border x:Name="Stripe" Grid.ColumnSpan="2" Background="Transparent"/>
+      <Border x:Name="Stripe" Grid.ColumnSpan="2" Grid.RowSpan="2" Background="Transparent"/>
       <ItemsControl x:Name="Tint" Grid.Column="1" ItemsSource="{Binding Cells}" ItemsPanel="{StaticResource HorizontalColumns}">
        <ItemsControl.ItemTemplate>
         <DataTemplate>
@@ -188,7 +189,15 @@
         </DataTemplate>
        </ItemsControl.ItemTemplate>
       </ItemsControl>
-      <DockPanel x:Name="Identity">
+      <ItemsControl Grid.Row="1" Grid.ColumnSpan="2" ItemsSource="{Binding Windows}" Margin="32,0,8,0">
+       <ItemsControl.ItemTemplate><DataTemplate>
+        <DockPanel Margin="0,3,0,5">
+         <ks:VectorIcon Kind="AppWindow" Width="15" Height="15" Margin="0,0,8,0" Foreground="{DynamicResource Accent.Text}"/>
+         <TextBlock Text="{Binding}" ToolTip="{Binding}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Fg.Secondary}"/>
+        </DockPanel>
+       </DataTemplate></ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <DockPanel x:Name="Identity" MinHeight="{Binding MinHeight, ElementName=RowGrid}">
        <Button x:Name="Expand" Background="Transparent" BorderThickness="0" Width="24" MinHeight="22" Padding="0" ToolTip="{Binding ExpandLabel}" AutomationProperties.Name="{Binding ExpandLabel, TargetNullValue=''}"
                Command="{Binding DataContext.ExpandCommand, RelativeSource={RelativeSource AncestorType=ListBox}}" CommandParameter="{Binding Group}">
         <ks:VectorIcon x:Name="Disclosure" Width="13" Height="13" VerticalAlignment="Center" HorizontalAlignment="Center"

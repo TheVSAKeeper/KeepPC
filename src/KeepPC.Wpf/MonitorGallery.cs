@@ -83,7 +83,10 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
             {
                 var entry = (entries.FirstOrDefault() ?? new KeepPC.Core.ProcessLiveEntry(40000, 0, "Studio", "", false, 0, 0, 0, null, 0, 0, 0, 0, 0)) with { ParentName = "Explorer", ParentPid = 100, ParentAlive = true };
                 string? path = item.Name == "properties" ? @"C:\Program Files\Example Studio\Application\Studio.exe" : null;
-                var properties = new Views.ProcessPropertiesWindow(window, entry, path, path == null ? null : "Нет");
+                var profile = path == null ? new ProcessProfile(null, null, null, [], [], false) :
+                    new ProcessProfile(path, "Нет", new(null, "Example Software", "Studio Editor", "3.1"),
+                        ["Session  ·  PID 80", "Explorer  ·  PID 100"], ["Renderer  ·  PID 40100", "Worker  ·  PID 40200"], true);
+                var properties = new Views.ProcessPropertiesWindow(window, entry, profile);
                 properties.Show();
                 try
                 {
@@ -109,8 +112,9 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
             }
             var details = await Task.Run(() => _details.Read(entries, false, true));
             var page = shell.Processes;
-            page.Display(entries, point, entries.Take(2).Select(p => p.Pid).ToHashSet(), details);
-            if (item.Name == "expanded" && page.Rows.FirstOrDefault(row => row.Group != null)?.Group is { } group)
+            var windows = entries.Take(2).ToDictionary(e => e.Pid, e => new[] { $"Project.txt – {e.Name}", $"Notes.txt – {e.Name}" });
+            page.Display(entries, point, windows.Keys.ToHashSet(), details, windows);
+            if (item.Name == "expanded" && page.Rows.FirstOrDefault(row => row.Entry != null && row.Group != null)?.Group is { } group)
                 page.ExpandCommand.Execute(group);
             if (item.Name is "pinned" or "compare" or "differences" or "comparison-options" or "comparison-waiting")
             {

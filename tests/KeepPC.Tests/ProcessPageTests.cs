@@ -17,6 +17,21 @@ public sealed class ProcessPageTests
     { Devices = new([new("Ethernet", 400, 600, true), new("Wi-Fi", 2000, 0, false)], []) };
 
     [Test]
+    public async Task ExpandedDocumentTitlesStayWithTheirProcessInstance()
+    {
+        var entry = Entry(8, "Editor") with { StartedAtUtc = DateTimeOffset.UnixEpoch };
+        var page = new ProcessesViewModel { Grouped = false };
+        var titles = new Dictionary<int, string[]> { [8] = ["Notes.txt", "Example.txt"] };
+        page.Display([entry], Point, new HashSet<int> { 8 }, titles: titles);
+        var row = page.Rows.Single();
+        await Assert.That(row.Entry).IsEqualTo(entry);
+        page.ExpandCommand.Execute(row.Group);
+        await Assert.That(page.Rows.Single().Windows.Count).IsEqualTo(2);
+        page.Display([entry with { StartedAtUtc = DateTimeOffset.UnixEpoch.AddSeconds(5) }], Point, new HashSet<int> { 8 }, titles: titles);
+        await Assert.That(page.Rows.Single().Windows.Count).IsEqualTo(0);
+    }
+
+    [Test]
     public async Task PinsFollowLifetimeAcrossSortSearchAndReopening()
     {
         var settings = new KeepShell.Testing.MemorySettings();

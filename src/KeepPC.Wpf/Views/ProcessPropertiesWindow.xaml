@@ -1,28 +1,63 @@
 <Window x:Class="KeepPC.Wpf.Views.ProcessPropertiesWindow"
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
- Title="Свойства процесса" WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
- Width="480" Height="520" FontSize="{DynamicResource Font.Size.Button}" MinWidth="320" MinHeight="260"
- Background="{DynamicResource Bg.Base}" Foreground="{DynamicResource Fg.Primary}">
- <DockPanel Margin="18,14">
-  <Button DockPanel.Dock="Bottom" HorizontalAlignment="Right" Style="{StaticResource Monitor.Button}"
-          IsCancel="True" Content="Закрыть" Margin="0,10,0,0" Click="CloseWindow"/>
+ xmlns:ks="https://schemas.keepshell.dev/wpf" xmlns:local="clr-namespace:KeepPC.Wpf"
+ Style="{StaticResource StyledDialog.Window}" Title="Свойства процесса" WindowStartupLocation="CenterOwner"
+ ShowInTaskbar="False" Width="570" Height="685" MinWidth="340" MinHeight="320" ResizeMode="CanResize">
+ <Window.Resources>
+  <Style x:Key="Section" TargetType="TextBlock">
+   <Setter Property="FontWeight" Value="SemiBold"/>
+   <Setter Property="Margin" Value="0,14,0,6"/>
+   <Setter Property="FontSize" Value="{DynamicResource Font.Size.L}"/>
+  </Style>
+  <Style x:Key="Group" TargetType="Border">
+   <Setter Property="Background" Value="{DynamicResource Bg.Surface}"/>
+   <Setter Property="BorderBrush" Value="{DynamicResource Border.Subtle}"/>
+   <Setter Property="BorderThickness" Value="1"/>
+   <Setter Property="CornerRadius" Value="{DynamicResource Radius.S}"/>
+   <Setter Property="Padding" Value="10,7"/>
+  </Style>
+ </Window.Resources>
+ <DockPanel Margin="16,12">
+  <DockPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
+   <Button DockPanel.Dock="Right" Style="{StaticResource Monitor.Button}" IsCancel="True" Content="Закрыть" Click="CloseWindow"/>
+   <TextBlock x:Name="Status" Style="{StaticResource Monitor.Sub}" TextWrapping="Wrap" Margin="0,0,8,0"/>
+  </DockPanel>
   <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-   <StackPanel Margin="0,0,8,0">
-    <TextBlock Text="{Binding Name}" Style="{DynamicResource TextBlock.Heading}" TextWrapping="Wrap"/>
-    <TextBlock Text="{Binding Pid, StringFormat=PID {0}}" Style="{StaticResource Monitor.Sub}"/>
-    <TextBlock Text="Путь к исполняемому файлу" Margin="0,14,0,5" FontWeight="SemiBold"/>
-    <TextBox x:Name="ImagePath" AutomationProperties.Name="Путь к исполняемому файлу"
-             IsReadOnly="True" TextWrapping="Wrap" Padding="8,6" Background="{DynamicResource Bg.Surface}"
-             Foreground="{DynamicResource Fg.Primary}" BorderBrush="{DynamicResource Border.Subtle}"/>
-    <TextBlock Text="Родительский процесс" Margin="0,14,0,3" Style="{StaticResource Monitor.Sub}"/>
-    <TextBlock x:Name="ParentProcess" TextWrapping="Wrap"/>
-    <TextBlock Text="Время запуска" Margin="0,12,0,3" Style="{StaticResource Monitor.Sub}"/>
-    <TextBlock x:Name="Started" TextWrapping="Wrap"/>
-    <TextBlock Text="Изоляция" Margin="0,12,0,3" Style="{StaticResource Monitor.Sub}"/>
-    <TextBlock x:Name="Isolation"/>
-    <TextBlock Text="На момент замера" Margin="0,12,0,3" Style="{StaticResource Monitor.Sub}"/>
-    <TextBlock x:Name="Statistics" TextWrapping="Wrap"/>
+   <StackPanel Margin="0,0,6,0">
+    <DockPanel>
+     <Grid Width="38" Height="38" Margin="0,0,12,0">
+      <ks:VectorIcon x:Name="Fallback" Kind="AppWindow" Foreground="{DynamicResource Accent.Text}"/>
+      <Image x:Name="AppIcon"/>
+     </Grid>
+     <StackPanel>
+      <TextBlock Text="{Binding Name}" Style="{DynamicResource TextBlock.Heading}" TextWrapping="Wrap"/>
+      <TextBlock x:Name="Identity" Foreground="{DynamicResource Fg.Secondary}" TextWrapping="Wrap"/>
+      <TextBlock x:Name="Product" Style="{StaticResource Monitor.Sub}" TextWrapping="Wrap"/>
+     </StackPanel>
+    </DockPanel>
+    <TextBlock Text="Расположение файла" Style="{StaticResource Section}"/>
+    <TextBox x:Name="ImagePath" AutomationProperties.Name="Путь к исполняемому файлу" IsReadOnly="True" TextWrapping="Wrap"
+             Padding="8,6" Background="{DynamicResource Bg.Surface}" Foreground="{DynamicResource Fg.Primary}" BorderBrush="{DynamicResource Border.Subtle}"/>
+    <TextBlock Text="Дерево процессов" Style="{StaticResource Section}"/>
+    <Border Style="{StaticResource Group}">
+     <StackPanel>
+      <TextBlock x:Name="ParentAtSample" Style="{StaticResource Monitor.Sub}" TextWrapping="Wrap"/>
+      <StackPanel x:Name="Tree" Margin="0,4,0,0"/>
+     </StackPanel>
+    </Border>
+    <TextBlock Text="Ресурсы на момент замера" Style="{StaticResource Section}"/>
+    <ItemsControl x:Name="Statistics">
+     <ItemsControl.ItemsPanel><ItemsPanelTemplate><local:CardPanel FontSize="{DynamicResource Font.Size.L}"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+     <ItemsControl.ItemTemplate><DataTemplate>
+      <Border Style="{StaticResource Group}" Margin="0,0,4,4">
+       <StackPanel>
+        <TextBlock Text="{Binding Title}" Style="{StaticResource Monitor.Sub}" TextWrapping="Wrap"/>
+        <TextBlock Text="{Binding Value}" FontSize="{DynamicResource Font.Size.L}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+       </StackPanel>
+      </Border>
+     </DataTemplate></ItemsControl.ItemTemplate>
+    </ItemsControl>
    </StackPanel>
   </ScrollViewer>
  </DockPanel>

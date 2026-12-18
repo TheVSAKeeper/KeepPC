@@ -48,6 +48,10 @@ public sealed class ResourceTests
         var started = new DateTimeOffset(current.StartTime);
         await Assert.That(ProcessDetails.Location(entry with { StartedAtUtc = started.AddSeconds(-1) }).Path).IsNull();
         await Assert.That(ProcessDetails.Location(entry with { StartedAtUtc = started }).Path).IsEqualTo(Environment.ProcessPath);
+        await Assert.That(ProcessProfile.Read(entry with { StartedAtUtc = started }).Live).IsTrue();
+        var reused = ProcessProfile.Read(entry with { StartedAtUtc = started.AddSeconds(-1) });
+        await Assert.That(reused.Live).IsFalse();
+        await Assert.That(reused.Children.Count).IsEqualTo(0);
     }
 
     [Test]

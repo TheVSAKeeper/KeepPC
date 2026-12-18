@@ -17,7 +17,7 @@ public sealed record ProcessDetail(ImageSource? Icon, string? Publisher, string?
 
 internal sealed class ProcessDetails
 {
-    private sealed record FileInfoEntry(ImageSource? Icon, string? Publisher);
+    internal sealed record FileInfoEntry(ImageSource? Icon, string? Publisher, string? Description, string? Version);
     private sealed record Identity(string? Path, string? Command, string? Isolation);
     private Dictionary<(int, long), Identity> _identities = [];
     private Dictionary<string, FileInfoEntry> _files = new(StringComparer.OrdinalIgnoreCase);
@@ -76,10 +76,10 @@ internal sealed class ProcessDetails
         return result;
     }
 
-    private static FileInfoEntry Load(string path)
+    internal static FileInfoEntry Load(string path)
     {
         ImageSource? icon = null;
-        string? publisher = null;
+        FileVersionInfo? info = null;
         try
         {
             if (ExtractIconExW(path, 0, 0, out var handle, 1) == 1 && handle != 0)
@@ -91,10 +91,17 @@ internal sealed class ProcessDetails
                 }
                 finally { DestroyIcon(handle); }
             }
-            publisher = FileVersionInfo.GetVersionInfo(path).CompanyName;
+            info = FileVersionInfo.GetVersionInfo(path);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Win32Exception or ArgumentException or COMException or InvalidOperationException or NotSupportedException) { }
-        return new(icon, publisher);
+        return new(icon, info?.CompanyName, info?.FileDescription, info?.FileVersion);
+    }
+
+    internal static bool Matches(ProcessLiveEntry entry)
+    {
+        if (entry.StartedAtUtc is not { } started || started < DateTimeOffset.FromFileTime(0)) return false;
+        using var handle = OpenProcess(0x1000, false, entry.Pid);
+        return !handle.IsInvalid && GetProcessTimes(handle, out var start, out _, out _, out _) && start == started.ToFileTime();
     }
 
     internal static (string? Path, string? Isolation) Location(ProcessLiveEntry entry)
