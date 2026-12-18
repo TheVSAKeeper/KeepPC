@@ -17,6 +17,64 @@
    <Setter Property="CornerRadius" Value="{DynamicResource Radius.S}"/>
    <Setter Property="Padding" Value="10,7"/>
   </Style>
+  <Style x:Key="Branch" TargetType="Expander" BasedOn="{StaticResource Expander.Section}">
+   <Setter Property="Template">
+    <Setter.Value>
+     <ControlTemplate TargetType="Expander">
+      <StackPanel>
+       <ToggleButton IsChecked="{Binding IsExpanded, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"
+                     AutomationProperties.Name="{Binding Header.Text, RelativeSource={RelativeSource TemplatedParent}}"
+                     Cursor="Hand" FocusVisualStyle="{StaticResource Inputs.FocusVisual}">
+        <ToggleButton.Template>
+         <ControlTemplate TargetType="ToggleButton">
+          <Border x:Name="Row" Background="Transparent" Padding="2" CornerRadius="{DynamicResource Radius.S}">
+           <ContentPresenter/>
+          </Border>
+          <ControlTemplate.Triggers>
+           <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Row" Property="Background" Value="{DynamicResource Bg.Base}"/></Trigger>
+          </ControlTemplate.Triggers>
+         </ControlTemplate>
+        </ToggleButton.Template>
+        <DockPanel>
+         <ks:VectorIcon x:Name="Arrow" Kind="ChevronRight" Width="14" Height="14" Foreground="{DynamicResource Fg.Secondary}"/>
+         <ContentPresenter ContentSource="Header"/>
+        </DockPanel>
+       </ToggleButton>
+       <ContentPresenter x:Name="Descendants" Margin="16,0,0,0" Visibility="Collapsed"/>
+      </StackPanel>
+      <ControlTemplate.Triggers>
+       <Trigger Property="IsExpanded" Value="True">
+        <Setter TargetName="Arrow" Property="Kind" Value="ChevronDown"/>
+        <Setter TargetName="Descendants" Property="Visibility" Value="Visible"/>
+       </Trigger>
+      </ControlTemplate.Triggers>
+     </ControlTemplate>
+    </Setter.Value>
+   </Setter>
+  </Style>
+  <Style x:Key="Cards" TargetType="ItemsControl">
+     <Setter Property="ItemsPanel"><Setter.Value><ItemsPanelTemplate><local:CardPanel FontSize="{DynamicResource Font.Size.L}"/></ItemsPanelTemplate></Setter.Value></Setter>
+     <Setter Property="ItemTemplate"><Setter.Value><DataTemplate>
+      <Border Style="{StaticResource Group}" Padding="8,4" Margin="0,0,4,4">
+       <StackPanel>
+        <TextBlock Text="{Binding Title}" Style="{StaticResource Monitor.Sub}" TextWrapping="Wrap"/>
+        <TextBlock Text="{Binding Value}" FontSize="{DynamicResource Font.Size.L}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+       </StackPanel>
+      </Border>
+     </DataTemplate></Setter.Value></Setter>
+  </Style>
+  <Button x:Key="PauseButton" x:Shared="False" Style="{StaticResource Chrome.Button}"
+          Command="{Binding TogglePauseCommand}" IsEnabled="{Binding CanTrack}"
+          ToolTip="{Binding PauseLabel}" AutomationProperties.Name="{Binding PauseLabel}">
+   <ks:VectorIcon Width="16" Height="16">
+    <ks:VectorIcon.Style>
+     <Style TargetType="ks:VectorIcon">
+      <Setter Property="Kind" Value="Pause"/>
+      <Style.Triggers><DataTrigger Binding="{Binding Paused}" Value="True"><Setter Property="Kind" Value="Play"/></DataTrigger></Style.Triggers>
+     </Style>
+    </ks:VectorIcon.Style>
+   </ks:VectorIcon>
+  </Button>
  </Window.Resources>
  <DockPanel Margin="16,12">
   <DockPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
@@ -31,7 +89,7 @@
       <Image x:Name="AppIcon"/>
      </Grid>
      <StackPanel>
-      <TextBlock Text="{Binding Name}" Style="{DynamicResource TextBlock.Heading}" TextWrapping="Wrap"/>
+      <TextBlock x:Name="ProcessName" Style="{DynamicResource TextBlock.Heading}" TextWrapping="Wrap"/>
       <TextBlock x:Name="Identity" Foreground="{DynamicResource Fg.Secondary}" TextWrapping="Wrap"/>
       <TextBlock x:Name="Product" Style="{StaticResource Monitor.Sub}" TextWrapping="Wrap"/>
      </StackPanel>
@@ -39,25 +97,22 @@
     <TextBlock Text="Расположение файла" Style="{StaticResource Section}"/>
     <TextBox x:Name="ImagePath" AutomationProperties.Name="Путь к исполняемому файлу" IsReadOnly="True" TextWrapping="Wrap"
              Padding="8,6" Background="{DynamicResource Bg.Surface}" Foreground="{DynamicResource Fg.Primary}" BorderBrush="{DynamicResource Border.Subtle}"/>
-    <TextBlock Text="Дерево процессов" Style="{StaticResource Section}"/>
+    <Expander x:Name="Hierarchy" Header="Дерево процессов" Style="{StaticResource Expander.Section}" IsExpanded="True" Margin="0,10,0,0">
     <Border Style="{StaticResource Group}">
      <StackPanel>
       <TextBlock x:Name="ParentAtSample" Style="{StaticResource Monitor.Sub}" TextWrapping="Wrap"/>
       <StackPanel x:Name="Tree" Margin="0,4,0,0"/>
      </StackPanel>
     </Border>
-    <TextBlock Text="Ресурсы на момент замера" Style="{StaticResource Section}"/>
-    <ItemsControl x:Name="Statistics">
-     <ItemsControl.ItemsPanel><ItemsPanelTemplate><local:CardPanel FontSize="{DynamicResource Font.Size.L}"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-     <ItemsControl.ItemTemplate><DataTemplate>
-      <Border Style="{StaticResource Group}" Margin="0,0,4,4">
-       <StackPanel>
-        <TextBlock Text="{Binding Title}" Style="{StaticResource Monitor.Sub}" TextWrapping="Wrap"/>
-        <TextBlock Text="{Binding Value}" FontSize="{DynamicResource Font.Size.L}" FontWeight="SemiBold" TextWrapping="Wrap"/>
-       </StackPanel>
-      </Border>
-     </DataTemplate></ItemsControl.ItemTemplate>
-    </ItemsControl>
+    </Expander>
+    <DockPanel Margin="0,6,0,6">
+     <TextBlock Text="Ресурсы" Style="{StaticResource Section}" Margin="0,0,10,0"/>
+     <TextBlock Text="{Binding Status}" Style="{StaticResource Monitor.Sub}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+    </DockPanel>
+    <ItemsControl ItemsSource="{Binding Cards}" Style="{StaticResource Cards}"/>
+    <Expander x:Name="Snapshot" Header="Исходный замер" Style="{StaticResource Expander.Section}" Margin="0,6,0,0">
+     <ItemsControl x:Name="Statistics" Style="{StaticResource Cards}"/>
+    </Expander>
    </StackPanel>
   </ScrollViewer>
  </DockPanel>

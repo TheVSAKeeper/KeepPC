@@ -2,7 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using KeepPC.Core;
 using KeepShell.Bootstrap;
-using KeepShell.Views.Controls;
+using KeepPC.Wpf.ViewModels;
 
 namespace KeepPC.Wpf.Views;
 
@@ -13,7 +13,11 @@ public partial class ProcessPropertiesWindow : Window
         InitializeComponent();
         WindowChromeTheming.Attach(this);
         Owner = owner;
-        DataContext = entry;
+        ProcessName.Text = entry.Name;
+        Readings = new(entry);
+        DataContext = Readings;
+        ShiftPause.Attach(this, Readings.SetShiftPause);
+        Snapshot.IsExpanded = !profile.Live;
         Title = $"Свойства процесса · {entry.Name}";
         AppIcon.Source = profile.File?.Icon;
         if (AppIcon.Source != null) Fallback.Visibility = Visibility.Collapsed;
@@ -26,45 +30,66 @@ public partial class ProcessPropertiesWindow : Window
         ParentAtSample.Text = entry.ParentPid <= 0 ? "Родитель в замере неизвестен" :
             entry.ParentAlive ? $"Запущен процессом {entry.ParentName} (PID {entry.ParentPid})" :
             $"Родительский процесс PID {entry.ParentPid} завершился до замера";
-        int depth = 0;
-        foreach (string parent in profile.Parents) AddNode(parent, depth++);
-        if (depth == 0 && entry.ParentPid > 0 && entry.ParentAlive)
-            AddNode($"{entry.ParentName}  ·  PID {entry.ParentPid}  ·  на момент замера", depth++);
-        AddNode($"{entry.Name}  ·  PID {entry.Pid}", depth, true);
-        foreach (string child in profile.Children) AddNode(child, depth + 1);
+        var branch = Tree;
+        foreach (string parent in profile.Parents) branch = AddBranch(branch, parent);
+        if (profile.Parents.Count == 0 && entry.ParentPid > 0 && entry.ParentAlive)
+            branch = AddBranch(branch, $"{entry.ParentName}  ·  PID {entry.ParentPid}  ·  на момент замера");
+        var selected = $"{entry.Name}  ·  PID {entry.Pid}";
+        if (profile.Children.Count > 0)
+        {
+            var children = AddBranch(branch, selected, true);
+            foreach (string child in profile.Children) children.Children.Add(Label(child));
+        }
+        else branch.Children.Add(Label(selected, true));
         Status.Text = profile.Live
-            ? $"Доступно дочерних процессов {profile.Children.Count}   ·   Изоляция {profile.Isolation ?? "неизвестна"}"
+            ? $"Дочерние процессы при открытии · {profile.Children.Count}   ·   Изоляция {profile.Isolation ?? "неизвестна"}"
             : "Текущая иерархия недоступна. Показаны сведения из замера.";
         Statistics.ItemsSource = ProcessProfile.Statistics(entry);
     }
 
-    private void AddNode(string text, int depth, bool current = false)
+    internal ProcessReadings Readings { get; }
+
+    public override void OnApplyTemplate()
     {
-        var panel = new DockPanel { Margin = new Thickness(depth * 16, 3, 0, 3) };
-        var icon = new VectorIcon
-        {
-            Kind = depth == 0 ? MahApps.Metro.IconPacks.PackIconLucideKind.AppWindow :
-            MahApps.Metro.IconPacks.PackIconLucideKind.CornerDownRight,
-            Width = 15,
-            Height = 15,
-            Margin = new Thickness(0, 0, 8, 0)
-        };
-        panel.Children.Add(icon);
-        var label = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap };
+        base.OnApplyTemplate();
+        if (GetTemplateChild("MinButton") is Button { Parent: StackPanel buttons })
+            buttons.Children.Insert(0, (Button)FindResource("PauseButton"));
+    }
+
+    private static TextBlock Label(string text, bool current = false)
+    {
+        var label = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(4, 2, 0, 2) };
         if (current)
         {
             label.FontWeight = FontWeights.SemiBold;
             label.SetResourceReference(TextBlock.ForegroundProperty, "Accent.Text");
         }
-        panel.Children.Add(label);
-        Tree.Children.Add(panel);
+        return label;
+    }
+
+    private StackPanel AddBranch(StackPanel container, string text, bool current = false)
+    {
+        var children = new StackPanel();
+        var branch = new Expander
+        {
+            Header = Label(text, current),
+            Content = children,
+            IsExpanded = true,
+            Style = (Style)FindResource("Branch")
+        };
+        container.Children.Add(branch);
+        return children;
     }
 
     internal static async Task OpenAsync(DependencyObject source, ProcessLiveEntry entry)
     {
         if (Window.GetWindow(source) is not { } owner) return;
         var profile = await Task.Run(() => ProcessProfile.Read(entry));
-        if (owner.IsVisible && owner.IsEnabled) new ProcessPropertiesWindow(owner, entry, profile).ShowDialog();
+        if (owner is not MainWindow { IsVisible: true, IsEnabled: true } main) return;
+        var dialog = new ProcessPropertiesWindow(owner, entry, profile);
+        main.Feed.Readings = dialog.Readings;
+        try { dialog.ShowDialog(); }
+        finally { main.Feed.Readings = null; }
     }
 
     private void CloseWindow(object sender, RoutedEventArgs args) => Close();

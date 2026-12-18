@@ -1,7 +1,6 @@
 using KeepShell.Updates;
 using System.ComponentModel;
 using System.Windows;
-using System.Windows.Input;
 using KeepPC.Wpf.ViewModels;
 using KeepShell.Bootstrap;
 
@@ -27,30 +26,11 @@ public partial class MainWindow : Window
         InitializeComponent();
         _updates = updates;
         DataContext = shell;
+        ShiftPause.Attach(this, held => shell.ShiftHeld = held);
         StateChanged += (_, _) => shell.Minimized = WindowState == WindowState.Minimized;
     }
 
-    protected override void OnActivated(EventArgs e)
-    {
-        base.OnActivated(e);
-        InputManager.Current.PreProcessInput += TrackShift;
-        _shell.ShiftHeld = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift);
-    }
-
-    protected override void OnDeactivated(EventArgs e)
-    {
-        InputManager.Current.PreProcessInput -= TrackShift;
-        _shell.ShiftHeld = false;
-        base.OnDeactivated(e);
-    }
-
-    private void TrackShift(object sender, PreProcessInputEventArgs e)
-    {
-        if (e.StagingItem.Input is KeyEventArgs key && !key.IsRepeat &&
-            (key.RoutedEvent == Keyboard.PreviewKeyDownEvent || key.RoutedEvent == Keyboard.PreviewKeyUpEvent) &&
-            (key.Key == Key.System ? key.SystemKey : key.Key) is Key.LeftShift or Key.RightShift)
-            _shell.ShiftHeld = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift);
-    }
+    internal MonitorFeed Feed => _feed;
 
     internal void Start(bool remember)
     {

@@ -8,6 +8,34 @@ namespace KeepPC.Tests;
 public sealed class ResourceTests
 {
     [Test]
+    public async Task PropertyPauseCanBeLatchedWhileShiftIsHeld()
+    {
+        var time = DateTimeOffset.UtcNow;
+        var entry = new ProcessLiveEntry(7, 0, "Test", "", false, 1, 2, 3, null, 1, 0, 0, 0, 0) { StartedAtUtc = time };
+        var readings = new ProcessReadings(entry);
+        readings.Update(time, [entry]);
+        readings.SetShiftPause(true);
+        var next = entry with { Threads = 12 };
+        readings.Update(time.AddSeconds(1), [next]);
+        await Assert.That(readings.Cards.Single(c => c.Title == "Потоки").Value).IsEqualTo("1");
+        readings.TogglePauseCommand.Execute(null);
+        readings.SetShiftPause(false);
+        readings.Update(time.AddSeconds(2), []);
+        readings.Clear("Нет связи");
+        await Assert.That(readings.Paused).IsTrue();
+        await Assert.That(readings.Cards.Count).IsEqualTo(9);
+        readings.TogglePauseCommand.Execute(null);
+        await Assert.That(readings.Status).IsEqualTo("Нет связи");
+        await Assert.That(readings.Cards.Count).IsEqualTo(0);
+        readings.Update(time.AddSeconds(3), [next]);
+        await Assert.That(readings.Cards.Single(c => c.Title == "Потоки").Value).IsEqualTo("12");
+        readings.Update(time.AddSeconds(4), [entry with { StartedAtUtc = time.AddSeconds(2) }]);
+        await Assert.That(readings.Cards.Count).IsEqualTo(0);
+        readings.Update(time.AddSeconds(5), [entry with { StartedAtUtc = null }]);
+        await Assert.That(readings.Cards.Count).IsEqualTo(0);
+    }
+
+    [Test]
     [Arguments("≈ 5,10 ГГц", "≈ ", "5,10", " ГГц")]
     [Arguments("9,3 %", "", "9,3", " %")]
     [Arguments("299", "", "299", "")]

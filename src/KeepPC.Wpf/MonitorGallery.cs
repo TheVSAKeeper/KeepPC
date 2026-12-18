@@ -24,7 +24,7 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
         new("monitor", "waiting"), new("monitor", "overview"), new("monitor", "cpu-cards"), new("monitor", "sample-hint"), new("monitor", "leaders"), new("monitor", "network"),
         new("monitor", "total"), new("monitor", "graphics"), new("monitor", "disk"),
         new("monitor", "resource-list"), new("monitor", "resource-item"), new("monitor", "memory"), new("monitor", "cards"), new("monitor", "hover"), new("monitor", "cpu-hover"),
-        new("monitor", "offline"), new("processes", "properties"), new("processes", "properties-unavailable"), new("processes", "compact"), new("processes", "processes"), new("processes", "expanded"), new("processes", "flat"), new("processes", "columns"), new("processes", "resources"), new("processes", "handles"), new("processes", "pinned"), new("processes", "compare"), new("processes", "comparison-replace"), new("processes", "comparison-waiting"), new("processes", "differences"), new("processes", "comparison-options"), new("comparison", "empty-comparison"), new("settings", "appearance"),
+        new("monitor", "offline"), new("processes", "properties"), new("processes", "properties-paused"), new("processes", "properties-unavailable"), new("processes", "compact"), new("processes", "processes"), new("processes", "expanded"), new("processes", "flat"), new("processes", "columns"), new("processes", "resources"), new("processes", "handles"), new("processes", "pinned"), new("processes", "compare"), new("processes", "comparison-replace"), new("processes", "comparison-waiting"), new("processes", "differences"), new("processes", "comparison-options"), new("comparison", "empty-comparison"), new("settings", "appearance"),
         new("settings", "title-filtered"), new("settings", "title-hidden"), new("settings", "window"),
         new("settings", "updates"), new("settings", "sampling"), new("settings", "monitor"), new("logs", "logs"), new("diagnostics", "diagnostics"), new("about", "about")
     ];
@@ -79,14 +79,22 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
         {
             var point = _report.Samples[^1];
             var entries = point.TopMemory.Concat(point.TopCpu).Concat(point.TopIo).DistinctBy(p => p.Pid).ToArray();
-            if (item.Name is "properties" or "properties-unavailable")
+            if (item.Name is "properties" or "properties-paused" or "properties-unavailable")
             {
-                var entry = (entries.FirstOrDefault() ?? new KeepPC.Core.ProcessLiveEntry(40000, 0, "Studio", "", false, 0, 0, 0, null, 0, 0, 0, 0, 0)) with { ParentName = "Explorer", ParentPid = 100, ParentAlive = true };
-                string? path = item.Name == "properties" ? @"C:\Program Files\Example Studio\Application\Studio.exe" : null;
+                var entry = (entries.FirstOrDefault() ?? new KeepPC.Core.ProcessLiveEntry(40000, 0, "Studio", "", false, 0, 0, 0, null, 0, 0, 0, 0, 0)) with { StartedAtUtc = point.CapturedAtUtc.AddMinutes(-2), ParentName = "Explorer", ParentPid = 100, ParentAlive = true };
+                string? path = item.Name != "properties-unavailable" ? @"C:\Program Files\Example Studio\Application\Studio.exe" : null;
                 var profile = path == null ? new ProcessProfile(null, null, null, [], [], false) :
                     new ProcessProfile(path, "Нет", new(null, "Example Software", "Studio Editor", "3.1"),
                         ["Session  ·  PID 80", "Explorer  ·  PID 100"], ["Renderer  ·  PID 40100", "Worker  ·  PID 40200"], true);
                 var properties = new Views.ProcessPropertiesWindow(window, entry, profile);
+                properties.Readings.Update(point.CapturedAtUtc, path == null ? [] : [entry]);
+                if (item.Name == "properties-paused")
+                {
+                    properties.Hierarchy.IsExpanded = false;
+                    properties.Readings.TogglePauseCommand.Execute(null);
+                }
+                properties.Width = Math.Min(window.Width, properties.Width);
+                properties.Height = Math.Min(window.Height, properties.Height);
                 properties.Show();
                 try
                 {

@@ -9,6 +9,8 @@ namespace KeepPC.Wpf;
 
 public sealed class MonitorFeed(MonitorSession session, ProcessesViewModel processes, PreferencesViewModel preferences, IUiDispatcher dispatcher, ILogger<MonitorFeed> log)
 {
+    internal ProcessReadings? Readings { get; set; }
+
     private async Task ShowProcessesAsync(HistoryPoint point, IReadOnlyList<KeepPC.Core.ProcessLiveEntry> entries)
     {
         try { await processes.DisplayLiveAsync(entries, point); }
@@ -30,8 +32,12 @@ public sealed class MonitorFeed(MonitorSession session, ProcessesViewModel proce
                         {
                             if (token.IsCancellationRequested) return;
                             dashboard.Display(report);
-                            if (processes.NeedsSample && report.LatestProcesses is { } entries)
-                                _ = ShowProcessesAsync(report.Samples[^1], entries);
+                            if (report.LatestProcesses is { } entries && report.Samples.Count > 0)
+                            {
+                                var point = report.Samples[^1];
+                                Readings?.Update(point.CapturedAtUtc, entries);
+                                if (processes.NeedsSample) _ = ShowProcessesAsync(point, entries);
+                            }
                         }));
                     return;
                 }
@@ -42,12 +48,13 @@ public sealed class MonitorFeed(MonitorSession session, ProcessesViewModel proce
                         int seconds = 0;
                         while (!token.IsCancellationRequested)
                         {
-                            bool full = processes.NeedsSample && seconds > 0;
+                            bool full = seconds > 0 && (processes.NeedsSample || Readings is { Paused: false, CanTrack: true });
                             var report = await session.ReadAsync(new HistoryQuery(seconds, full ? int.MaxValue : 3, 0), token);
                             token.ThrowIfCancellationRequested();
                             if (full && report.Samples.Count > 0)
                             {
                                 var point = report.Samples[^1];
+                                Readings?.Update(point.CapturedAtUtc, point.TopMemory);
                                 if (processes.NeedsSample) _ = ShowProcessesAsync(point, point.TopMemory);
                                 report = report with
                                 {
@@ -71,6 +78,7 @@ public sealed class MonitorFeed(MonitorSession session, ProcessesViewModel proce
                     {
                         log.LogWarning(ex, "Прервано чтение истории");
                         processes.Disconnect();
+                        Readings?.Clear("Нет связи со сборщиком");
                         dashboard.ShowError("Нет связи со сборщиком. Повторное подключение…");
                         await Task.Delay(period, token);
                     }
@@ -82,6 +90,7 @@ public sealed class MonitorFeed(MonitorSession session, ProcessesViewModel proce
         {
             log.LogError(ex, "Сбор прерван");
             processes.Disconnect();
+            Readings?.Clear("Сбор прерван");
             dashboard.ShowError("Сбор прерван. Перезапустите окно.");
         }
     }
