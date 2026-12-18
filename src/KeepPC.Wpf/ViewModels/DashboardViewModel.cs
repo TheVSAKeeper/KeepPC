@@ -226,7 +226,7 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
     public string Footer => _error ?? (!Ready ? "Ожидание первого замера" :
         !CanCopy ? "Замер вышел за пределы истории" : _feedback ??
         $"Шаг {_report!.Period.TotalSeconds:0.#} с   ·   История {_report.Retention.TotalMinutes:0.#} мин   ·   {Point!.ProcessCount} процессов");
-    public bool CanCopy => Ready && _report?.OldestAvailableUtc <= Point?.CapturedAtUtc;
+    public bool CanCopy => Ready && _report!.Contains(Point!);
     private HistoryPoint? Point => _shown.Length == 0 ? null : _shown[_cursor];
 
     public ResourceRow? Selected
@@ -302,8 +302,9 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
         _report = report;
         long last = _points.Count == 0 ? 0 : _points[^1].Sequence;
         _points.AddRange(report.Samples.Where(p => p.Sequence > last));
-        while (_points.Count > 0 && _points[0].CapturedAtUtc < report.OldestAvailableUtc) _points.RemoveAt(0);
+        while (_points.Count > 0 && !report.Contains(_points[0])) _points.RemoveAt(0);
         if (report.Samples.Count > 0) _error = null;
+        if (_points.Count == 0) NotifyStatus();
         OnPropertyChanged(nameof(Report));
         if (_hidden || Paused)
         {
@@ -334,7 +335,7 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
             }).ToArray();
             SelectVisibleResources();
         }
-        _shown = _points.Where(p => (latest.CapturedAtUtc - p.CapturedAtUtc).TotalSeconds <= _seconds).ToArray();
+        _shown = _points.Where(p => (latest.SessionElapsed - p.SessionElapsed ?? latest.CapturedAtUtc - p.CapturedAtUtc).TotalSeconds <= _seconds).ToArray();
         _cursor = LastIndex;
         _feedback = null;
         foreach (var row in Rows) row.Update(_shown);

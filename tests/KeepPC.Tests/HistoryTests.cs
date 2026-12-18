@@ -113,6 +113,32 @@ public sealed class HistoryTests
     }
 
     [Test]
+    [Arguments(-1)]
+    [Arguments(1)]
+    public async Task ClockChangeDoesNotMovePausedSelection(int hours)
+    {
+        var clock = new Clock();
+        var history = new SampleHistory(TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(3), clock);
+        var dashboard = new Wpf.ViewModels.DashboardViewModel(new ShellTests.ClipboardDouble(), new());
+        var sample = Sample(10, 7);
+        history.Append(sample);
+        dashboard.Display(history.Read(new(0, 3, 0)));
+        dashboard.Seek(0);
+        clock.Seconds = 2;
+        history.Append(sample with { CapturedAtUtc = sample.CapturedAtUtc.AddHours(hours) });
+        dashboard.Display(history.Read(new(1, 3, 0)));
+        await Assert.That(dashboard.CanCopy).IsTrue();
+        clock.Seconds = 3;
+        dashboard.Display(history.Read(new(1, 3, 0)));
+        await Assert.That(dashboard.CanCopy).IsFalse();
+        dashboard.TogglePauseCommand.Execute(null);
+        await Assert.That(dashboard.Chart!.Values.Count).IsEqualTo(1);
+        clock.Seconds = 5;
+        dashboard.Display(history.Read(new(0, 3, 0)));
+        await Assert.That(dashboard.CanCopy).IsFalse();
+    }
+
+    [Test]
     public async Task PeakKeepsEarlierProcessAfterExit()
     {
         var history = new SampleHistory(TimeSpan.FromSeconds(1), TimeSpan.FromMinutes(1), new Clock());
