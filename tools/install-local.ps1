@@ -33,16 +33,18 @@ function Start-KeepPcWindow([string]$Path) {
   finally { $process.Dispose() }
 }
 
-function Set-KeepPcFiles([string]$Stage, [string]$Destination, [scriptblock]$AfterInstall, [scriptblock]$BeforeRollback = {}) {
+function Set-KeepPcFiles([string]$Stage, [string]$Destination, [scriptblock]$AfterInstall, [scriptblock]$BeforeRollback = {},
+    [string]$CliTarget = (Join-Path $Destination 'keeppc.exe')) {
   $changes = [Collections.Generic.Stack[object]]::new()
   $stamp = [guid]::NewGuid().ToString('N')
+  $app = Join-Path $Destination 'desktop/KeepPC.Desktop.exe'
   try {
-    foreach ($relative in 'keeppc.exe', 'desktop/KeepPC.Desktop.exe') {
-      $source = Join-Path $Stage $relative
-      $target = Join-Path $Destination $relative
+    foreach ($target in $CliTarget, $app) {
+      $source = if ($target -eq $app) { Join-Path $Stage 'desktop/KeepPC.Desktop.exe' } else { Join-Path $Stage 'keeppc.exe' }
       $previous = "$target.$stamp.old"
       $temporary = "$target.$stamp.new"
       try {
+        $null = [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($target))
         [IO.File]::Copy($source, $temporary)
         $hash = (Get-FileHash -LiteralPath $temporary -ErrorAction Stop).Hash
         if ([IO.File]::Exists($target)) {
@@ -97,26 +99,115 @@ function Set-KeepPcFiles([string]$Stage, [string]$Destination, [scriptblock]$Aft
   }
 }
 
-function Install-KeepPcLocal([string]$Stage, [string]$Destination, [switch]$NoRestart) {
-  $cli = Join-Path $Stage 'keeppc.exe'
+function Get-KeepPcLocalLayout([string]$Destination, [string]$Profile = (Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'KeepPC')) {
+  $Destination = [IO.Path]::GetFullPath($Destination)
   $app = Join-Path $Destination 'desktop/KeepPC.Desktop.exe'
-  $status = & $cli update status --json | ConvertFrom-Json
+  $desktop = [IO.Path]::GetDirectoryName($app)
+  $marker = Join-Path $desktop 'portable'
+  $portable = [IO.File]::Exists($marker) -and (Test-KeepPcOrdinaryPath $marker)
+  if ($portable) {
+    $managedCli = Join-Path $desktop 'cli/keeppc.exe'
+    $update = Join-Path $desktop 'data/update'
+  } else {
+    $id = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($app.ToUpperInvariant())))
+    $managedCli = Join-Path $Profile "cli/$id/keeppc.exe"
+    $update = Join-Path $Profile "update/$id"
+  }
+  $guards = @((Join-Path $update 'components'), (Join-Path $desktop 'update/components'), (Join-Path $Destination 'update/components'))
+  if ($portable -or [IO.File]::Exists($managedCli)) {
+    $guards += Join-Path ([IO.Path]::GetDirectoryName($managedCli)) 'update/components'
+  }
+  @{
+    App = $app
+    ManagedCli = $managedCli
+    Portable = $portable
+    LegacyCli = @((Join-Path $desktop 'keeppc.exe'), (Join-Path $Destination 'keeppc.exe'))
+    Guards = $guards
+  }
+}
+
+function Test-KeepPcOrdinaryPath([string]$Path) {
+  for ($current = $Path; $current; $current = [IO.Path]::GetDirectoryName($current)) {
+    try {
+      if ([IO.File]::GetAttributes($current) -band [IO.FileAttributes]::ReparsePoint) { return $false }
+    }
+    catch [IO.FileNotFoundException], [IO.DirectoryNotFoundException] {}
+  }
+  $true
+}
+
+function Assert-KeepPcProduct([string]$Path, [string]$Product) {
+  if ([IO.Directory]::Exists($Path) -or !(Test-KeepPcOrdinaryPath $Path) -or
+      ([IO.File]::Exists($Path) -and [Diagnostics.FileVersionInfo]::GetVersionInfo($Path).ProductName -ne $Product)) {
+    throw "В файле $Path установлена другая программа."
+  }
+}
+
+function Get-KeepPcLocalCliTarget($Layout) {
+  $managed = $Layout.ManagedCli
+  $installed = [IO.File]::Exists($managed)
+  if ($installed -and !$Layout.Portable) {
+    $owner = Join-Path ([IO.Path]::GetDirectoryName($managed)) 'desktop.path'
+    if (![IO.File]::Exists($owner) -or !(Test-KeepPcOrdinaryPath $owner) -or [IO.File]::ReadAllText($owner) -ne $Layout.App) {
+      throw "Не удалось подтвердить, что $managed принадлежит этой установке KeepPC."
+    }
+  }
+  if ($installed -or $Layout.Portable -or [IO.Directory]::Exists($managed)) {
+    $target = $managed
+  } elseif ([IO.File]::Exists($Layout.LegacyCli[0])) {
+    $target = $Layout.LegacyCli[0]
+  } else {
+    $target = $Layout.LegacyCli[1]
+  }
+  Assert-KeepPcProduct $target 'keeppc'
+  $target
+}
+
+function Open-KeepPcLocalGuards([string[]]$Folders, [switch]$Session) {
+  $locks = [Collections.Generic.List[IDisposable]]::new()
+  $name = if ($Session) { 'session.lock' } else { 'transaction.lock' }
+  try {
+    foreach ($folder in $Folders) {
+      $path = Join-Path $folder $name
+      if (!(Test-KeepPcOrdinaryPath $path)) { throw "Файл блокировки $path находится по ссылке." }
+      $null = [IO.Directory]::CreateDirectory($folder)
+      $locks.Add([IO.File]::Open($path, 'OpenOrCreate', 'ReadWrite', 'None'))
+      if (!$Session) {
+        foreach ($receipt in 'ready.json', 'applying.json', 'complete.json') {
+          if (Test-Path -LiteralPath (Join-Path $folder $receipt)) {
+            throw 'Сначала завершите встроенное обновление KeepPC.'
+          }
+        }
+      }
+    }
+    $locks.ToArray()
+  }
+  catch {
+    foreach ($held in $locks) { $held.Dispose() }
+    throw
+  }
+}
+
+function Get-KeepPcStagedVersion([string]$Cli) {
+  $status = & $Cli update status --json | ConvertFrom-Json
   if ($LASTEXITCODE -or !$status.cli -or $status.cli -ne $status.desktop) {
     throw 'Не удалось проверить версии собранных компонентов.'
   }
-  Write-Host "Собраны и проверены CLI и Desktop $($status.cli)."
-  $folder = Join-Path $Destination 'desktop/update/components'
-  $null = [IO.Directory]::CreateDirectory($folder)
-  $transaction = [IO.File]::Open((Join-Path $folder 'transaction.lock'), 'OpenOrCreate', 'ReadWrite', 'None')
+  $status.cli
+}
+
+function Install-KeepPcLocal([string]$Stage, [string]$Destination, [switch]$NoRestart) {
+  $cli = Join-Path $Stage 'keeppc.exe'
+  $version = Get-KeepPcStagedVersion $cli
+  Write-Host "Собраны и проверены CLI и Desktop $version."
+  $layout = Get-KeepPcLocalLayout $Destination
+  $app = $layout.App
+  $transactions = @(Open-KeepPcLocalGuards $layout.Guards)
   $stopped = $false
   try {
-    foreach ($name in 'ready.json', 'applying.json') {
-      if (Test-Path -LiteralPath (Join-Path $folder $name)) {
-        throw 'Сначала завершите встроенное обновление KeepPC.'
-      }
-    }
-    $installedCli = Join-Path $Destination 'keeppc.exe'
-    if (Get-Process -Name keeppc -ErrorAction SilentlyContinue | Where-Object Path -EQ $installedCli) {
+    Assert-KeepPcProduct $app 'KeepPC.Desktop'
+    $target = Get-KeepPcLocalCliTarget $layout
+    if (Get-Process -Name keeppc -ErrorAction SilentlyContinue | Where-Object Path -EQ $target) {
       throw 'Дождитесь завершения команды keeppc. Отдельный сборщик monitor остановите через Ctrl+C.'
     }
     $running = @(Get-Process -Name KeepPC.Desktop -ErrorAction SilentlyContinue | Where-Object Path -EQ $app)
@@ -127,38 +218,44 @@ function Install-KeepPcLocal([string]$Stage, [string]$Destination, [switch]$NoRe
       if ($window.MainModule.FileName -ne $app -or $window.SessionId -ne (Get-Process -Id $PID).SessionId) {
         throw 'Окно принадлежит другой установке или сеансу.'
       }
-      Save-KeepPcHistory $cli
+      $historyCli = if ([IO.File]::Exists($target)) { $target } else { $cli }
+      Save-KeepPcHistory $historyCli
       Write-Host "Закрытие KeepPC (PID $($window.Id))..."
       if (!$window.CloseMainWindow()) { throw 'Не удалось закрыть окно KeepPC. Проверьте открытые диалоги.' }
       $window.WaitForExit()
       $stopped = $true
     }
-    $session = [IO.File]::Open((Join-Path $folder 'session.lock'), 'OpenOrCreate', 'ReadWrite', 'None')
+    $sessions = @(Open-KeepPcLocalGuards $layout.Guards -Session)
     try {
-      Set-KeepPcFiles $Stage $Destination {
-        $session.Dispose()
-        $transaction.Dispose()
-        if ($stopped -and !$NoRestart) { Start-KeepPcWindow $app }
-      } {
-        if (!$transaction.CanWrite) {
-          $guard = [IO.File]::Open((Join-Path $folder 'transaction.lock'), 'OpenOrCreate', 'ReadWrite', 'None')
-          try {
-            [IO.File]::Open((Join-Path $folder 'session.lock'), 'OpenOrCreate', 'ReadWrite', 'None')
-            $guard
-          }
-          catch { $guard.Dispose(); throw }
+      Set-KeepPcFiles $Stage ([IO.Path]::GetFullPath($Destination)) {
+        if ($stopped -and !$NoRestart) {
+          foreach ($held in ($sessions + $transactions)) { $held.Dispose() }
+          Start-KeepPcWindow $app
         }
-      }
+      } {
+        if (!$transactions[0].CanWrite) {
+          $guards = @(Open-KeepPcLocalGuards $layout.Guards)
+          try {
+            @(Open-KeepPcLocalGuards $layout.Guards -Session) + $guards
+          }
+          catch {
+            foreach ($held in $guards) { $held.Dispose() }
+            throw
+          }
+        }
+      } -CliTarget $target
     }
-    finally { $session.Dispose() }
+    finally { foreach ($held in $sessions) { $held.Dispose() } }
   }
   catch {
-    $transaction.Dispose()
+    foreach ($held in $transactions) { $held.Dispose() }
     if ($stopped -and !$_.Exception.Data['RollbackIncomplete'] -and !(Get-Process -Name KeepPC.Desktop -ErrorAction SilentlyContinue | Where-Object Path -EQ $app)) {
       Write-Warning 'Установка не завершена. Повторный запуск KeepPC.'
       Start-KeepPcWindow $app
     }
     throw
   }
-  finally { $transaction.Dispose() }
+  finally { foreach ($held in $transactions) { $held.Dispose() } }
+  Write-Host "Published: $target"
+  Write-Host "Published: $app"
 }

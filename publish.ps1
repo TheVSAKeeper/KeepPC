@@ -30,8 +30,6 @@ try {
   }
   . (Join-Path $PSScriptRoot 'tools/install-local.ps1')
   Install-KeepPcLocal -Stage (Join-Path $PSScriptRoot $output) -Destination (Join-Path $PSScriptRoot 'publish') -NoRestart:$NoRestart
-  Write-Host "Published: $(Join-Path $PSScriptRoot 'publish/keeppc.exe')"
-  Write-Host "Published: $(Join-Path $PSScriptRoot 'publish/desktop/KeepPC.Desktop.exe')"
 
   if ($Shortcut) {
     $desktop = [Environment]::GetFolderPath('DesktopDirectory')
