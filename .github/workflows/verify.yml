@@ -12,5 +12,7 @@ jobs:
           dotnet-version: 11.0.x
       - run: ./verify.ps1
         shell: pwsh
+      - run: dotnet msbuild tools/quality.proj -t:HistoryBudget
+        shell: pwsh
       - run: dotnet msbuild tools/quality.proj -t:NativeAot
         shell: pwsh

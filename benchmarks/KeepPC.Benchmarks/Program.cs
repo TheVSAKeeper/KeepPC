@@ -4,6 +4,8 @@ using BenchmarkDotNet.Toolchains.InProcess.Emit;
 using BenchmarkDotNet.Running;
 using KeepPC.Benchmarks;
 
+if (args is ["--check-history"]) return HistoryBudget.Check();
+
 // BenchmarkDotNet 0.15.8 cannot resolve the .NET 11 runtime moniker for its generated project.
 var job = Job.ShortRun.WithToolchain(InProcessEmitToolchain.Instance).DontEnforcePowerPlan();
 var config = DefaultConfig.Instance.AddJob(job);

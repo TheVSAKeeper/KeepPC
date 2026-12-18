@@ -12,8 +12,11 @@
     <Exec WorkingDirectory="$(Root)" Command="dotnet format analyzers KeepPC.slnx --no-restore --severity warn" />
     <Exec WorkingDirectory="$(Root)" Command="dotnet format whitespace KeepPC.slnx --no-restore" />
   </Target>
-  <Target Name="Benchmark">
+  <Target Name="HistoryBudget">
     <Exec WorkingDirectory="$(Root)" Command="dotnet build benchmarks/KeepPC.Benchmarks -c Release -p:RestoreLockedMode=true -warnaserror" />
+    <Exec WorkingDirectory="$(Root)" Command="dotnet benchmarks/KeepPC.Benchmarks/bin/Release/net11.0-windows/KeepPC.Benchmarks.dll --check-history" />
+  </Target>
+  <Target Name="Benchmark" DependsOnTargets="HistoryBudget">
     <!-- BenchmarkDotNet prints an Error: legend. The runner reports failed benchmarks via its exit code. -->
     <Exec WorkingDirectory="$(Root)" IgnoreStandardErrorWarningFormat="true"
           Command="dotnet benchmarks/KeepPC.Benchmarks/bin/Release/net11.0-windows/KeepPC.Benchmarks.dll --filter &quot;*&quot; --artifacts bin/benchmarks" />
