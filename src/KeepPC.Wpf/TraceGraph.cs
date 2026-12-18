@@ -267,6 +267,41 @@ public sealed class TraceGraph : Control
     private static double PlotX(int index, int count, double width) =>
         count <= 1 ? width : index * width / (count - 1);
 
+    // Keep the ends of each continuous run and emit each column's extremes in time order.
+    internal static IEnumerable<int> PixelExtrema(IReadOnlyList<double?> values, int start,
+        double pixelWidth, Func<int, bool>? breakBefore)
+    {
+        int lastColumn = (int)Math.Ceiling(pixelWidth) - 1;
+        int Column(int index) => Math.Min(lastColumn, (int)PlotX(index, values.Count, pixelWidth));
+        yield return start;
+        int column = Column(start);
+        int low = start, high = start;
+        double minimum = values[start]!.Value, maximum = minimum;
+        for (int i = start + 1; ; i++)
+        {
+            double? next = i < values.Count ? values[i] : null;
+            bool end = !next.HasValue || breakBefore?.Invoke(i) == true;
+            double value = next.GetValueOrDefault();
+            if (!end && Column(i) == column)
+            {
+                if (value < minimum) { low = i; minimum = value; }
+                else if (value > maximum) { high = i; maximum = value; }
+                continue;
+            }
+            int first = Math.Min(low, high), last = Math.Max(low, high);
+            if (first != start) yield return first;
+            if (first != last) yield return last;
+            if (end)
+            {
+                if (last < i - 1) yield return i - 1;
+                yield break;
+            }
+            column = Column(i);
+            low = high = i;
+            minimum = maximum = value;
+        }
+    }
+
     private static double PlotY(double value, double maximum, double height) =>
         (height - 3) * (1 - Math.Clamp(value / maximum, 0, 1)) + 1.5;
 
@@ -332,6 +367,7 @@ public sealed class TraceGraph : Control
         double maximum, int cursor, double w, double h, Pen gridLine, bool detail, bool split)
     {
         var breakBefore = Series?.BreakBefore;
+        double pixelWidth = split ? w * VisualTreeHelper.GetDpi(this).DpiScaleX : double.PositiveInfinity;
         if (detail)
         {
             int divisions = split && values.Count > 0 ? 4 : 6;
@@ -358,8 +394,19 @@ public sealed class TraceGraph : Control
                 using (var ctx = area.Open())
                 {
                     ctx.BeginFigure(new(X(i), Y(first)), true, false);
-                    while (++i < series.Count && series[i] is double v && breakBefore?.Invoke(i) != true)
-                        ctx.LineTo(new(X(i), Y(v)), true, true);
+                    if (series.Count > Math.Ceiling(pixelWidth))
+                    {
+                        foreach (int index in PixelExtrema(series, start, pixelWidth, breakBefore))
+                        {
+                            if (index != start) ctx.LineTo(new(X(index), Y(series[index]!.Value)), true, true);
+                            i = index + 1;
+                        }
+                    }
+                    else
+                    {
+                        while (++i < series.Count && series[i] is double v && breakBefore?.Invoke(i) != true)
+                            ctx.LineTo(new(X(i), Y(v)), true, true);
+                    }
                     ctx.LineTo(new(X(i - 1), h), false, false);
                     ctx.LineTo(new(X(start), h), false, false);
                 }

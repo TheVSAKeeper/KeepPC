@@ -11,6 +11,36 @@ namespace KeepPC.Tests;
 public sealed class CpuGridTests
 {
     [Test]
+    [Arguments(46.5)]
+    [Arguments(93.75)]
+    [Arguments(500)]
+    public async Task HourGridKeepsBothExtremesAtOriginalIndices(double width)
+    {
+        var values = Enumerable.Range(0, 3600).Select(i => (double?)(40 + i % 7)).ToArray();
+        values[1500] = 100;
+        values[1501] = 0;
+        values[2080] = 1;
+        values[2081] = 99;
+        var expected = Enumerable.Range(0, values.Length)
+            .GroupBy(i => Math.Min((int)Math.Ceiling(width) - 1, (int)(i * width / (values.Length - 1))))
+            .SelectMany(group => new[] { group.MinBy(i => values[i]), group.MaxBy(i => values[i]) })
+            .Append(0).Append(values.Length - 1).Distinct().Order();
+        var drawn = TraceGraph.PixelExtrema(values, 0, width, null);
+        await Assert.That(drawn.SequenceEqual(expected)).IsTrue();
+    }
+
+    [Test]
+    public async Task DenseGridStopsAtMissingSamplesAndCollectorBoundariesInsideOnePixel()
+    {
+        double?[] values = [20, 20, 20, null, 90, 10, 70, 50, 50, 50];
+        int[] Run(int start) => TraceGraph.PixelExtrema(values, start, 1, i => i is 5 or 7).ToArray();
+        await Assert.That(Run(0).SequenceEqual([0, 2])).IsTrue();
+        await Assert.That(Run(4).SequenceEqual([4])).IsTrue();
+        await Assert.That(Run(5).SequenceEqual([5, 6])).IsTrue();
+        await Assert.That(Run(7).SequenceEqual([7, 9])).IsTrue();
+    }
+
+    [Test]
     [Arguments(32, 1, 0, CpuGridTintMode.ByL3Size)]
     [Arguments(96, 1, 0, CpuGridTintMode.ByCoreType)]
     [Arguments(96, 0, 1, CpuGridTintMode.ByL3Group)]
