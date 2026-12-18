@@ -24,6 +24,7 @@ internal static class HistoryBudget
     {
         var clock = new Clock();
         var cpu = new CpuSummary(20, 25, 4900, 32);
+        var devices = new DeviceActivity([], [new("card", 45, null)]);
         var processes = Enumerable.Range(1, 330).Select(pid =>
             new ProcessLiveEntry(pid, 0, $"app-{pid}", "", true, 0, pid, pid, 100, 4, pid, pid, 0, 0)
             {
@@ -39,9 +40,22 @@ internal static class HistoryBudget
             {
                 var rows = new ProcessLiveEntry[processes.Length];
                 for (int j = 0; j < rows.Length; j++)
-                    rows[j] = processes[j] with { WorkingSetMb = j + clock.Seconds };
+                {
+                    ProcessGpu? gpu = null;
+                    if (j < 36)
+                    {
+                        int slot = (j + clock.Seconds) % 12;
+                        double busy = slot == 0 ? 45 : 0;
+                        gpu = new ProcessGpu(busy, $"GPU 0 · {(j % 2 == 0 ? "3D" : "Copy")}")
+                        {
+                            Adapters = new() { ["card"] = busy }
+                        };
+                    }
+                    rows[j] = processes[j] with { WorkingSetMb = j + clock.Seconds, Gpu = gpu };
+                }
                 target.Append(new LiveSample(DateTimeOffset.UnixEpoch.AddSeconds(clock.Seconds), Period, cpu,
-                    new(64, 32, 32, 80, 35, null, null), [], rows, null, null));
+                    new(64, 32, 32, 80, 35, null, null), [], rows, null, null)
+                { Devices = devices });
                 clock.Seconds++;
             }
         }
@@ -61,9 +75,12 @@ internal static class HistoryBudget
         long allocated = GC.GetAllocatedBytesForCurrentThread() - startBytes;
         long retained = GC.GetTotalMemory(true) - baseline;
         clock.Seconds--;
-        var report = history.Read(new HistoryQuery(0, 1, 1));
+        var report = history.Read(new HistoryQuery(0, 3, 0));
         if (report.Samples.Count != Batches * BatchSize || report.Samples.Any(s => s.ProcessCount != processes.Length))
             throw new InvalidOperationException("Incomplete history.");
+        if (report.Samples.Any(s => s.TopGraphics["card"].Length != 3 ||
+            s.TopGraphics["card"].Any(p => p.Gpu?.Busy != 45 || (p.Pid - 1 + s.Sequence - 1) % 12 != 0)))
+            throw new InvalidOperationException("Incorrect GPU history.");
         Array.Sort(times);
         bool passed = Within("Median batch time per sample (us)", times[Batches / 2], MaxMicroseconds)
             & Within("Allocated per sample (bytes)", (double)allocated / (Batches * BatchSize), MaxAllocatedBytes)
