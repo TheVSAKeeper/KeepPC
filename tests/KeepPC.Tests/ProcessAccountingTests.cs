@@ -30,12 +30,47 @@ public sealed class ProcessAccountingTests
     }
 
     [Test]
+    public async Task ExtendedHeaderKeepsIndependentTransfersAndRejectsBadName()
+    {
+        byte[] buffer = new byte[256];
+        BitConverter.TryWriteBytes(buffer.AsSpan(40), 13L);
+        BitConverter.TryWriteBytes(buffer.AsSpan(48), 17L);
+        BitConverter.TryWriteBytes(buffer.AsSpan(232), -1L);
+        var row = ProcessAccounting.Parse(buffer, 0, 123)[0];
+        await Assert.That(row.Counters.CpuTicks).IsEqualTo(30L);
+        await Assert.That(row.Counters.ReadBytes).IsNull();
+        await Assert.That(row.Counters.WriteBytes).IsEqualTo(0UL);
+        await Assert.That(row.Accounting.Disk).IsNull();
+        buffer[56] = 2;
+        await Assert.That(() => ProcessAccounting.Parse(buffer, 0, 123)).Throws<InvalidDataException>();
+    }
+
+    [Test]
+    [Arguments(7, 1000000, 0.5)]
+    [Arguments(7, 2000000, 0.0)]
+    [Arguments(7, 3000000, null)]
+    [Arguments(6, 1000000, null)]
+    public async Task PowerRequiresSameLifetimeAndMonotonicCycles(int created, int cycles, double? expected)
+    {
+        var current = new ProcessAccounting(7, 0, 0, 2000000, false);
+        await Assert.That(current.PowerSince(current with { Created = created, Cycles = (ulong)cycles }, 2)).IsEqualTo(expected);
+    }
+
+    [Test]
     public async Task AccountingMatchesCurrentProcessIdentity()
     {
         if (System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture != System.Runtime.InteropServices.Architecture.X64) return;
-        var entries = ProcessAccounting.Read();
+        byte[]? buffer = null;
+        var entries = WindowsSampler.CaptureProcessSnapshot(ref buffer);
         using var current = System.Diagnostics.Process.GetCurrentProcess();
-        await Assert.That(entries[current.Id].Created).IsEqualTo(current.StartTime.ToFileTimeUtc());
-        await Assert.That(entries[current.Id].Cycles).IsGreaterThan(0UL);
+        await Assert.That(entries[current.Id].Counters.Creation).IsEqualTo(current.StartTime.ToFileTimeUtc());
+        var row = entries[current.Id];
+        await Assert.That(row.Name).IsEqualTo(current.ProcessName);
+        await Assert.That(row.Threads).IsGreaterThan(0);
+        await Assert.That(row.Handles).IsGreaterThan(0);
+        await Assert.That(row.WorkingSetBytes).IsGreaterThan(0L);
+        await Assert.That(row.PrivateBytes).IsGreaterThan(0L);
+        await Assert.That(row.ParentPid).IsEqualTo(Win32.GetProcessParentMap()[current.Id].ParentPid);
+        await Assert.That(entries[current.Id].Accounting.Cycles).IsGreaterThan(0UL);
     }
 }

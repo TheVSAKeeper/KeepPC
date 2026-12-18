@@ -44,7 +44,7 @@ public static class Diagnostics
             items.Add(new AnomalyItem(
                 p.TotalWriteGb >= 200.0 || p.WriteRate >= 25_600.0 ? AnomalySeverity.Critical : AnomalySeverity.Warning,
                 "ProcessWrite",
-                $"{p.Name} (PID {p.Pid}): текущая запись {(p.WriteRate / 1024.0)?.ToString("F1") ?? "н/д"} МБ/с, накоплено {p.TotalWriteGb:F1} ГБ")
+                $"{p.Name} (PID {p.Pid}): текущая запись {(p.WriteRate / 1024.0)?.ToString("F1") ?? "н/д"} МБ/с, накоплено {p.TotalWriteGb?.ToString("F1") ?? "н/д"} ГБ")
             { Subject = $"{p.Name}/{p.Pid}/{p.StartedAtUtc?.UtcTicks}" });
         }
 

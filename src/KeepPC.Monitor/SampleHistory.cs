@@ -22,6 +22,8 @@ public sealed record HistoryReport(int Version, Guid SessionId, long LastSequenc
     TimeSpan Period, TimeSpan Retention, DateTimeOffset? OldestAvailableUtc,
     DateTimeOffset? LatestAvailableUtc, IReadOnlyList<HistoryPoint> Samples)
 {
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyDictionary<int, ProcessActivity>? WindowActivity { get; init; }
     public bool SupportsWindowQuery { get; init; }
     public long? OldestAvailableSequence { get; init; }
 
@@ -44,6 +46,7 @@ internal sealed class SampleHistory(TimeSpan period, TimeSpan retention, TimePro
     private long _sequence;
     private bool _startsRun = true;
     private long _firstLiveSequence;
+    private IReadOnlyDictionary<int, ProcessActivity>? _activity;
 
     public void Append(LiveSample sample)
     {
@@ -51,7 +54,8 @@ internal sealed class SampleHistory(TimeSpan period, TimeSpan retention, TimePro
         {
             var now = clock.GetTimestamp();
             Trim(now);
-            _samples.Enqueue(new Entry(++_sequence, now, sample, null));
+            _activity = sample.Activity;
+            _samples.Enqueue(new Entry(++_sequence, now, sample with { Activity = null }, null));
             if (_startsRun)
             {
                 _firstLiveSequence = _sequence;
@@ -116,6 +120,7 @@ internal sealed class SampleHistory(TimeSpan period, TimeSpan retention, TimePro
     {
         query.Validate();
         Entry[] selected;
+        IReadOnlyDictionary<int, ProcessActivity>? activity;
         long first, last;
         DateTimeOffset? oldest;
         DateTimeOffset? latest;
@@ -124,6 +129,7 @@ internal sealed class SampleHistory(TimeSpan period, TimeSpan retention, TimePro
             var now = clock.GetTimestamp();
             Trim(now);
             last = _sequence;
+            activity = (latestOnly || fullLatestMemory) && query.Pid == 0 ? _activity : null;
             first = _samples.Count == 0 ? last + 1 : _samples.Peek().Sequence;
             oldest = _samples.Count == 0 ? null : CapturedAt(_samples.Peek());
             latest = _samples.Count == 0 ? null : CapturedAt(_samples.Last());
@@ -159,6 +165,7 @@ internal sealed class SampleHistory(TimeSpan period, TimeSpan retention, TimePro
         }).ToArray();
         return new HistoryReport(1, _session, last, period, retention, oldest, latest, points)
         {
+            WindowActivity = selected.Length > 0 ? activity : null,
             SupportsWindowQuery = true,
             OldestAvailableSequence = first,
             LatestProcesses = latestOnly && selected.Length != 0 && query.Pid == 0 ? selected[^1].Sample?.Processes : null

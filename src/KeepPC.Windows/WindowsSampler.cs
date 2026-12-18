@@ -52,7 +52,7 @@ public static class WindowsSampler
             pdh.Collect();
             var timestamp = Stopwatch.GetTimestamp();
             var captured = DateTimeOffset.UtcNow;
-            var current = CaptureProcessSnapshot(ref buffer);
+            var current = CaptureProcessSnapshot(ref buffer, previous);
             var sample = BuildSample(inventory, pdh, cores, previous, current, captured,
                 Stopwatch.GetElapsedTime(previousTime, timestamp));
             if (token.IsCancellationRequested)
@@ -66,11 +66,11 @@ public static class WindowsSampler
         }
     }
 
-    private static LiveSample BuildSample(DeviceInventory inventory, PdhSampler pdh, int cores, Dictionary<int, RawProc> t1,
-        Dictionary<int, RawProc> t2, DateTimeOffset captured, TimeSpan elapsed)
+    private static LiveSample BuildSample(DeviceInventory inventory, PdhSampler pdh, int cores, Dictionary<int, ProcessSnapshot> t1,
+        Dictionary<int, ProcessSnapshot> t2, DateTimeOffset captured, TimeSpan elapsed)
     {
 
-        var parentMap = Win32.GetProcessParentMap();
+        Dictionary<int, ProcessActivity> activities = new(t2.Count);
 
         var engines = pdh.ReadArray("gpu_engine");
         var devices = inventory.Describe(DeviceActivity.FromCounters(pdh.ReadArray("net_rx"), pdh.ReadArray("net_tx"),
@@ -91,12 +91,16 @@ public static class WindowsSampler
             var rates = now.Counters.Since(before?.Counters ?? default, cores);
             var activity = now.Accounting.Since(before?.Accounting ?? default, now.Counters.Creation, elapsed.TotalSeconds);
 
-            var parentPid = parentMap.TryGetValue(pid, out var pm) ? pm.ParentPid : 0;
+            var parentPid = now.ParentPid;
             var parent = t2.GetValueOrDefault(parentPid);
             var parentAlive = parentPid == 0 || (parent != null
                 && (now.Counters.Creation == 0 || parent.Counters.Creation <= now.Counters.Creation));
             var parentName = parentPid == 0 ? string.Empty : parentAlive ? parent!.Name : $"<DEAD:{parentPid}>";
 
+            var power = now.Accounting.PowerSince(before?.Accounting ?? default, elapsed.TotalSeconds);
+            if (power is double cycles)
+                now.Trend = cycles + ((before?.Trend ?? cycles) - cycles) * Math.Exp(-elapsed.TotalSeconds / 120);
+            activities.Add(pid, new(now.Accounting.Suspended, power, now.Trend));
             liveProcs.Add(new ProcessLiveEntry(
                 pid,
                 parentPid,
@@ -107,11 +111,11 @@ public static class WindowsSampler
                 Math.Round(now.WorkingSetBytes / Mb, 1),
                 Math.Round(now.PrivateBytes / Mb, 1),
                 now.Handles,
-                pm.Threads,
+                now.Threads,
                 Math.Round(rates.ReadKbs ?? 0, 1),
                 Math.Round(rates.WriteKbs ?? 0, 1),
-                Math.Round((now.Counters.ReadBytes ?? 0) / Gb, 2),
-                Math.Round((now.Counters.WriteBytes ?? 0) / Gb, 2))
+                Diagnostics.Round(now.Counters.ReadBytes / Gb, 2),
+                Diagnostics.Round(now.Counters.WriteBytes / Gb, 2))
             {
                 DiskBytesPerSec = activity.Disk,
                 NetworkBitsPerSec = activity.Network,
@@ -174,49 +178,11 @@ public static class WindowsSampler
 
         return new LiveSample(captured, elapsed, cpu, memory, physicalDisks.AsReadOnly(), liveProcs.AsReadOnly(), pdh.ReadScalar("search_wait"), pdh.ReadScalar("search_inprog"))
         {
+            Activity = activities,
             Devices = devices
         };
     }
 
-    internal sealed record RawProc(
-        string Name,
-        ProcessCounters Counters,
-        long WorkingSetBytes,
-        long PrivateBytes,
-        int? Handles, ProcessAccounting Accounting);
-
-    internal static Dictionary<int, RawProc> CaptureProcessSnapshot(ref byte[]? buffer)
-    {
-        var accounting = ProcessAccounting.Read(ref buffer);
-        var dict = new Dictionary<int, RawProc>();
-        foreach (var p in Process.GetProcesses())
-        {
-            try
-            {
-                var pid = p.Id;
-                var hasIo = Win32.TryGetProcessCounters(pid, out var io, out var creation, out var cpuTicks);
-                var counters = new ProcessCounters(creation, Stopwatch.GetTimestamp(), cpuTicks,
-                    hasIo ? io.ReadTransferCount : null, hasIo ? io.WriteTransferCount : null);
-                int? handles = null;
-                try { handles = p.HandleCount; } catch { }
-
-                dict[pid] = new RawProc(
-                    p.ProcessName,
-                    counters,
-                    p.WorkingSet64,
-                    p.PrivateMemorySize64,
-                    handles, accounting.GetValueOrDefault(pid));
-            }
-            catch
-            {
-                // Process exited between enumeration and inspection.
-            }
-            finally
-            {
-                p.Dispose();
-            }
-        }
-
-        return dict;
-    }
+    internal static Dictionary<int, ProcessSnapshot> CaptureProcessSnapshot(ref byte[]? buffer,
+        Dictionary<int, ProcessSnapshot>? previous = null) => ProcessAccounting.Read(ref buffer, previous);
 }

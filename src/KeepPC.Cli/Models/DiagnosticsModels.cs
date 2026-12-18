@@ -18,7 +18,7 @@ public sealed record FileMetric(string Path, bool Exists, double SizeMb, DateTim
 
 public sealed record EventLogFileSummary(string LogName, string FilePath, double SizeMb, double MaxSizeMb, DateTimeOffset? LastWriteLocal);
 
-public sealed record SearchIndexerSummary(int? Pid, double TotalReadMb, double TotalWriteMb, double? WaitingDocuments, double? DocumentsInProgress, FileMetric WindowsDb);
+public sealed record SearchIndexerSummary(int? Pid, double? TotalReadMb, double? TotalWriteMb, double? WaitingDocuments, double? DocumentsInProgress, FileMetric WindowsDb);
 
 public sealed record SnapshotReport(
     DateTimeOffset CapturedAtLocal,

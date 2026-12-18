@@ -69,8 +69,8 @@ public static partial class SystemCollector
         var windowsDb = FileMetric.Inspect(@"C:\ProgramData\Microsoft\Search\Data\Applications\Windows\Windows.db");
         var search = new SearchIndexerSummary(
             searchProc?.Pid,
-            searchProc is null ? 0 : Math.Round(searchProc.TotalReadGb * 1024.0, 1),
-            searchProc is null ? 0 : Math.Round(searchProc.TotalWriteGb * 1024.0, 1),
+            Diagnostics.Round(searchProc?.TotalReadGb * 1024.0, 1),
+            Diagnostics.Round(searchProc?.TotalWriteGb * 1024.0, 1),
             sample.SearchWaitingDocuments,
             sample.SearchDocumentsInProgress,
             windowsDb);

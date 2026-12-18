@@ -1,8 +1,10 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
+using KeepPC.Core;
 
 namespace KeepPC.Windows;
 
-public readonly record struct ProcessAccounting(long Created, ulong Disk, ulong Network, ulong Cycles, bool Suspended)
+public readonly record struct ProcessAccounting(long Created, ulong? Disk, ulong? Network, ulong Cycles, bool Suspended)
 {
     [DllImport("ntdll.dll")]
     private static extern int NtQuerySystemInformation(int info, [Out] byte[]? data, int length, out int used);
@@ -15,48 +17,88 @@ public readonly record struct ProcessAccounting(long Created, ulong Disk, ulong 
             Network >= previous.Network ? (Network - previous.Network) * 8d / seconds : null);
     }
 
-    public static Dictionary<int, ProcessAccounting> Read()
-    {
-        byte[]? buffer = null;
-        return Read(ref buffer);
-    }
+    internal double? PowerSince(ProcessAccounting previous, double seconds) =>
+        Created > 0 && Created == previous.Created && Cycles >= previous.Cycles && seconds > 0
+            ? (Cycles - previous.Cycles) / seconds / 1e6 : null;
 
-    internal static Dictionary<int, ProcessAccounting> Read(ref byte[]? data)
+    internal static Dictionary<int, ProcessSnapshot> Read(ref byte[]? data, Dictionary<int, ProcessSnapshot>? previous)
     {
-        Dictionary<int, ProcessAccounting> result = [];
-        if (RuntimeInformation.ProcessArchitecture != Architecture.X64) return result;
-        const int Extended = 57, Header = 256, ThreadSize = 136;
-        int used;
+        if (RuntimeInformation.ProcessArchitecture != Architecture.X64) throw new PlatformNotSupportedException();
+        const int Extended = 57;
         while (true)
         {
-            int status = NtQuerySystemInformation(Extended, data, data?.Length ?? 0, out used);
-            if (status == 0) break;
-            if (status != unchecked((int)0xc0000004) || used <= (data?.Length ?? 0)) return result;
-            data = new byte[used + used / 4];
+            var pin = GCHandle.Alloc(data, GCHandleType.Pinned);
+            try
+            {
+                int status = NtQuerySystemInformation(Extended, data, data?.Length ?? 0, out int used);
+                if (status == 0)
+                    return Parse(data.AsSpan(0, used), pin.AddrOfPinnedObject(), Stopwatch.GetTimestamp(), previous);
+                if (status != unchecked((int)0xc0000004) || used <= (data?.Length ?? 0))
+                    throw new InvalidOperationException($"Не удалось получить список процессов Windows (0x{status:X8}).");
+                data = new byte[checked(used + used / 4)];
+            }
+            finally { pin.Free(); }
         }
-        var rest = data.AsSpan(0, used);
-        while (rest.Length >= Header)
+    }
+
+    internal static Dictionary<int, ProcessSnapshot> Parse(ReadOnlySpan<byte> rest, long address, long timestamp,
+        Dictionary<int, ProcessSnapshot>? previous = null)
+    {
+        const int Header = 256, ThreadSize = 136;
+        Dictionary<int, ProcessSnapshot> result = new(previous?.Count ?? 0);
+        while (true)
         {
+            if (rest.Length < Header) throw new InvalidDataException();
             int next = BitConverter.ToInt32(rest);
             int length = next == 0 ? rest.Length : next;
             int count = BitConverter.ToInt32(rest[4..]);
-            if (length < Header || length > rest.Length || count < 0 || count > (length - Header) / ThreadSize) break;
-            var extra = rest.Slice(Header + count * ThreadSize, length - Header - count * ThreadSize);
-            if (extra.Length >= 160)
+            if (length < Header || length > rest.Length || count < 0 || count > (length - Header) / ThreadSize)
+                throw new InvalidDataException();
+            var row = rest[..length];
+            var extra = row[(Header + count * ThreadSize)..];
+            bool suspended = count > 0;
+            for (int i = 0; i < count && suspended; i++)
             {
-                bool suspended = count > 0;
-                for (int i = 0; i < count && suspended; i++)
-                {
-                    var thread = rest[(Header + i * ThreadSize)..];
-                    suspended = BitConverter.ToInt32(thread[68..]) == 5 && BitConverter.ToInt32(thread[72..]) is 5 or 12;
-                }
-                result[BitConverter.ToInt32(rest[80..])] = new(BitConverter.ToInt64(rest[32..]),
-                    BitConverter.ToUInt64(extra) + BitConverter.ToUInt64(extra[8..]),
-                    BitConverter.ToUInt64(extra[152..]), BitConverter.ToUInt64(rest[24..]), suspended);
+                var thread = row[(Header + i * ThreadSize)..];
+                suspended = BitConverter.ToInt32(thread[68..]) == 5 && BitConverter.ToInt32(thread[72..]) is 5 or 12;
             }
-            if (next == 0) break;
+
+            int pid = BitConverter.ToInt32(row[80..]);
+            int size = BitConverter.ToUInt16(row[56..]);
+            string name;
+            if (size > 0)
+            {
+                long offset = BitConverter.ToInt64(row[64..]) - address;
+                if ((size & 1) != 0 || offset < Header || offset > length - size) throw new InvalidDataException();
+                var text = MemoryMarshal.Cast<byte, char>(row.Slice((int)offset, size));
+                if (text.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) text = text[..^4];
+                var old = previous?.GetValueOrDefault(pid)?.Name;
+                name = old != null && text.SequenceEqual(old) ? old : new string(text);
+            }
+            else name = pid == 0 ? "Idle" : pid == 4 ? "System" : $"PID {pid}";
+
+            long created = BitConverter.ToInt64(row[32..]);
+            var counters = new ProcessCounters(created, timestamp,
+                BitConverter.ToInt64(row[40..]) + BitConverter.ToInt64(row[48..]),
+                Transfer(row[232..]), Transfer(row[240..]));
+            var accounting = new ProcessAccounting(created,
+                extra.Length >= 160 ? BitConverter.ToUInt64(extra) + BitConverter.ToUInt64(extra[8..]) : null,
+                extra.Length >= 160 ? BitConverter.ToUInt64(extra[152..]) : null,
+                BitConverter.ToUInt64(row[24..]), suspended);
+            result.Add(pid, new(name, BitConverter.ToInt32(row[88..]), count, BitConverter.ToInt32(row[96..]),
+                BitConverter.ToInt64(row[144..]), BitConverter.ToInt64(row[200..]), counters, accounting));
+            if (next == 0) return result;
             rest = rest[next..];
+            address += next;
         }
-        return result;
     }
+
+    private static ulong? Transfer(ReadOnlySpan<byte> bytes) =>
+        BitConverter.ToInt64(bytes) is >= 0 and var value ? (ulong)value : null;
+}
+
+internal sealed record ProcessSnapshot(string Name, int ParentPid, int Threads, int Handles,
+    long WorkingSetBytes, long PrivateBytes, ProcessCounters Counters, ProcessAccounting Accounting)
+{
+    internal double? Trend { get; set; }
 }

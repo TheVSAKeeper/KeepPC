@@ -154,7 +154,7 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
                     column.Visible = column.Key is "Disk" or "Network" or "Gpu" or "Engine";
                 shell.Processes.SortCommand.Execute("Network");
             }
-            var details = await Task.Run(() => _details.Read(entries, false, true));
+            var details = await Task.Run(() => _details.Read(entries, false, null));
             var page = shell.Processes;
             var windows = entries.Take(2).ToDictionary(e => e.Pid, e => new[] { $"Project.txt – {e.Name}", $"Notes.txt – {e.Name}" });
             page.Display(entries, point, windows.Keys.ToHashSet(), details, windows);

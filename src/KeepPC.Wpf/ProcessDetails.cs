@@ -7,7 +7,6 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using KeepPC.Core;
-using KeepPC.Windows;
 using Microsoft.Win32.SafeHandles;
 
 namespace KeepPC.Wpf;
@@ -21,19 +20,12 @@ internal sealed class ProcessDetails
     private sealed record Identity(string? Path, string? Command, string? Isolation);
     private Dictionary<(int, long), Identity> _identities = [];
     private Dictionary<string, FileInfoEntry> _files = new(StringComparer.OrdinalIgnoreCase);
-    private Dictionary<int, ProcessAccounting> _previous = [];
-    private Dictionary<int, double> _trends = [];
-    private long _timestamp;
-
-    public Dictionary<int, ProcessDetail> Read(IReadOnlyList<ProcessLiveEntry> entries, bool commands, bool accounting)
+    public Dictionary<int, ProcessDetail> Read(IReadOnlyList<ProcessLiveEntry> entries, bool commands,
+        IReadOnlyDictionary<int, ProcessActivity>? activity)
     {
-        var current = accounting ? ProcessAccounting.Read() : [];
-        var now = Stopwatch.GetTimestamp();
-        double seconds = Stopwatch.GetElapsedTime(_timestamp, now).TotalSeconds;
         Dictionary<int, ProcessDetail> result = [];
         Dictionary<(int, long), Identity> identities = [];
         Dictionary<string, FileInfoEntry> files = new(StringComparer.OrdinalIgnoreCase);
-        Dictionary<int, double> trends = [];
         foreach (var entry in entries)
         {
             var pid = entry.Pid;
@@ -50,29 +42,12 @@ internal sealed class ProcessDetails
                 if (!files.TryGetValue(path, out file) && !_files.TryGetValue(path, out file)) file = Load(path);
                 files[path] = file;
             }
-            double? power = null, trend = null;
-            bool? suspended = null;
-            if (current.TryGetValue(pid, out var sample) && sample.Created == created)
-            {
-                suspended = sample.Suspended;
-                if (_previous.TryGetValue(pid, out var before) && before.Created == created && seconds > 0)
-                {
-                    if (sample.Cycles >= before.Cycles)
-                    {
-                        // Relative CPU activity, not watts. Smooth over two minutes.
-                        double cycles = (sample.Cycles - before.Cycles) / seconds / 1e6;
-                        power = cycles;
-                        trend = trends[pid] = cycles + (_trends.GetValueOrDefault(pid, cycles) - cycles) * Math.Exp(-seconds / 120);
-                    }
-                }
-            }
-            result[pid] = new(file?.Icon, file?.Publisher, identity.Command, identity.Isolation, suspended, power, trend, Path.GetFileName(identity.Path));
+            ProcessActivity? sample = activity != null && activity.TryGetValue(pid, out var value) ? value : null;
+            result[pid] = new(file?.Icon, file?.Publisher, identity.Command, identity.Isolation,
+                sample?.Suspended, sample?.Power, sample?.Trend, Path.GetFileName(identity.Path));
         }
         _identities = identities;
         _files = files;
-        _timestamp = now;
-        _previous = current;
-        _trends = trends;
         return result;
     }
 

@@ -1,5 +1,7 @@
 namespace KeepPC.Core;
 
+public readonly record struct ProcessActivity(bool Suspended, double? Power, double? Trend);
+
 public sealed record LiveSample(
     DateTimeOffset CapturedAtUtc,
     TimeSpan Elapsed,
@@ -10,5 +12,7 @@ public sealed record LiveSample(
     double? SearchWaitingDocuments,
     double? SearchDocumentsInProgress)
 {
+    [System.Text.Json.Serialization.JsonIgnore]
+    public IReadOnlyDictionary<int, ProcessActivity>? Activity { get; init; }
     public DeviceActivity Devices { get; init; } = new([], []);
 }

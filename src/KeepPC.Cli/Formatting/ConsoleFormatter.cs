@@ -9,6 +9,7 @@ public static class ConsoleFormatter
     public static string ToJson<T>(T value) => JsonSerializer.Serialize(value, typeof(T), ReportJsonContext.Default);
 
     private static string CpuLoad(ProcessLiveEntry entry) => entry.CpuRate is double rate ? $"{rate:F1}%" : "n/a";
+    private static string Total(double? value, bool megabytes = false) => value == null ? "n/a" : megabytes ? $"{value:F1}MB" : $"{value:F2}GB";
     private static string Transfer(double? rate) => rate.HasValue ? $"{rate:F0}KB/s" : "n/a";
 
     public static string FormatSnapshot(SnapshotReport r)
@@ -35,8 +36,8 @@ public static class ConsoleFormatter
 
         AppendAnomalies(sb, r.Anomalies);
         AppendProcessSection(sb, "Top CPU", r.TopCpu.Take(5), p => $"{p.Name}({p.Pid}) CPU={CpuLoad(p)} WS={p.WorkingSetMb:F0}MB PM={p.PrivateMemoryMb:F0}MB");
-        AppendProcessSection(sb, "Top I/O", r.TopIo.Take(5), p => $"{p.Name}({p.Pid}) R={Transfer(p.ReadRate)} W={Transfer(p.WriteRate)} TotW={p.TotalWriteGb:F2}GB");
-        AppendProcessSection(sb, "Top Cumulative Write", r.TopCumulativeWrite.Take(5), p => $"{p.Name}({p.Pid}) Write={p.TotalWriteGb:F2}GB Read={p.TotalReadGb:F2}GB");
+        AppendProcessSection(sb, "Top I/O", r.TopIo.Take(5), p => $"{p.Name}({p.Pid}) R={Transfer(p.ReadRate)} W={Transfer(p.WriteRate)} TotW={Total(p.TotalWriteGb)}");
+        AppendProcessSection(sb, "Top Cumulative Write", r.TopCumulativeWrite.Take(5), p => $"{p.Name}({p.Pid}) Write={Total(p.TotalWriteGb)} Read={Total(p.TotalReadGb)}");
         return sb.ToString().TrimEnd();
     }
 
@@ -54,7 +55,7 @@ public static class ConsoleFormatter
             sb.AppendLine($"  Disk {d.Name}: R={d.ReadMbPerSec?.ToString("F2") ?? "n/a"} MB/s W={d.WriteMbPerSec?.ToString("F2") ?? "n/a"} MB/s Q={d.QueueLength?.ToString("F0") ?? "n/a"} Active={d.ActivePct?.ToString("F0") ?? "n/a"}%");
         }
 
-        sb.AppendLine($"SearchIndexer: PID={r.SearchIndexer.Pid?.ToString() ?? "-"} Read={r.SearchIndexer.TotalReadMb:F1}MB Write={r.SearchIndexer.TotalWriteMb:F1}MB Waiting={r.SearchIndexer.WaitingDocuments?.ToString("F0") ?? "-"} Windows.db={r.SearchIndexer.WindowsDb.SizeMb:F1}MB");
+        sb.AppendLine($"SearchIndexer: PID={r.SearchIndexer.Pid?.ToString() ?? "-"} Read={Total(r.SearchIndexer.TotalReadMb, true)} Write={Total(r.SearchIndexer.TotalWriteMb, true)} Waiting={r.SearchIndexer.WaitingDocuments?.ToString("F0") ?? "-"} Windows.db={r.SearchIndexer.WindowsDb.SizeMb:F1}MB");
         sb.AppendLine($"NVIDIA nvlog.nvlgstg: exists={r.NvidiaNvlog.Exists} size={r.NvidiaNvlog.SizeMb:F2}MB lastWrite={r.NvidiaNvlog.LastWriteLocal:HH:mm:ss}");
         foreach (var log in r.EventLogs)
         {
@@ -63,7 +64,7 @@ public static class ConsoleFormatter
 
         AppendAnomalies(sb, r.Anomalies);
         AppendProcessSection(sb, "Top Live I/O", r.TopLiveIo.Take(8), p => $"{p.Name}({p.Pid}) R={Transfer(p.ReadRate)} W={Transfer(p.WriteRate)}");
-        AppendProcessSection(sb, "Top Cumulative Write", r.TopCumulativeWrite.Take(8), p => $"{p.Name}({p.Pid}) Write={p.TotalWriteGb:F2}GB Read={p.TotalReadGb:F2}GB");
+        AppendProcessSection(sb, "Top Cumulative Write", r.TopCumulativeWrite.Take(8), p => $"{p.Name}({p.Pid}) Write={Total(p.TotalWriteGb)} Read={Total(p.TotalReadGb)}");
         return sb.ToString().TrimEnd();
     }
 
@@ -77,7 +78,7 @@ public static class ConsoleFormatter
             sb.AppendLine($"  {g.Name} x{g.Count}: PM={g.SumPrivateMemoryMb:F0}MB WS={g.SumWorkingSetMb:F0}MB Handles={g.SumHandles?.ToString() ?? "—"} Threads={g.SumThreads}");
         }
 
-        AppendProcessSection(sb, "Single-core spinners", r.SingleCoreSpinners, p => $"{p.Name}({p.Pid}) CPU={CpuLoad(p)} PM={p.PrivateMemoryMb:F0}MB TotW={p.TotalWriteGb:F2}GB");
+        AppendProcessSection(sb, "Single-core spinners", r.SingleCoreSpinners, p => $"{p.Name}({p.Pid}) CPU={CpuLoad(p)} PM={p.PrivateMemoryMb:F0}MB TotW={Total(p.TotalWriteGb)}");
         AppendProcessSection(sb, "High Handles/Threads", r.HighHandlesOrThreads, p => $"{p.Name}({p.Pid}) Handles={p.Handles?.ToString() ?? "—"} Threads={p.Threads} PM={p.PrivateMemoryMb:F0}MB");
         AppendProcessSection(sb, "PrivateMemory >> WorkingSet", r.PrivateMemoryOutliers, p => $"{p.Name}({p.Pid}) PM={p.PrivateMemoryMb:F0}MB WS={p.WorkingSetMb:F0}MB");
         AppendProcessSection(sb, "Orphaned (Parent <DEAD>)", r.OrphanedInteresting, p => $"{p.Name}({p.Pid}) Parent={p.ParentName} PM={p.PrivateMemoryMb:F0}MB CPU={CpuLoad(p)}");

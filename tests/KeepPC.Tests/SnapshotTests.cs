@@ -31,6 +31,17 @@ public sealed class SnapshotTests
     }
 
     [Test]
+    public async Task MissingWriteTotalDoesNotHideHighWriteRate()
+    {
+        var process = new ProcessLiveEntry(7, 0, "test", "", true, 0, 10, 20, 2, 1, 0, 30000, 0, null)
+        { HasWriteRate = true };
+        var snapshot = Snapshot() with { TopIo = [process] };
+        await Assert.That(ConsoleFormatter.FormatSnapshot(snapshot)).Contains("TotW=n/a");
+        var warnings = Diagnostics.EvaluateSnapshotAnomalies(snapshot.Cpu, snapshot.Memory, [], [], [process]);
+        await Assert.That(warnings.Single().Summary).Contains("накоплено н/д");
+    }
+
+    [Test]
     [Arguments(true, false)]
     [Arguments(false, true)]
     [Arguments(false, false)]

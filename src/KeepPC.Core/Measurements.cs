@@ -78,8 +78,8 @@ public sealed record ProcessLiveEntry(
     int Threads,
     double ReadKbPerSec,
     double WriteKbPerSec,
-    double TotalReadGb,
-    double TotalWriteGb)
+    double? TotalReadGb,
+    double? TotalWriteGb)
 {
     public static long? CountHandles(IEnumerable<ProcessLiveEntry> processes)
     {

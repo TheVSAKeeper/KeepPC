@@ -368,7 +368,8 @@ public sealed partial class ProcessesViewModel : ObservableObject
         UpdateHeaders();
     }
 
-    internal async Task DisplayLiveAsync(IReadOnlyList<ProcessLiveEntry> entries, HistoryPoint point)
+    internal async Task DisplayLiveAsync(IReadOnlyList<ProcessLiveEntry> entries, HistoryPoint point,
+        IReadOnlyDictionary<int, ProcessActivity>? activity)
     {
         if (_reading || !NeedsSample) return;
         _reading = true;
@@ -377,7 +378,7 @@ public sealed partial class ProcessesViewModel : ObservableObject
             bool commands = !Comparing && VisibleColumns.Any(c => c.Key == "Command");
             bool accounting = !Comparing && VisibleColumns.Any(c => c.Key is "Power" or "Trend" or "Status");
             bool titles = !Comparing;
-            var (details, windows) = await Task.Run(() => (_reader.Read(entries, commands, accounting),
+            var (details, windows) = await Task.Run(() => (_reader.Read(entries, commands, accounting ? activity : null),
                 titles ? WindowOwners.Read(entries) : new Dictionary<int, string[]>()));
             if (NeedsSample) Display(entries, point, windows.Keys.ToHashSet(), details, windows);
         }

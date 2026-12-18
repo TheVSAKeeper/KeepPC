@@ -43,9 +43,10 @@ public sealed class MonitorFeed(MonitorSession session, ProcessesViewModel proce
     internal void ReportShutdownError(Exception ex) =>
         log.LogError(ex, "Не удалось завершить работу KeepPC перед обновлением");
 
-    private async Task ShowProcessesAsync(HistoryPoint point, IReadOnlyList<KeepPC.Core.ProcessLiveEntry> entries)
+    private async Task ShowProcessesAsync(HistoryPoint point, IReadOnlyList<KeepPC.Core.ProcessLiveEntry> entries,
+        IReadOnlyDictionary<int, KeepPC.Core.ProcessActivity>? activity)
     {
-        try { await processes.DisplayLiveAsync(entries, point); }
+        try { await processes.DisplayLiveAsync(entries, point, activity); }
         catch (Exception ex) { log.LogWarning(ex, "Не удалось обновить сведения о процессах"); }
     }
 
@@ -70,7 +71,7 @@ public sealed class MonitorFeed(MonitorSession session, ProcessesViewModel proce
                             {
                                 var point = report.Samples[^1];
                                 Readings?.Update(point.CapturedAtUtc, entries);
-                                if (processes.NeedsSample) _ = ShowProcessesAsync(point, entries);
+                                if (processes.NeedsSample) _ = ShowProcessesAsync(point, entries, report.WindowActivity);
                             }
                         }), () => preferences.LeaderCount, updateHistoryPath,
                         ex => log.LogWarning(ex, "Не удалось сохранить или восстановить историю обновления"),
@@ -96,7 +97,7 @@ public sealed class MonitorFeed(MonitorSession session, ProcessesViewModel proce
                             {
                                 var point = report.Samples[^1];
                                 Readings?.Update(point.CapturedAtUtc, entries);
-                                if (processes.NeedsSample) _ = ShowProcessesAsync(point, entries);
+                                if (processes.NeedsSample) _ = ShowProcessesAsync(point, entries, report.WindowActivity);
                             }
                             dashboard.Display(report);
                             seconds = Math.Max(2, (int)report.Period.TotalSeconds * 2);

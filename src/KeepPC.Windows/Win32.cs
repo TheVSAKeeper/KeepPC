@@ -4,7 +4,6 @@ namespace KeepPC.Windows;
 
 public static class Win32
 {
-    internal const uint ProcessQueryLimitedInformation = 0x1000;
     internal const uint Th32csSnapProcess = 0x00000002;
     internal const uint ScManagerEnumerateService = 0x0004;
     internal const uint ServiceQueryConfig = 0x0001;
@@ -30,17 +29,6 @@ public static class Win32
         public ulong TotalVirtual;
         public ulong AvailVirtual;
         public ulong AvailExtendedVirtual;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    internal struct IoCounters
-    {
-        public ulong ReadOperationCount;
-        public ulong WriteOperationCount;
-        public ulong OtherOperationCount;
-        public ulong ReadTransferCount;
-        public ulong WriteTransferCount;
-        public ulong OtherTransferCount;
     }
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
@@ -114,15 +102,8 @@ public static class Win32
     internal static extern bool GlobalMemoryStatusEx(ref MemoryStatusEx buffer);
 
     [DllImport("kernel32.dll", SetLastError = true)]
-    internal static extern nint OpenProcess(uint desiredAccess, [MarshalAs(UnmanagedType.Bool)] bool inheritHandle, int processId);
-
-    [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static extern bool CloseHandle(nint handle);
-
-    [DllImport("kernel32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    internal static extern bool GetProcessIoCounters(nint processHandle, out IoCounters ioCounters);
 
     [DllImport("kernel32.dll", SetLastError = true)]
     internal static extern nint CreateToolhelp32Snapshot(uint flags, uint processId);
@@ -214,38 +195,6 @@ public static class Win32
         }
 
         return map;
-    }
-
-    [DllImport("kernel32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool GetProcessTimes(nint handle, out long creation, out long exit,
-        out long kernel, out long user);
-
-    internal static bool TryGetProcessCounters(int pid, out IoCounters counters, out long creation, out long cpuTicks)
-    {
-        counters = default;
-        creation = 0;
-        cpuTicks = 0;
-        var h = OpenProcess(ProcessQueryLimitedInformation, false, pid);
-        if (h == nint.Zero)
-        {
-            return false;
-        }
-
-        try
-        {
-            if (GetProcessTimes(h, out var start, out _, out var kernel, out var user))
-            {
-                creation = start;
-                cpuTicks = kernel + user;
-            }
-
-            return GetProcessIoCounters(h, out counters);
-        }
-        finally
-        {
-            CloseHandle(h);
-        }
     }
 
     internal static MemoryStatusEx GetMemoryStatus()
