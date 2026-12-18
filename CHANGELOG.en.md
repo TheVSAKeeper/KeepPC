@@ -1,5 +1,14 @@
 # What's new in KeepPC
 
+## 1.3.0
+
+- Search the new offline feature guide for a CLI command or jump directly to a page. Filter the guide by release to see what changed.
+- The CPU grid preserves spikes and dips even over an hour. Hover to highlight threads on the same core, or hold Ctrl to highlight processors sharing the L3 cache. On supported PCs you can see which processes use a selected logical processor.
+- Hover over the top consumers to hold the list in place. Process properties show windows and resource usage. A second window reads process data from the shared collector and tells you when it needs an update.
+- Process history uses less memory at the same sampling interval and retention period. History and CLI output distinguish zero GPU activity from missing data.
+- The desktop app and CLI use a signed mirror when GitHub is temporarily unavailable. Portable keeps settings and logs alongside the app. A single EXE is enough for the .NET 11 desktop edition.
+- Starting with 1.3.0, the desktop app saves chart history when installing the next update and marks the gap in measurements. Save any history you need before closing 1.2.1.
+
 ## 1.2.1
 
 - Fixed CPU frequency readings on PCs where Windows kept reporting the base frequency. The ≈ symbol marks the estimated average over the sampling interval, including boost. CLI text output now uses `EstFreq`. The JSON field remains `FrequencyMhz`.
