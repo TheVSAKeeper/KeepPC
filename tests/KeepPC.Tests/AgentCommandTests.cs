@@ -22,6 +22,18 @@ public sealed class AgentCommandTests
             File.Copy(Path.Combine(AppContext.BaseDirectory, "keeppc.dll"), cli, true);
             string? expected = directory == "other" ? null : $"& '{cli.Replace("'", "''")}' history --sample sample --json";
             await Assert.That(agent.ForSample("sample")).IsEqualTo(expected);
+            var clipboard = new ShellTests.ClipboardDouble();
+            var dashboard = new Wpf.ViewModels.DashboardViewModel(clipboard, agent);
+            var id = Guid.NewGuid();
+            dashboard.Display(ShellTests.Report(id, 1, 2));
+            dashboard.Seek(0);
+            dashboard.Display(ShellTests.Report(id, 1, 2, 3));
+            dashboard.CopyCommand.Execute(null);
+            await Assert.That(clipboard.Text).IsEqualTo(expected?.Replace("--sample sample ", $"--sample {id:N}/1 ", StringComparison.Ordinal));
+            clipboard.Text = null;
+            dashboard.Display(ShellTests.Report(id, 2, 3));
+            dashboard.CopyCommand.Execute(null);
+            await Assert.That(clipboard.Text).IsNull();
         }
         finally { root.Delete(true); }
     }
