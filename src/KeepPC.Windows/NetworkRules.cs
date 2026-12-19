@@ -23,23 +23,13 @@ public sealed class NetworkRules
     private static extern bool GetProcessTimes(SafeProcessHandle process, out long creation, out long exit,
         out long kernel, out long user);
 
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
-    private static extern bool QueryFullProcessImageNameW(SafeProcessHandle process, uint flags, [Out] char[] path, ref uint size);
-
     private static string? Image(int pid, long created)
     {
         if (pid <= 4 || created <= 0) return null;
         using var handle = OpenProcess(0x1000, false, pid);
         if (handle.IsInvalid || !GetProcessTimes(handle, out long actual, out _, out _, out _) || created != actual)
             return null;
-        var path = new char[260];
-        while (true)
-        {
-            uint size = (uint)path.Length;
-            if (QueryFullProcessImageNameW(handle, 0, path, ref size)) return new(path, 0, (int)size);
-            if (Marshal.GetLastPInvokeError() != 122) return null;
-            path = new char[checked(path.Length * 2)];
-        }
+        return Win32.ProcessImagePath(handle);
     }
 
     public static void Set(int pid, DateTimeOffset startedAtUtc, NetworkRole role) =>

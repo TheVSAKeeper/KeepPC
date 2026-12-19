@@ -7,6 +7,7 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using KeepPC.Core;
+using KeepPC.Windows;
 using Microsoft.Win32.SafeHandles;
 
 namespace KeepPC.Wpf;
@@ -17,15 +18,18 @@ public sealed record ProcessDetail(ImageSource? Icon, string? Publisher, string?
 internal sealed class ProcessDetails
 {
     internal sealed record FileInfoEntry(ImageSource? Icon, string? Publisher, string? Description, string? Version);
-    private sealed record Identity(string? Path, string? Command, string? Isolation);
+    private sealed record Identity(string? Path, string? Command, string? Isolation)
+    {
+        public string? ImageName { get; } = System.IO.Path.GetFileName(Path);
+    }
     private Dictionary<(int, long), Identity> _identities = [];
     private Dictionary<string, FileInfoEntry> _files = new(StringComparer.OrdinalIgnoreCase);
     public Dictionary<int, ProcessDetail> Read(IReadOnlyList<ProcessLiveEntry> entries, bool commands,
         IReadOnlyDictionary<int, ProcessActivity>? activity)
     {
-        Dictionary<int, ProcessDetail> result = [];
-        Dictionary<(int, long), Identity> identities = [];
-        Dictionary<string, FileInfoEntry> files = new(StringComparer.OrdinalIgnoreCase);
+        Dictionary<int, ProcessDetail> result = new(entries.Count);
+        Dictionary<(int, long), Identity> identities = new(entries.Count);
+        Dictionary<string, FileInfoEntry> files = new(_files.Count, StringComparer.OrdinalIgnoreCase);
         foreach (var entry in entries)
         {
             var pid = entry.Pid;
@@ -44,7 +48,7 @@ internal sealed class ProcessDetails
             }
             ProcessActivity? sample = activity != null && activity.TryGetValue(pid, out var value) ? value : null;
             result[pid] = new(file?.Icon, file?.Publisher, identity.Command, identity.Isolation,
-                sample?.Suspended, sample?.Power, sample?.Trend, Path.GetFileName(identity.Path));
+                sample?.Suspended, sample?.Power, sample?.Trend, identity.ImageName);
         }
         _identities = identities;
         _files = files;
@@ -91,9 +95,7 @@ internal sealed class ProcessDetails
         using var handle = OpenProcess(0x1000, false, pid);
         if (handle.IsInvalid || !GetProcessTimes(handle, out var start, out _, out _, out _) || start != created)
             return new(null, null, null);
-        int size = 32768;
-        var path = new char[size];
-        string? name = QueryFullProcessImageNameW(handle, 0, path, ref size) ? new string(path, 0, size) : null;
+        string? name = Win32.ProcessImagePath(handle);
         string? isolation = null;
         if (OpenProcessToken(handle, 8, out var token))
         {
@@ -123,7 +125,6 @@ internal sealed class ProcessDetails
 
     [DllImport("kernel32.dll")] private static extern SafeProcessHandle OpenProcess(int access, bool inherit, int pid);
     [DllImport("kernel32.dll")] private static extern bool GetProcessTimes(SafeProcessHandle handle, out long created, out long exit, out long kernel, out long user);
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)] private static extern bool QueryFullProcessImageNameW(SafeProcessHandle handle, int flags, [Out] char[] path, ref int size);
     [DllImport("advapi32.dll")] private static extern bool OpenProcessToken(SafeProcessHandle handle, int access, out SafeAccessTokenHandle token);
     [DllImport("advapi32.dll")] private static extern bool GetTokenInformation(SafeAccessTokenHandle token, int type, out int value, int size, out int used);
     [DllImport("ntdll.dll")] private static extern int NtQueryInformationProcess(SafeProcessHandle handle, int type, nint data, int length, out int size);

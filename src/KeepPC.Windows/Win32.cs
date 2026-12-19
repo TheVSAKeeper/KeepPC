@@ -1,4 +1,6 @@
+using System.Buffers;
 using System.Runtime.InteropServices;
+using Microsoft.Win32.SafeHandles;
 
 namespace KeepPC.Windows;
 
@@ -165,6 +167,27 @@ public static class Win32
         nint serviceConfig,
         uint bufSize,
         out uint bytesNeeded);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
+    private static extern bool QueryFullProcessImageNameW(SafeProcessHandle process, uint flags, [Out] char[] path, ref uint size);
+
+    public static string? ProcessImagePath(SafeProcessHandle process)
+    {
+        const int InsufficientBuffer = 122;
+        int capacity = 260;
+        while (true)
+        {
+            var path = ArrayPool<char>.Shared.Rent(capacity);
+            try
+            {
+                uint size = (uint)path.Length;
+                if (QueryFullProcessImageNameW(process, 0, path, ref size)) return new(path, 0, (int)size);
+                if (Marshal.GetLastPInvokeError() != InsufficientBuffer) return null;
+                capacity = checked(path.Length * 2);
+            }
+            finally { ArrayPool<char>.Shared.Return(path, clearArray: true); }
+        }
+    }
 
     public static Dictionary<int, (int ParentPid, int Threads)> GetProcessParentMap()
     {

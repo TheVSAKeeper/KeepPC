@@ -211,6 +211,28 @@ public sealed class ResourceTests
     }
 
     [Test]
+    public async Task CachedProcessDetailsFollowTheLifetimeAndLatestActivity()
+    {
+        using var current = Process.GetCurrentProcess();
+        var started = new DateTimeOffset(current.StartTime);
+        var entry = new ProcessLiveEntry(current.Id, 0, current.ProcessName, "", false, 0, 0, 0, null, 0, 0, 0, 0, 0)
+        { StartedAtUtc = started };
+        var reader = new ProcessDetails();
+        var initial = reader.Read([entry], false, null)[entry.Pid];
+        var activity = new Dictionary<int, ProcessActivity> { [entry.Pid] = new(false, 0, 3) };
+        var updated = reader.Read([entry], false, activity)[entry.Pid];
+        await Assert.That(initial.ImageName).IsEqualTo(Path.GetFileName(Environment.ProcessPath));
+        await Assert.That(ReferenceEquals(initial.ImageName, updated.ImageName)).IsTrue();
+        await Assert.That(initial.Power).IsNull();
+        await Assert.That(updated.Power).IsEqualTo(0d);
+        await Assert.That(updated.Command).IsNull();
+        var other = entry with { StartedAtUtc = started.AddSeconds(-1) };
+        var reused = reader.Read([other], false, null)[entry.Pid];
+        await Assert.That(reused.ImageName).IsNull();
+        await Assert.That(reused.Power).IsNull();
+    }
+
+    [Test]
     public async Task ProcessPathRequiresTheOriginalProcess()
     {
         using var current = System.Diagnostics.Process.GetCurrentProcess();
