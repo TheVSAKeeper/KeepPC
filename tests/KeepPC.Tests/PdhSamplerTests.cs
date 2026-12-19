@@ -50,6 +50,24 @@ public sealed class PdhSamplerTests
     }
 
     [Test]
+    public async Task RecycledBuffersPreserveThePreviousReadingAndDropExpiredCounters()
+    {
+        var first = PdhSampler.ParseArray(Buffer(("A", 12, 0), ("GPU", 2, 0)), Address, 2);
+        var second = PdhSampler.ParseArray(Buffer(("GPU", 8, 0), ("B", 3, 0)), Address, 2, first);
+        var third = PdhSampler.ParseArray(Buffer(("GPU", 0, 1), ("B", 7, 2)), Address, 2, second, first);
+        await Assert.That(ReferenceEquals(first, third)).IsTrue();
+        await Assert.That(ReferenceEquals(second.Keys.First(), third.Keys.Single())).IsTrue();
+        await Assert.That(third["gpu"]).IsEqualTo(0d);
+        await Assert.That(second["GPU"]).IsEqualTo(8d);
+        await Assert.That(second["B"]).IsEqualTo(3d);
+
+        var missing = PdhSampler.ParseArray([], Address, 1, third, second);
+        await Assert.That(missing).IsEmpty();
+        await Assert.That(() => PdhSampler.ParseArray([], Address, 0, third, third)).Throws<ArgumentException>();
+        await Assert.That(third["GPU"]).IsEqualTo(0d);
+    }
+
+    [Test]
     [Arguments(-2)]
     [Arguments(0)]
     [Arguments(25)]

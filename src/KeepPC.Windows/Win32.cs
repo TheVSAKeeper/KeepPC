@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Collections.ObjectModel;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
 
@@ -351,7 +352,8 @@ internal sealed class PdhSampler : IDisposable
 {
     private nint _query;
     private readonly Dictionary<string, nint> _counters = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<string, Dictionary<string, double>> _arrays = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, (Dictionary<string, double> Values, Dictionary<string, double>? Spare)> _arrays =
+        new(StringComparer.OrdinalIgnoreCase);
     private byte[] _buffer = [];
 
     internal PdhSampler()
@@ -394,16 +396,17 @@ internal sealed class PdhSampler : IDisposable
         return status == 0 && value.CStatus is 0 or 1 ? value.DoubleValue : null;
     }
 
-    internal unsafe Dictionary<string, double> ReadArray(string key)
+    // The returned buffer is for building this sample only. The other buffer supplies reusable names.
+    internal unsafe IReadOnlyDictionary<string, double> ReadArray(string key)
     {
         _arrays.Remove(key, out var previous);
         if (!_collected || !_counters.TryGetValue(key, out var handle))
-            return new(StringComparer.OrdinalIgnoreCase);
+            return ReadOnlyDictionary<string, double>.Empty;
 
         uint size = 0;
         var status = Win32.PdhGetFormattedCounterArrayW(handle, Win32.PdhFmtDouble, ref size, out _, nint.Zero);
         if (status != Win32.PdhMoreData || size == 0 || size > Array.MaxLength)
-            return new(StringComparer.OrdinalIgnoreCase);
+            return ReadOnlyDictionary<string, double>.Empty;
 
         if (_buffer.Length < size) _buffer = new byte[size];
         nint address;
@@ -413,19 +416,25 @@ internal sealed class PdhSampler : IDisposable
             address = (nint)buffer;
             status = Win32.PdhGetFormattedCounterArrayW(handle, Win32.PdhFmtDouble, ref size, out count, address);
         }
-        if (status != 0 || size > _buffer.Length) return new(StringComparer.OrdinalIgnoreCase);
-        return _arrays[key] = ParseArray(_buffer.AsSpan(0, (int)size), address, count, previous);
+        if (status != 0 || size > _buffer.Length) return ReadOnlyDictionary<string, double>.Empty;
+        var result = ParseArray(_buffer.AsSpan(0, (int)size), address, count, previous.Values, previous.Spare);
+        _arrays[key] = (result, previous.Values);
+        return result;
     }
 
     // pdh.h: PDH_FMT_COUNTERVALUE_ITEM_W followed by the UTF-16 instance names.
     internal static Dictionary<string, double> ParseArray(ReadOnlySpan<byte> buffer, nint address, uint count,
-        Dictionary<string, double>? previous = null)
+        Dictionary<string, double>? previous = null, Dictionary<string, double>? destination = null)
     {
+        if (destination != null && ReferenceEquals(destination, previous))
+            throw new ArgumentException("Для нового замера нужен отдельный буфер.", nameof(destination));
+        var result = destination ?? new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+        result.Clear();
         var items = MemoryMarshal.Cast<byte, Win32.PdhFmtCounterValueItem>(buffer);
-        if (count > items.Length) return new(StringComparer.OrdinalIgnoreCase);
+        if (count > items.Length) return result;
         items = items[..(int)count];
         int namesStart = MemoryMarshal.AsBytes(items).Length;
-        var result = new Dictionary<string, double>(items.Length, StringComparer.OrdinalIgnoreCase);
+        result.EnsureCapacity(items.Length);
         var names = (previous ?? result).GetAlternateLookup<ReadOnlySpan<char>>();
         foreach (ref readonly var item in items)
         {
