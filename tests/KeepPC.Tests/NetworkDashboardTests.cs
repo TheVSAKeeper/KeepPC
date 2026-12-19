@@ -1,3 +1,4 @@
+using System.Collections.Specialized;
 using KeepPC.Core;
 using KeepPC.Monitor;
 using KeepPC.Wpf;
@@ -43,12 +44,47 @@ public sealed class NetworkDashboardTests
         await Assert.That(selected.Unattributed!.Speed).IsEqualTo(5d);
         await Assert.That(selected.Relays.Single().Pid).IsEqualTo(12);
         await Assert.That(selected.Details.Select(r => r.Pid).SequenceEqual([8, 9, null, 12])).IsTrue();
-        await Assert.That(selected.Details.First().Receive).IsEqualTo($"Приём {Metric.Speed(80)}");
-        await Assert.That(selected.Details.First().Send).IsEqualTo($"Отправка {Metric.Speed(20)}");
+        await Assert.That(selected.Details[0].Receive).IsEqualTo($"Приём {Metric.Speed(80)}");
+        await Assert.That(selected.Details[0].Send).IsEqualTo($"Отправка {Metric.Speed(20)}");
+        var readings = selected.Details.ToArray();
         page.Selected = page.Rows.Last(r => r.Metric.Kind == ResourceKind.Network);
-        await Assert.That(page.Network!.Details.SequenceEqual(selected.Details)).IsTrue();
+        await Assert.That(page.Network!.Details.SequenceEqual(readings)).IsTrue();
         page.CycleResource(1);
         await Assert.That(page.Network).IsNull();
+    }
+
+    [Test]
+    public async Task LiveRankUpdatesKeepTheListAndOpenTheProcessFromTheVisibleSample()
+    {
+        var report = Report(Guid.NewGuid(), 1, 2);
+        var initial = Sample(report.Samples[0]);
+        var next = Sample(report.Samples[1]);
+        var leader = next.TopNetwork[0] with { Pid = 10, Name = "upload" };
+        next = next with
+        {
+            TopNetwork = [leader],
+            NetworkProcesses = [new(10, "upload", leader.StartedAtUtc, leader.NetworkBitsPerSec, leader.Traffic)]
+        };
+        var page = new DashboardViewModel(new ClipboardDouble(), new());
+        page.Display(report with { Samples = [initial], LastSequence = initial.Sequence });
+        page.Selected = page.Rows.First(r => r.Metric.IsExternalNetwork);
+        var ranking = page.Leaders;
+        var details = page.Network!.Details;
+        List<NotifyCollectionChangedAction> changes = [];
+        ((INotifyCollectionChanged)ranking).CollectionChanged += (_, e) => changes.Add(e.Action);
+        page.HoldLeaders(true);
+        page.Display(report with { Samples = [initial, next] });
+        await Assert.That(page.Leaders.Single().Entry.Pid).IsEqualTo(8);
+        await Assert.That(page.Network!.Details.Count).IsEqualTo(4);
+        await Assert.That(changes.Count).IsEqualTo(0);
+        page.HoldLeaders(false);
+        await Assert.That(ReferenceEquals(ranking, page.Leaders)).IsTrue();
+        await Assert.That(changes.Single()).IsEqualTo(NotifyCollectionChangedAction.Replace);
+        await Assert.That(page.Leaders.Single().Entry).IsEqualTo(leader);
+        await Assert.That(page.LeaderTime).IsEqualTo(next.CapturedAtUtc);
+        await Assert.That(ReferenceEquals(details, page.Network!.Details)).IsTrue();
+        await Assert.That(details.Select(r => r.Pid).SequenceEqual([10, null])).IsTrue();
+        await Assert.That(page.Network!.HasRelays).IsFalse();
     }
 
     [Test]

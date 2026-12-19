@@ -1,3 +1,4 @@
+using CommunityToolkit.Mvvm.ComponentModel;
 using KeepPC.Core;
 using KeepPC.Monitor;
 
@@ -22,12 +23,17 @@ public sealed record NetworkReading(string Name, int? Pid, double? Speed, Networ
         new(process.Name, process.Pid, process.NetworkBitsPerSec, process.Traffic);
 }
 
-public sealed class NetworkBreakdown
+public sealed class NetworkBreakdown : ObservableObject
 {
-    private readonly IReadOnlyList<NetworkProcess> _processes;
-    public string? Notice { get; }
-    public NetworkReading? Unattributed { get; }
-    public IReadOnlyList<NetworkReading> Relays { get; }
+    private readonly RankingRows<NetworkReading> _relays = [];
+    private readonly RankingRows<NetworkReading> _details = [];
+    private IReadOnlyList<NetworkProcess> _processes = [];
+    private bool _refreshDetails;
+    private string? _notice;
+    private NetworkReading? _unattributed;
+    public string? Notice => _notice;
+    public NetworkReading? Unattributed => _unattributed;
+    public IReadOnlyList<NetworkReading> Relays => _relays;
     public bool HasRelays => Relays.Count > 0;
     public bool HasDetails => _processes.Count > 0 || Unattributed != null;
 
@@ -36,23 +42,40 @@ public sealed class NetworkBreakdown
         point.Devices.Traffic == null ? "Для подробного учёта сети обновите и перезапустите сборщик KeepPC." :
         point.Devices.Traffic.Limitation;
 
-    internal NetworkBreakdown(HistoryPoint point)
+    internal NetworkBreakdown(HistoryPoint point) => Update(point);
+
+    internal void Update(HistoryPoint point)
     {
+        bool hadRelays = HasRelays, hadDetails = HasDetails;
         _processes = point.NetworkProcesses;
-        Notice = Limitation(point);
-        if (point.Devices.Traffic?.Unattributed is { TotalBitsPerSec: > 0 } unknown)
-            Unattributed = new("Не распределено", null, unknown.TotalBitsPerSec, unknown);
-        Relays = _processes.Where(p => p.Traffic?.IsRelay == true).Select(NetworkReading.From).ToArray();
+        SetProperty(ref _notice, Limitation(point), nameof(Notice));
+        SetProperty(ref _unattributed, point.Devices.Traffic?.Unattributed is { TotalBitsPerSec: > 0 } unknown
+            ? new NetworkReading("Не распределено", null, unknown.TotalBitsPerSec, unknown) : null, nameof(Unattributed));
+        _relays.Update(_processes.Where(p => p.Traffic?.IsRelay == true).Select(NetworkReading.From));
+        if (hadRelays != HasRelays) OnPropertyChanged(nameof(HasRelays));
+        if (hadDetails != HasDetails) OnPropertyChanged(nameof(HasDetails));
+        _refreshDetails = true;
+        OnPropertyChanged(nameof(Details));
     }
 
-    public IEnumerable<NetworkReading> Details
+    private IEnumerable<NetworkReading> Readings()
+    {
+        foreach (var process in _processes)
+            if (process.Traffic?.IsRelay != true) yield return NetworkReading.From(process);
+        if (Unattributed != null) yield return Unattributed;
+        foreach (var relay in Relays) yield return relay;
+    }
+
+    public IReadOnlyList<NetworkReading> Details
     {
         get
         {
-            foreach (var process in _processes)
-                if (process.Traffic?.IsRelay != true) yield return NetworkReading.From(process);
-            if (Unattributed != null) yield return Unattributed;
-            foreach (var relay in Relays) yield return relay;
+            if (_refreshDetails)
+            {
+                _refreshDetails = false;
+                _details.Update(Readings());
+            }
+            return _details;
         }
     }
 }
