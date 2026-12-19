@@ -80,55 +80,65 @@ internal static class MonitorCommand
 
             static void Waiting() => Console.Error.WriteLine("Ожидание подключения к сборщику. Для отмены нажмите Ctrl+C.");
             var query = new HistoryQuery(last, top, pid);
-            HistoryReport view;
-            if (sampleKey != null)
+            if (sampleKey == null && command == "history")
             {
-                view = await session.ReadSampleAsync(query, sampleKey, stop.Token, Waiting).ConfigureAwait(false);
-                if (command == "explain") view = view.Peaks();
+                var batches = session.ReadBatchesAsync(query, stop.Token, Waiting);
+                if (json)
+                {
+                    using var output = Console.OpenStandardOutput();
+                    await HistoryExport.WriteAsync(output, batches, stop.Token).ConfigureAwait(false);
+                }
+                else
+                {
+                    await foreach (var batch in batches.ConfigureAwait(false)) WriteText(batch);
+                }
+                return 0;
             }
-            else
-            {
-                view = command == "explain"
-                    ? await session.ReadPeaksAsync(query, stop.Token, Waiting).ConfigureAwait(false)
-                    : await session.ReadAsync(query, stop.Token, Waiting).ConfigureAwait(false);
-            }
+
+            var view = sampleKey == null
+                ? await session.ReadPeaksAsync(query, stop.Token, Waiting).ConfigureAwait(false)
+                : await session.ReadSampleAsync(query, sampleKey, stop.Token, Waiting).ConfigureAwait(false);
+            if (sampleKey != null && command == "explain") view = view.Peaks();
             if (json)
             {
                 using var output = Console.OpenStandardOutput();
                 ConsoleFormatter.WriteHistory(output, view);
-                return 0;
             }
-
-            if (view.Samples.Count == 0)
-                Console.WriteLine(view.LastSequence == 0 ? "Ожидается первый интервал." : "За указанный период данных нет.");
-            foreach (var point in view.Samples)
-            {
-                if (point.PeakMetrics.Count > 0) Console.WriteLine($"Пик {string.Join(", ", point.PeakMetrics)}");
-                Console.WriteLine($"{point.CapturedAtUtc:O}  CPU {point.Cpu.ProcessorTimePct?.ToString("F1") ?? "н/д"}%  RAM {point.Memory.UsedGb:F1} GB");
-                if (point.Cpu.CoreTempMaxC is double maxC) Console.WriteLine($"  Core Temp max {maxC:F1} °C");
-                foreach (var cpu in point.TopCpu) Console.WriteLine($"  CPU {cpu.Name} ({cpu.Pid}) {cpu.CpuPct:F1}%");
-                foreach (var io in point.TopIo) Console.WriteLine($"  I/O {io.Name} ({io.Pid}) R={io.ReadKbPerSec:F1} W={io.WriteKbPerSec:F1} KB/s");
-                foreach (var memory in point.TopMemory) Console.WriteLine($"  Private {memory.Name} ({memory.Pid}) {memory.PrivateMemoryMb:F1} MB");
-                foreach (var gpu in point.Devices.Graphics)
-                {
-                    Console.WriteLine($"  GPU {gpu.Name ?? gpu.Id} {gpu.TemperatureC?.ToString("F1") ?? "н/д"} °C {gpu.BusyPct?.ToString("F1") ?? "н/д"}%");
-                    if (gpu.MemoryMhz is double mhz) Console.WriteLine($"    VRAM {mhz:F1} MHz");
-                    if (gpu.FanRpm is int rpm) Console.WriteLine($"    Fan {rpm} RPM");
-                    if (gpu.PowerPct is double power) Console.WriteLine($"    Power {power:F1}%");
-                }
-                Console.Write(NetworkFormatter.Format(point));
-                foreach (var disk in point.PhysicalDisks)
-                {
-                    if (disk.TemperatureC is double c) Console.WriteLine($"  {disk.Name} {c:F1} °C");
-                    Console.WriteLine($"  {disk.Name} {disk.MediaType} {disk.BusType} R={disk.ReadMbPerSec?.ToString("F2") ?? "н/д"} W={disk.WriteMbPerSec?.ToString("F2") ?? "н/д"} MB/s");
-                }
-                foreach (var anomaly in point.Anomalies) Console.WriteLine($"  {anomaly.Summary}");
-            }
+            else WriteText(view);
             return 0;
         }
         finally
         {
             Console.CancelKeyPress -= Cancel;
+        }
+    }
+
+    private static void WriteText(HistoryReport view)
+    {
+        if (view.Samples.Count == 0)
+            Console.WriteLine(view.LastSequence == 0 ? "Ожидается первый интервал." : "За указанный период данных нет.");
+        foreach (var point in view.Samples)
+        {
+            if (point.PeakMetrics.Count > 0) Console.WriteLine($"Пик {string.Join(", ", point.PeakMetrics)}");
+            Console.WriteLine($"{point.CapturedAtUtc:O}  CPU {point.Cpu.ProcessorTimePct?.ToString("F1") ?? "н/д"}%  RAM {point.Memory.UsedGb:F1} GB");
+            if (point.Cpu.CoreTempMaxC is double maxC) Console.WriteLine($"  Core Temp max {maxC:F1} °C");
+            foreach (var cpu in point.TopCpu) Console.WriteLine($"  CPU {cpu.Name} ({cpu.Pid}) {cpu.CpuPct:F1}%");
+            foreach (var io in point.TopIo) Console.WriteLine($"  I/O {io.Name} ({io.Pid}) R={io.ReadKbPerSec:F1} W={io.WriteKbPerSec:F1} KB/s");
+            foreach (var memory in point.TopMemory) Console.WriteLine($"  Private {memory.Name} ({memory.Pid}) {memory.PrivateMemoryMb:F1} MB");
+            foreach (var gpu in point.Devices.Graphics)
+            {
+                Console.WriteLine($"  GPU {gpu.Name ?? gpu.Id} {gpu.TemperatureC?.ToString("F1") ?? "н/д"} °C {gpu.BusyPct?.ToString("F1") ?? "н/д"}%");
+                if (gpu.MemoryMhz is double mhz) Console.WriteLine($"    VRAM {mhz:F1} MHz");
+                if (gpu.FanRpm is int rpm) Console.WriteLine($"    Fan {rpm} RPM");
+                if (gpu.PowerPct is double power) Console.WriteLine($"    Power {power:F1}%");
+            }
+            Console.Write(NetworkFormatter.Format(point));
+            foreach (var disk in point.PhysicalDisks)
+            {
+                if (disk.TemperatureC is double c) Console.WriteLine($"  {disk.Name} {c:F1} °C");
+                Console.WriteLine($"  {disk.Name} {disk.MediaType} {disk.BusType} R={disk.ReadMbPerSec?.ToString("F2") ?? "н/д"} W={disk.WriteMbPerSec?.ToString("F2") ?? "н/д"} MB/s");
+            }
+            foreach (var anomaly in point.Anomalies) Console.WriteLine($"  {anomaly.Summary}");
         }
     }
 

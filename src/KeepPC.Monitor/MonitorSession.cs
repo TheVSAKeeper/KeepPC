@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.IO.Pipes;
+using System.Runtime.CompilerServices;
 using System.Security.Principal;
 using System.Text.Json;
 using KeepPC.Core;
@@ -15,6 +16,7 @@ public sealed class MonitorSession
     private const int WindowPid = -1;
     private const int SamplePid = -2;
     private const int PeaksPid = -3;
+    private const int BatchesPid = -4;
     private const byte QueryProtocol = 1;
     private const int SampleRequestSize = 4 + 16 + 8;
     private readonly string _name;
@@ -192,22 +194,29 @@ public sealed class MonitorSession
                 var query = new HistoryQuery(BinaryPrimitives.ReadInt32LittleEndian(bytes),
                     BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(4)),
                     BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(8)));
-                bool window = query.Pid == WindowPid;
-                bool peaks = query.Pid == PeaksPid;
-                if (window) query = query with { Pid = 0 };
-                else if (query.Pid == SamplePid || peaks)
+                int requestPid = query.Pid;
+                if (requestPid == WindowPid) query = query with { Pid = 0 };
+                else if (requestPid is SamplePid or PeaksPid or BatchesPid)
                 {
                     await pipe.WriteAsync(new byte[] { QueryProtocol }, token).ConfigureAwait(false);
-                    var request = new byte[peaks ? sizeof(int) : SampleRequestSize];
+                    var request = new byte[requestPid == SamplePid ? SampleRequestSize : sizeof(int)];
                     await pipe.ReadExactlyAsync(request, token).ConfigureAwait(false);
                     query = query with
                     {
                         Pid = BinaryPrimitives.ReadInt32LittleEndian(request),
-                        Sample = peaks ? null : new(new Guid(request.AsSpan(4, 16)), BinaryPrimitives.ReadInt64LittleEndian(request.AsSpan(20)))
+                        Sample = requestPid == SamplePid
+                            ? new(new Guid(request.AsSpan(4, 16)), BinaryPrimitives.ReadInt64LittleEndian(request.AsSpan(20)))
+                            : null
                     };
                 }
-                var report = history.Read(query, fullLatestMemory: window);
-                if (peaks) report = report.Peaks();
+                if (requestPid == BatchesPid)
+                {
+                    await JsonSerializer.SerializeAsync(pipe, history.ReadBatches(query, token),
+                        HistoryJsonContext.Default.HistoryBatches, token).ConfigureAwait(false);
+                    return;
+                }
+                var report = history.Read(query, fullLatestMemory: requestPid == WindowPid);
+                if (requestPid == PeaksPid) report = report.Peaks();
                 await JsonSerializer.SerializeAsync(pipe, report, HistoryJsonContext.Default.HistoryReport, token).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { }
@@ -257,10 +266,61 @@ public sealed class MonitorSession
         return report with { Samples = samples, LatestProcesses = entries };
     }
 
+    public async IAsyncEnumerable<HistoryReport> ReadBatchesAsync(HistoryQuery query,
+        [EnumeratorCancellation] CancellationToken token, Action? onWaiting = null)
+    {
+        query.Validate();
+        using var pipe = CreateClient();
+        if (!await SendAsync(pipe, query, BatchesPid, onWaiting, token).ConfigureAwait(false))
+        {
+            yield return await ReadAsync(query, token, onWaiting).ConfigureAwait(false);
+            yield break;
+        }
+
+        HistoryReport? header = null;
+        long? previous = null;
+        await foreach (var batch in JsonSerializer.DeserializeAsyncEnumerable(pipe, HistoryJsonContext.Default.HistoryReport,
+            cancellationToken: token).ConfigureAwait(false))
+        {
+            if (batch == null || batch.Samples == null) throw new InvalidDataException("Сборщик не вернул историю.");
+            var current = batch with { Samples = header?.Samples ?? [] };
+            if (header != null && (header != current || previous == null || batch.Samples.Count == 0))
+                throw new InvalidDataException("Во время передачи изменились границы истории.");
+            if (header == null && query.Seconds == 0 && current.OldestAvailableSequence is long first &&
+                (batch.Samples.Count == 0 ? first <= current.LastSequence : batch.Samples[0]?.Sequence != first))
+                throw new InvalidDataException("Сборщик вернул неполную историю.");
+            header ??= current;
+            foreach (var point in batch.Samples)
+            {
+                if (point == null || !header.Contains(point) || previous.HasValue && point.Sequence != previous.Value + 1)
+                    throw new InvalidDataException("Нарушена последовательность замеров.");
+                previous = point.Sequence;
+            }
+            yield return batch;
+        }
+        if (header == null || previous.HasValue && previous != header.LastSequence)
+            throw new InvalidDataException("Сборщик вернул неполную историю.");
+    }
+
     private async Task<HistoryReport> RequestAsync(HistoryQuery query, CancellationToken token, Action? onWaiting = null, bool peaks = false)
     {
-        using var pipe = new NamedPipeClientStream(".", _name, PipeDirection.InOut,
-            PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly, TokenImpersonationLevel.Identification);
+        using var pipe = CreateClient();
+        int requestPid = peaks ? PeaksPid : query.Sample.HasValue ? SamplePid : query.Pid;
+        if (!await SendAsync(pipe, query, requestPid, onWaiting, token).ConfigureAwait(false))
+        {
+            var full = await ReadAsync(query with { Sample = null }, token, onWaiting).ConfigureAwait(false);
+            return peaks ? full.Peaks() : full;
+        }
+        return await JsonSerializer.DeserializeAsync(pipe, HistoryJsonContext.Default.HistoryReport, token).ConfigureAwait(false)
+            ?? throw new InvalidDataException("Сборщик не вернул историю.");
+    }
+
+    private NamedPipeClientStream CreateClient() => new(".", _name, PipeDirection.InOut,
+        PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly, TokenImpersonationLevel.Identification);
+
+    private async Task<bool> SendAsync(NamedPipeClientStream pipe, HistoryQuery query, int requestPid,
+        Action? onWaiting, CancellationToken token)
+    {
         int backoff = 16;
         while (true)
         {
@@ -284,17 +344,13 @@ public sealed class MonitorSession
         var bytes = new byte[12];
         BinaryPrimitives.WriteInt32LittleEndian(bytes, query.Seconds);
         BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(4), query.Top);
-        BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(8), peaks ? PeaksPid : query.Sample.HasValue ? SamplePid : query.Pid);
+        BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(8), requestPid);
         await pipe.WriteAsync(bytes, token).ConfigureAwait(false);
-        if (query.Sample.HasValue || peaks)
+        if (requestPid is SamplePid or PeaksPid or BatchesPid)
         {
             // Older collectors reject an unknown negative PID by closing the pipe without a response.
-            var request = new byte[peaks ? sizeof(int) : SampleRequestSize];
-            if (await pipe.ReadAsync(request.AsMemory(0, 1), token).ConfigureAwait(false) == 0)
-            {
-                var full = await RequestAsync(query with { Sample = null }, token, onWaiting).ConfigureAwait(false);
-                return peaks ? full.Peaks() : full;
-            }
+            var request = new byte[requestPid == SamplePid ? SampleRequestSize : sizeof(int)];
+            if (await pipe.ReadAsync(request.AsMemory(0, 1), token).ConfigureAwait(false) == 0) return false;
             if (request[0] != QueryProtocol) throw new InvalidDataException("Неизвестный формат запроса истории.");
             BinaryPrimitives.WriteInt32LittleEndian(request, query.Pid);
             if (query.Sample is { } sample)
@@ -304,7 +360,6 @@ public sealed class MonitorSession
             }
             await pipe.WriteAsync(request, token).ConfigureAwait(false);
         }
-        return await JsonSerializer.DeserializeAsync(pipe, HistoryJsonContext.Default.HistoryReport, token).ConfigureAwait(false)
-            ?? throw new InvalidDataException("Сборщик не вернул историю.");
+        return true;
     }
 }

@@ -1,7 +1,9 @@
 using System.Buffers.Binary;
 using System.IO;
 using System.IO.Pipes;
+using System.Text;
 using System.Text.Json;
+using KeepPC.Cli.Formatting;
 using KeepPC.Core;
 using KeepPC.Monitor;
 
@@ -150,9 +152,10 @@ public sealed class HistoryContinuityTests
     }
 
     [Test]
-    [Arguments(false)]
-    [Arguments(true)]
-    public async Task OlderCollectorReceivesOriginalQueryAfterRejectingTheExtension(bool peaks)
+    [Arguments("sample")]
+    [Arguments("peaks")]
+    [Arguments("batches")]
+    public async Task OlderCollectorReceivesOriginalQueryAfterRejectingTheExtension(string requestKind)
     {
         string name = $"KeepPC-tests-{Guid.NewGuid():N}";
         using var owner = new Mutex(false, name);
@@ -183,13 +186,131 @@ public sealed class HistoryContinuityTests
         try
         {
             var server = ServeOlderCollectorAsync();
-            var client = peaks ? host.ReadPeaksAsync(query, stop.Token) : host.ReadSampleAsync(query, full.SampleKey(1), stop.Token);
+            var client = requestKind switch
+            {
+                "sample" => host.ReadSampleAsync(query, full.SampleKey(1), stop.Token),
+                "peaks" => host.ReadPeaksAsync(query, stop.Token),
+                _ => host.ReadBatchesAsync(query, stop.Token).SingleAsync().AsTask()
+            };
             await server;
-            var expected = peaks ? full.Peaks() : full.SelectSample(full.SampleKey(1));
+            var expected = requestKind switch
+            {
+                "sample" => full.SelectSample(full.SampleKey(1)),
+                "peaks" => full.Peaks(),
+                _ => full
+            };
             var format = HistoryJsonContext.Default.HistoryReport;
             await Assert.That(JsonSerializer.Serialize(await client, format)).IsEqualTo(JsonSerializer.Serialize(expected, format));
         }
         finally { await stop.CancelAsync(); }
+    }
+
+    [Test]
+    [Arguments(0, 0)]
+    [Arguments(1, 10)]
+    [Arguments(47, 0)]
+    [Arguments(47, 99)]
+    public async Task BatchExportMatchesTheWholeJsonDocument(int count, int pid)
+    {
+        var history = new SampleHistory(Period, Retention, new Clock());
+        var query = new HistoryQuery(0, 1, pid);
+        var sample = Sample(DateTimeOffset.UnixEpoch, 1);
+        var process = sample.Processes[0] with { Name = "Редактор", Traffic = new(3, 5, NetworkRole.ManualRelay) };
+        for (int i = 0; i < count; i++)
+            history.Append(sample with { CapturedAtUtc = sample.CapturedAtUtc.AddSeconds(i), Processes = [process] });
+        var host = new MonitorSession($"KeepPC-tests-{Guid.NewGuid():N}");
+        using var stop = new CancellationTokenSource();
+        var server = host.ServeAsync(history, stop.Token);
+        try
+        {
+            var report = await host.ReadAsync(query, stop.Token);
+            var expected = Encoding.UTF8.GetBytes(ConsoleFormatter.ToJson(report) + Environment.NewLine);
+            using var output = new MemoryStream();
+            await HistoryExport.WriteAsync(output, host.ReadBatchesAsync(query, stop.Token), stop.Token);
+            await Assert.That(output.ToArray().SequenceEqual(expected)).IsTrue();
+        }
+        finally
+        {
+            await stop.CancelAsync();
+            try { await server; }
+            catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
+        }
+    }
+
+    [Test]
+    [Arguments("changed")]
+    [Arguments("repeated")]
+    [Arguments("incomplete")]
+    [Arguments("missing-first")]
+    [Arguments("missing-all")]
+    public async Task BrokenBatchSequenceCannotCompleteTheExport(string defect)
+    {
+        var history = new SampleHistory(Period, Retention, new Clock());
+        history.Append(Sample(DateTimeOffset.UnixEpoch, 1));
+        history.Append(Sample(DateTimeOffset.UnixEpoch.AddSeconds(1), 1));
+        var full = history.Read(Query);
+        var first = full with { Samples = [full.Samples[0]] };
+        var second = full with { Samples = [full.Samples[1]] };
+        HistoryReport[] response = defect switch
+        {
+            "changed" => [first, second with { SessionId = Guid.NewGuid() }],
+            "repeated" => [first, first, second],
+            "missing-first" => [second],
+            "missing-all" => [full with { Samples = [] }],
+            _ => [first]
+        };
+        var name = $"KeepPC-tests-{Guid.NewGuid():N}";
+        var host = new MonitorSession(name);
+        using var output = new MemoryStream();
+        using var stop = new CancellationTokenSource();
+        async Task ReplyAsync()
+        {
+            await using var pipe = new NamedPipeServerStream(name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte,
+                PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+            await pipe.WaitForConnectionAsync(stop.Token);
+            await pipe.ReadExactlyAsync(new byte[12], stop.Token);
+            await pipe.WriteAsync(new byte[] { 1 }, stop.Token);
+            await pipe.ReadExactlyAsync(new byte[sizeof(int)], stop.Token);
+            await JsonSerializer.SerializeAsync(pipe, response, HistoryJsonContext.Default.HistoryBatches, stop.Token);
+        }
+
+        var server = ReplyAsync();
+        await Assert.That(() => HistoryExport.WriteAsync(output, host.ReadBatchesAsync(Query, stop.Token), stop.Token))
+            .Throws<InvalidDataException>();
+        await server;
+    }
+
+    [Test]
+    public async Task BatchExportPinsOneWindowAndHonorsCancellation()
+    {
+        var clock = new Clock();
+        var history = new SampleHistory(Period, Retention, clock);
+        var sample = Sample(DateTimeOffset.UnixEpoch, 1);
+        for (int i = 0; i < 120; i++) history.Append(sample);
+        var full = history.Read(Query);
+        using var stop = new CancellationTokenSource();
+        using var interrupted = history.ReadBatches(Query, stop.Token).GetEnumerator();
+        await Assert.That(interrupted.MoveNext()).IsTrue();
+        await stop.CancelAsync();
+        await Assert.That(() => interrupted.MoveNext()).Throws<OperationCanceledException>();
+
+        var sequences = new List<long>();
+        foreach (var batch in history.ReadBatches(Query, CancellationToken.None))
+        {
+            if (sequences.Count == 0)
+            {
+                await Assert.That(batch.Samples.Count).IsLessThan(full.Samples.Count);
+                clock.Seconds = 11;
+                history.Append(sample);
+            }
+            await Assert.That(batch.LastSequence).IsEqualTo(full.LastSequence);
+            await Assert.That(batch.OldestAvailableSequence).IsEqualTo(full.OldestAvailableSequence);
+            await Assert.That(batch.LatestProcesses).IsNull();
+            await Assert.That(batch.WindowActivity).IsNull();
+            sequences.AddRange(batch.Samples.Select(p => p.Sequence));
+        }
+        await Assert.That(sequences.SequenceEqual(full.Samples.Select(p => p.Sequence))).IsTrue();
+        await Assert.That(history.Read(Query).Samples.Single().Sequence).IsEqualTo(121L);
     }
 
     [Test]

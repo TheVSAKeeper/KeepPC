@@ -158,39 +158,61 @@ internal sealed class SampleHistory(TimeSpan period, TimeSpan retention, TimePro
         return entries;
     }
 
-    public HistoryReport Read(HistoryQuery query, bool latestOnly = false, bool fullLatestMemory = false)
+    private readonly record struct Selection(Entry[] Entries, long First, long Last,
+        DateTimeOffset? Oldest, DateTimeOffset? Latest, IReadOnlyList<ProcessLiveEntry>? Live,
+        IReadOnlyDictionary<int, ProcessActivity>? Activity);
+
+    private Selection Select(HistoryQuery query, bool latestOnly, bool fullLatestMemory)
     {
         query.Validate();
-        Entry[] selected;
-        IReadOnlyList<ProcessLiveEntry>? live;
-        IReadOnlyDictionary<int, ProcessActivity>? activity;
-        long first, last;
-        DateTimeOffset? oldest;
-        DateTimeOffset? latest;
         lock (_gate)
         {
             var now = clock.GetTimestamp();
             Trim(now);
-            last = _sequence;
-            live = _latestProcesses;
-            activity = (latestOnly || fullLatestMemory) && query.Pid == 0 ? _activity : null;
-            first = _samples.First?.Value.Point.Sequence ?? last + 1;
-            oldest = _samples.First?.Value.Point.CapturedAtUtc;
-            latest = _samples.Last?.Value.Point.CapturedAtUtc;
-            selected = SelectEntries(now, query, latestOnly);
+            return new(SelectEntries(now, query, latestOnly), _samples.First?.Value.Point.Sequence ?? _sequence + 1,
+                _sequence, _samples.First?.Value.Point.CapturedAtUtc, _samples.Last?.Value.Point.CapturedAtUtc,
+                query.Pid == 0 ? _latestProcesses : null, (latestOnly || fullLatestMemory) && query.Pid == 0 ? _activity : null);
         }
+    }
 
-        // Sorting and diagnosis never hold up the sampler.
+    public HistoryReport Read(HistoryQuery query, bool latestOnly = false, bool fullLatestMemory = false)
+    {
+        var selection = Select(query, latestOnly, fullLatestMemory);
+        return Render(selection, new ProcessRankings(query), selection.Entries, latestOnly, fullLatestMemory);
+    }
+
+    internal IEnumerable<HistoryReport> ReadBatches(HistoryQuery query, CancellationToken token)
+    {
+        // Pin one window for the whole export. Later eviction must not move its boundaries.
+        var selection = Select(query, latestOnly: false, fullLatestMemory: false);
         var rankings = new ProcessRankings(query);
-        var points = selected.Select(entry => entry.Processes == null ? entry.Point :
-            rankings.Read(entry.Point, entry.Processes,
-                entry.Point.Sequence == last ? live : null, fullLatestMemory)).ToArray();
-        return new HistoryReport(1, _session, last, period, retention, oldest, latest, points)
+        const int BatchSize = 16;
+        int offset = 0;
+        do
         {
-            WindowActivity = selected.Length > 0 ? activity : null,
+            token.ThrowIfCancellationRequested();
+            int length = Math.Min(BatchSize, selection.Entries.Length - offset);
+            yield return Render(selection, rankings, selection.Entries.AsSpan(offset, length), latestOnly: false, fullLatestMemory: false);
+            offset += length;
+        } while (offset < selection.Entries.Length);
+    }
+
+    private HistoryReport Render(in Selection selection, ProcessRankings rankings, ReadOnlySpan<Entry> entries,
+        bool latestOnly, bool fullLatestMemory)
+    {
+        var points = new HistoryPoint[entries.Length];
+        for (int i = 0; i < entries.Length; i++)
+        {
+            ref readonly var entry = ref entries[i];
+            points[i] = entry.Processes == null ? entry.Point : rankings.Read(entry.Point, entry.Processes,
+                entry.Point.Sequence == selection.Last ? selection.Live : null, fullLatestMemory);
+        }
+        return new HistoryReport(1, _session, selection.Last, period, retention, selection.Oldest, selection.Latest, points)
+        {
+            WindowActivity = entries.Length > 0 ? selection.Activity : null,
             SupportsWindowQuery = true,
-            OldestAvailableSequence = first,
-            LatestProcesses = latestOnly && selected.Length != 0 && query.Pid == 0 ? live : null
+            OldestAvailableSequence = selection.First,
+            LatestProcesses = latestOnly && entries.Length != 0 ? selection.Live : null
         };
     }
 }
