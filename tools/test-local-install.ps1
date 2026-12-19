@@ -14,6 +14,63 @@ function Assert-LocalInstallBlocked([scriptblock]$Action, [string]$Message) {
   throw "Missing rejection: $Message"
 }
 
+function Test-LocalInstallElevation([string]$Root) {
+  $actual = Get-KeepPcProcessIdentity $PID
+  if (!$actual -or $actual.Path -ne [Environment]::ProcessPath -or $null -eq $actual.Elevated) {
+    throw 'Failed to read the current image and token with limited process rights.'
+  }
+  $script = Join-Path $Root 'Install With Spaces Ж/publish.ps1'
+  $app = Join-Path $Root 'Install With Spaces Ж/publish/desktop/KeepPC.Desktop.exe'
+  $other = Join-Path $Root 'Other/desktop/KeepPC.Desktop.exe'
+  $desktop = [pscustomobject]@{ Id = -1; Path = $null; SessionId = 1 }
+  $probe = @{ Path = $app; Elevated = $true }
+  $isAdmin = $false
+  function Test-KeepPcAdministrator { $isAdmin }
+  function Get-Process {
+    [CmdletBinding()]
+    param([string]$Name, [int]$Id)
+    if ($Name -eq 'KeepPC.Desktop') { $desktop }
+    if ($Id -eq $PID) { @{ SessionId = 1 } }
+  }
+  function Get-KeepPcProcessIdentity([int]$ProcessId) {
+    if ($ProcessId -ne $desktop.Id) { throw 'Unexpected process.' }
+    $probe
+  }
+  if (!(Test-KeepPcPublishElevation $app) -or (Test-KeepPcPublishElevation $other)) {
+    throw 'Elevation must be scoped to the matching executable even when Get-Process returns no path.'
+  }
+  $desktop.SessionId = 2
+  if (Test-KeepPcPublishElevation $app) { throw 'Unexpected elevation for another session.' }
+  $desktop.SessionId = 1
+  $probe.Elevated = $false
+  if (Test-KeepPcPublishElevation $app) { throw 'Unexpected elevation for an ordinary window.' }
+  $probe.Elevated = $true
+  $sid = Get-KeepPcUserSid
+  Assert-LocalInstallBlocked { Assert-KeepPcElevationUser $sid } 'Для обновления подтвердите права*'
+  $isAdmin = $true
+  if (Test-KeepPcPublishElevation $app) { throw 'Repeated elevation.' }
+  Assert-KeepPcElevationUser $sid
+  Assert-LocalInstallBlocked { Assert-KeepPcElevationUser 'S-1-0-0' } 'Для обновления подтвердите права*'
+  $probe = $null
+  if (Get-KeepPcLocalProcess $app) { throw 'A missing image was matched by name alone.' }
+  foreach ($switches in @{}, @{ Shortcut = $true }, @{ NoRestart = $true }, @{ Shortcut = $true; NoRestart = $true }) {
+    $request = New-KeepPcPublishRequest $script @switches
+    $expected = @('-NoProfile', '-File', $script, '-ElevationUser', $sid)
+    if ($switches.Shortcut) { $expected += '-Shortcut' }
+    if ($switches.NoRestart) { $expected += '-NoRestart' }
+    if ($request.Verb -ne 'runas' -or !$request.UseShellExecute -or $request.FileName -ne (Join-Path $PSHOME 'pwsh.exe') -or
+        $request.WorkingDirectory -ne (Split-Path $script) -or (Compare-Object @($request.ArgumentList) $expected -SyncWindow 0)) {
+      throw 'Incorrect elevated publish invocation.'
+    }
+  }
+  Assert-LocalInstallBlocked {
+    Invoke-KeepPcPublishRequest $request { throw [ComponentModel.Win32Exception]::new(1223) }
+  } 'Запрос прав отменён.*'
+  Assert-LocalInstallBlocked {
+    Invoke-KeepPcPublishRequest $request { throw [ComponentModel.Win32Exception]::new(5) }
+  } ([ComponentModel.Win32Exception]::new(5).Message)
+}
+
 function Test-LocalInstallLayout([string]$Root) {
   $source = Join-Path (Split-Path $PSScriptRoot) 'src/KeepPC.Updates'
   if (!('KeepPC.Updates.InstallationPaths' -as [type])) {
@@ -66,7 +123,10 @@ internal static class ProductInstallation
         $lock = [IO.File]::Open((Join-Path $folder $name), 'OpenOrCreate', 'Read', 'Read')
         try {
           try { Open-KeepPcLocalGuards $layout.Guards -Session:$session; throw "Missing lock: $folder/$name" }
-          catch { if ($_.Exception.GetBaseException() -isnot [IO.IOException]) { throw } }
+          catch {
+            $message = if ($session) { 'Сеанс KeepPC ещё активен.*' } else { 'Уже идёт обновление KeepPC.*' }
+            if ($_.Exception.Message -notlike $message -or $_.Exception.GetBaseException() -isnot [IO.IOException]) { throw }
+          }
         }
         finally { $lock.Dispose() }
         foreach ($held in (Open-KeepPcLocalGuards $layout.Guards -Session:$session)) { $held.Dispose() }
@@ -94,15 +154,19 @@ internal static class ProductInstallation
     '1.2.3'
   }
   $scenario = @{ InstalledCli = $cli; CliRunning = $true; WindowOpen = $false; Launches = 0 }
-  $window = [pscustomobject]@{ Id = -1; Path = $ordinary.App; MainModule = @{ FileName = $ordinary.App }; SessionId = 1 }
+  $window = [pscustomobject]@{ Id = -1; Path = $null; MainModule = @{ FileName = $ordinary.App }; SessionId = 1 }
   $window | Add-Member ScriptMethod CloseMainWindow { $true }
   $window | Add-Member ScriptMethod WaitForExit {}
   function Get-Process {
     [CmdletBinding()]
     param([string]$Name, [int]$Id)
-    if ($Name -eq 'keeppc' -and $scenario.CliRunning) { [pscustomobject]@{ Path = $scenario.InstalledCli } }
+    if ($Name -eq 'keeppc' -and $scenario.CliRunning) { [pscustomobject]@{ Id = -2; Path = $null } }
     if ($Name -eq 'KeepPC.Desktop' -and $scenario.WindowOpen) { $window }
     if ($Id -eq $PID) { @{ SessionId = 1 } }
+  }
+  function Get-KeepPcProcessIdentity([int]$ProcessId) {
+    if ($ProcessId -eq -1) { @{ Path = $ordinary.App } }
+    if ($ProcessId -eq -2) { @{ Path = $scenario.InstalledCli } }
   }
   function Save-KeepPcHistory([string]$Path) {
     if ($Path -ne $scenario.InstalledCli) { throw 'History did not use the installed CLI.' }
@@ -122,6 +186,10 @@ internal static class ProductInstallation
   Assert-LocalInstallBlocked { Install-KeepPcLocal $stage $destination -NoRestart } 'Дождитесь завершения команды keeppc.*'
   $scenario.CliRunning = $false
   $scenario.WindowOpen = $true
+  $window.MainModule.FileName = $null
+  Assert-LocalInstallBlocked { Install-KeepPcLocal $stage $destination } 'Не удалось проверить открытое окно KeepPC.*'
+  if (!$scenario.WindowOpen -or [IO.File]::ReadAllText($cli) -ne 'old CLI') { throw 'Unverified window was closed or updated.' }
+  $window.MainModule.FileName = $ordinary.App
   Assert-LocalInstallBlocked { Install-KeepPcLocal $stage $destination } 'isolated startup failure'
   if ($scenario.Launches -ne 2 -or [IO.File]::ReadAllText($cli) -ne 'old CLI' -or [IO.File]::Exists($ordinary.App)) {
     throw 'Local install did not restore files and retry startup after a failed launch.'
@@ -191,6 +259,7 @@ try {
   if ([IO.File]::ReadAllText($managedCli) -ne 'old CLI') { throw 'Managed CLI rollback failed.' }
   Set-KeepPcFiles $stage $install {} -CliTarget $managedCli
   if ([IO.File]::ReadAllText($managedCli) -ne 'new') { throw 'Staged CLI did not replace managed CLI.' }
+  Test-LocalInstallElevation $root
   Test-LocalInstallLayout $root
   Write-Host 'Local install: replacement, rollback, profile and portable paths, receipts, locks and ownership passed.'
 }

@@ -1,9 +1,23 @@
-param([switch]$Shortcut, [switch]$Package, [switch]$NoRestart)
+param([switch]$Shortcut, [switch]$Package, [switch]$NoRestart, [string]$ElevationUser)
 
 $ErrorActionPreference = 'Stop'
 if ($Package -and ($Shortcut -or $NoRestart)) { throw 'Параметры локальной установки несовместимы с -Package.' }
 $output = if ($Package) { 'bin/package' } else { 'bin/local-publish' }
 $executable = Join-Path $PSScriptRoot 'publish/desktop/KeepPC.Desktop.exe'
+if (!$Package) {
+  . (Join-Path $PSScriptRoot 'tools/install-local.ps1')
+  if ($ElevationUser) {
+    Assert-KeepPcElevationUser $ElevationUser
+  } elseif (Test-KeepPcPublishElevation $executable) {
+    $request = New-KeepPcPublishRequest $PSCommandPath -Shortcut:$Shortcut -NoRestart:$NoRestart
+    try { Invoke-KeepPcPublishRequest $request }
+    catch {
+      [Console]::Error.WriteLine($_.Exception.Message)
+      exit 1
+    }
+    return
+  }
+}
 $null = [IO.Directory]::CreateDirectory((Join-Path $PSScriptRoot 'bin'))
 $guard = [IO.File]::Open((Join-Path $PSScriptRoot 'bin/publish.lock'), 'OpenOrCreate', 'ReadWrite', 'None')
 try {
@@ -28,7 +42,6 @@ try {
     & (Join-Path $PSScriptRoot 'tools/package-release.ps1') -Source (Join-Path $PSScriptRoot $output)
     return
   }
-  . (Join-Path $PSScriptRoot 'tools/install-local.ps1')
   Install-KeepPcLocal -Stage (Join-Path $PSScriptRoot $output) -Destination (Join-Path $PSScriptRoot 'publish') -NoRestart:$NoRestart
 
   if ($Shortcut) {

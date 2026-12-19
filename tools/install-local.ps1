@@ -1,3 +1,5 @@
+. (Join-Path $PSScriptRoot 'local-process.ps1')
+
 function Save-KeepPcHistory([string]$Cli) {
   $folder = Join-Path $env:LOCALAPPDATA 'KeepPC/backups'
   $null = [IO.Directory]::CreateDirectory($folder)
@@ -171,7 +173,17 @@ function Open-KeepPcLocalGuards([string[]]$Folders, [switch]$Session) {
       $path = Join-Path $folder $name
       if (!(Test-KeepPcOrdinaryPath $path)) { throw "Файл блокировки $path находится по ссылке." }
       $null = [IO.Directory]::CreateDirectory($folder)
-      $locks.Add([IO.File]::Open($path, 'OpenOrCreate', 'ReadWrite', 'None'))
+      try { $locks.Add([IO.File]::Open($path, 'OpenOrCreate', 'ReadWrite', 'None')) }
+      catch [IO.IOException] {
+        $cause = $_.Exception.GetBaseException()
+        if (($cause.HResult -band 65535) -notin 32, 33) { throw }
+        $message = if ($Session) {
+          'Сеанс KeepPC ещё активен. Проверьте другие окна и команды этой установки. Не удаляйте файл блокировки.'
+        } else {
+          'Уже идёт обновление KeepPC. Дождитесь его завершения.'
+        }
+        throw [IO.IOException]::new($message, $cause)
+      }
       if (!$Session) {
         foreach ($receipt in 'ready.json', 'applying.json', 'complete.json') {
           if (Test-Path -LiteralPath (Join-Path $folder $receipt)) {
@@ -207,14 +219,17 @@ function Install-KeepPcLocal([string]$Stage, [string]$Destination, [switch]$NoRe
   try {
     Assert-KeepPcProduct $app 'KeepPC.Desktop'
     $target = Get-KeepPcLocalCliTarget $layout
-    if (Get-Process -Name keeppc -ErrorAction SilentlyContinue | Where-Object Path -EQ $target) {
+    if (Get-KeepPcLocalProcess $target) {
       throw 'Дождитесь завершения команды keeppc. Отдельный сборщик monitor остановите через Ctrl+C.'
     }
-    $running = @(Get-Process -Name KeepPC.Desktop -ErrorAction SilentlyContinue | Where-Object Path -EQ $app)
+    $running = @(Get-KeepPcLocalProcess $app)
     if ($running.Count -gt 1) { throw 'Открыто несколько окон этой установки. Оставьте одно окно KeepPC.' }
     if ($running.Count) {
       $window = $running[0]
       $null = $window.SafeHandle
+      if (!$window.MainModule.FileName) {
+        throw 'Не удалось проверить открытое окно KeepPC. Запустите обновление от имени администратора.'
+      }
       if ($window.MainModule.FileName -ne $app -or $window.SessionId -ne (Get-Process -Id $PID).SessionId) {
         throw 'Окно принадлежит другой установке или сеансу.'
       }
@@ -249,7 +264,7 @@ function Install-KeepPcLocal([string]$Stage, [string]$Destination, [switch]$NoRe
   }
   catch {
     foreach ($held in $transactions) { $held.Dispose() }
-    if ($stopped -and !$_.Exception.Data['RollbackIncomplete'] -and !(Get-Process -Name KeepPC.Desktop -ErrorAction SilentlyContinue | Where-Object Path -EQ $app)) {
+    if ($stopped -and !$_.Exception.Data['RollbackIncomplete'] -and !(Get-KeepPcLocalProcess $app)) {
       Write-Warning 'Установка не завершена. Повторный запуск KeepPC.'
       Start-KeepPcWindow $app
     }
