@@ -47,6 +47,31 @@ public sealed class ProcessRefreshTests
     }
 
     [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task StartingAndExitingProcessesKeepUnaffectedRowsAndSelection(bool grouped)
+    {
+        var page = new ProcessesViewModel { Grouped = grouped };
+        var windows = new HashSet<int>();
+        var first = Entry(1, "B");
+        var second = Entry(2, "D");
+        page.Display([first, second], Point, windows);
+        var original = page.Rows.Where(r => !r.Heading).ToArray();
+        page.SelectedRow = original[1];
+        int updates = 0;
+        page.Rows.CollectionChanged += (_, e) =>
+        {
+            if (e.OldItems?.Cast<ProcessRow>().Any(original.Contains) == true) updates++;
+        };
+        page.Display([Entry(3, "A"), first, Entry(4, "C"), second], Point, windows);
+        await Assert.That(page.Rows.Where(r => !r.Heading).Select(r => r.Name).SequenceEqual(["A", "B", "C", "D"])).IsTrue();
+        await Assert.That(ReferenceEquals(page.SelectedRow, original[1])).IsTrue();
+        page.Display([first, second], Point, windows);
+        await Assert.That(page.Rows.Where(r => !r.Heading).SequenceEqual(original)).IsTrue();
+        await Assert.That(updates).IsEqualTo(0);
+    }
+
+    [Test]
     public async Task ReorderedColumnsAndWindowTitlesStayWithTheirInstance()
     {
         var page = new ProcessesViewModel { Grouped = false };

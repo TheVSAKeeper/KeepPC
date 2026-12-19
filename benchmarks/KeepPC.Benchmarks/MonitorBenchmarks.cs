@@ -23,6 +23,9 @@ public class MonitorBenchmarks
         { HasCpuRate = true, HasReadRate = true, HasWriteRate = true }).ToArray();
     private readonly SampleHistory _history = new(Period, TimeSpan.FromMinutes(15), TimeProvider.System);
     private readonly ProcessesViewModel _processes = new();
+    private readonly ProcessesViewModel _flat = new() { Grouped = false };
+    private ProcessLiveEntry[] _withExtra = [];
+    private bool _insert;
     private readonly HashSet<int> _windows = [1, 2, 3];
     private readonly DashboardViewModel _dashboard = new(new Clipboard(), new());
     private HistoryReport _report = null!;
@@ -35,6 +38,7 @@ public class MonitorBenchmarks
             _history.Append(new LiveSample(DateTimeOffset.UnixEpoch.AddSeconds(i), Period, cpu,
                 new(64, 32, 32, 80, 35, null, null), [], _entries, null, null));
         _report = RankHistory();
+        _withExtra = [new ProcessLiveEntry(301, 0, "a", "", true, 0, 0, 0, 0, 0, 0, 0, 0, 0), .. _entries];
         if (PrepareCharts().Values.Count == 0 || GroupProcesses() == 0)
             throw new InvalidOperationException("Empty benchmark fixture.");
     }
@@ -50,6 +54,14 @@ public class MonitorBenchmarks
     {
         _processes.Display(_entries, _report.Samples[^1], _windows);
         return _processes.Rows.Count;
+    }
+
+    [Benchmark]
+    public int ChangeProcessList()
+    {
+        _insert = !_insert;
+        _flat.Display(_insert ? _withExtra : _entries, _report.Samples[^1], _windows);
+        return _flat.Rows.Count;
     }
 
     [Benchmark]

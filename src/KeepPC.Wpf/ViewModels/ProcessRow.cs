@@ -35,6 +35,10 @@ public sealed class ProcessRow(string name, string? pid, double? cpu, double? me
     public IReadOnlyList<ProcessCell> Cells { get; private set; } = [];
     internal IReadOnlyList<ProcessLiveEntry> Members { get; set; } = [];
 
+    internal readonly record struct Key(string? Pid, long? Started, string? Group, string? Label);
+    internal Key Identity => Pid != null ? new(Pid, StartedAtUtc?.UtcTicks, null, null) :
+        new(null, null, Group, Group == null ? Name : null);
+
     private bool CanRefresh(ProcessRow previous, IReadOnlyList<ProcessColumn> columns)
     {
         if (Name != previous.Name || Pid != previous.Pid || StartedAtUtc != previous.StartedAtUtc ||

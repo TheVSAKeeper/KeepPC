@@ -14,6 +14,7 @@ public sealed partial class ProcessesViewModel : ObservableObject
     private IReadOnlyDictionary<int, string[]> _titles = new Dictionary<int, string[]>();
     private IReadOnlySet<int> _windows = new HashSet<int>();
     private readonly HashSet<string> _expanded = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<ProcessRow.Key> _added = [];
     public ProcessTotals Totals { get; private set; } = new("–", "–", "–", "–", "–");
     private string _sort = "Name";
     private bool _descending;
@@ -225,13 +226,13 @@ public sealed partial class ProcessesViewModel : ObservableObject
         double memory = rows.Max(r => r.Memory) ?? 0;
         double io = rows.Max(r => r.Io) ?? 0;
         var selection = SelectedRow?.Instance;
-        // Keep the list and unchanged containers alive across sampling ticks.
-        while (Rows.Count > rows.Count) Rows.RemoveAt(Rows.Count - 1);
+        FindMembershipChanges(rows);
         for (int i = 0; i < rows.Count; i++)
         {
-            var previous = i < Rows.Count ? Rows[i] : null;
+            bool insert = i == Rows.Count || _added.Count != 0 && _added.Contains(rows[i].Identity);
+            var previous = insert ? null : Rows[i];
             var next = rows[i].Present(previous, VisibleColumns, _values, cpu, memory, io);
-            if (i == Rows.Count) Rows.Add(next);
+            if (insert) Rows.Insert(i, next);
             else if (previous != next) Rows[i] = next;
         }
         if (selection.HasValue) SelectedRow = Rows.FirstOrDefault(r => r.Instance == selection);
@@ -239,6 +240,17 @@ public sealed partial class ProcessesViewModel : ObservableObject
             ? "Снимите фильтр и выберите «Закрепить» в меню строки"
             : $"{(Paused ? "Пауза   ·   " : "")}{_time}   ·   Найдено {found} из {_entries.Count}{_selection.Waiting}";
         OnPropertyChanged(nameof(Status));
+    }
+
+    private void FindMembershipChanges(List<ProcessRow> next)
+    {
+        _added.Clear();
+        int first = 0;
+        while (first < Rows.Count && first < next.Count && Rows[first].Identity == next[first].Identity) first++;
+        if (first == Rows.Count) return;
+        for (int i = first; i < next.Count; i++) _added.Add(next[i].Identity);
+        for (int i = Rows.Count - 1; i >= first; i--)
+            if (!_added.Remove(Rows[i].Identity)) Rows.RemoveAt(i);
     }
 
     private IEnumerable<ProcessLiveEntry[]> Ordered(IEnumerable<ProcessLiveEntry[]> groups)
