@@ -104,6 +104,18 @@ internal sealed class RealtimeTrace : IDisposable
         LoggerNameOffset = NameOffset
     };
 
+    private static Guid SessionId(string name) =>
+        new(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.Unicode.GetBytes(name)).AsSpan(0, 16));
+
+    internal static bool StopIfOwned(string name)
+    {
+        var properties = NewProperties();
+        Check(ControlTraceW(0, name, ref properties, 0));
+        if (properties.Id != SessionId(name)) return false;
+        Check(ControlTraceW(0, name, ref properties, 1));
+        return true;
+    }
+
     internal unsafe RealtimeTrace(string name, Handler handler, uint kernelFlags = 0, Guid? provider = null,
         ulong keywords = 0)
     {
@@ -120,19 +132,13 @@ internal sealed class RealtimeTrace : IDisposable
         var properties = NewProperties();
         properties.Clock = 1;
         properties.Flags = TracedGuid;
-        properties.Id = new Guid(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.Unicode.GetBytes(name)).AsSpan(0, 16));
+        properties.Id = SessionId(name);
         properties.Mode = RealTime | (kernelFlags == 0 ? SharedBuffers : SystemLogger);
         properties.FlushTimer = 1;
         properties.EnableFlags = kernelFlags;
         uint error = StartTraceW(out _session, name, ref properties);
-        if (error == 183)
-        {
-            var stale = NewProperties();
-            Check(ControlTraceW(0, name, ref stale, 0));
-            if (stale.Id != properties.Id) throw new Win32Exception((int)error);
-            Check(ControlTraceW(0, name, ref stale, 1));
+        if (error == 183 && StopIfOwned(name))
             error = StartTraceW(out _session, name, ref properties);
-        }
         Check(error);
         _consumer = ulong.MaxValue;
         try

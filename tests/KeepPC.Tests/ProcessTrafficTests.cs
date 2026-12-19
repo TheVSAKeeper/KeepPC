@@ -22,15 +22,7 @@ public sealed class ProcessTrafficTests
         using var other = new NetworkCapture(kind);
         other.Begin();
         await Assert.That(other.Cut(CancellationToken.None).Source).IsEqualTo(NetworkSource.TraceUnavailable);
-        using var stop = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "logman.exe"))
-        {
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            RedirectStandardOutput = true,
-            ArgumentList = { "stop", RealtimeTrace.Name(kind), "-ets" }
-        })!;
-        await stop.WaitForExitAsync();
-        await Assert.That(stop.ExitCode).IsEqualTo(0);
+        await Assert.That(RealtimeTrace.StopIfOwned(RealtimeTrace.Name(kind))).IsTrue();
         await Assert.That(owner.Cut(CancellationToken.None).Source).IsEqualTo(NetworkSource.EventsLost);
         await Assert.That(owner.Cut(CancellationToken.None).Source).IsEqualTo(NetworkSource.Events);
     }
