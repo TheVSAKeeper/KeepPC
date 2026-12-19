@@ -88,7 +88,8 @@ public sealed class NetworkHistoryTests
                 new("LAN", 24, 0, true) { External = true },
                 new("Unknown", null, null),
                 new("Disconnected", null, null, false) { External = true }
-            ], []) { Traffic = new(NetworkSource.Events, NetworkTraffic.Idle) }
+            ], [])
+            { Traffic = new(NetworkSource.Events, NetworkTraffic.Idle) }
         };
         var text = NetworkFormatter.Format(point);
         await Assert.That(text).Contains("только общие показатели");
