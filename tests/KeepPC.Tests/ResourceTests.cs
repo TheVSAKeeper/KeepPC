@@ -137,6 +137,25 @@ public sealed class ResourceTests
     }
 
     [Test]
+    public async Task DashboardKeepsUnchangedCardsWhenReadingNewSamplesAndSeeking()
+    {
+        var session = Guid.NewGuid();
+        var dashboard = new DashboardViewModel(new ClipboardDouble(), new());
+        dashboard.Display(Report(session, 1));
+        var cards = dashboard.Cards;
+        var stable = cards.Single(c => c.Title == "Логические ЦП");
+        var first = cards.Single(c => c.Primary).Value;
+        dashboard.Display(Report(session, 1, 2));
+        await Assert.That(ReferenceEquals(cards, dashboard.Cards)).IsTrue();
+        await Assert.That(ReferenceEquals(stable, cards.Single(c => c.Title == stable.Title))).IsTrue();
+        await Assert.That(cards.Single(c => c.Primary).Value).IsEqualTo($"{2:0.0} %");
+        dashboard.Seek(0);
+        await Assert.That(cards.Single(c => c.Primary).Value).IsEqualTo(first);
+        dashboard.Reset();
+        await Assert.That(cards).IsEmpty();
+    }
+
+    [Test]
     [Arguments(0d, null)]
     [Arguments(121.9, null)]
     [Arguments(1024d, 1d)]

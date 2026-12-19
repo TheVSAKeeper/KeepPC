@@ -92,7 +92,8 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
     public IReadOnlyList<GraphicsPlot> GraphicsPlots { get; private set; } = [];
     public bool MultiGraph => GraphicsPlots.Count > 0;
     public string ModeLabel => MultiGraph ? "Обзор" : Selected?.Mode.Title ?? "Общий";
-    public IReadOnlyList<ResourceCard> Cards { get; private set; } = [];
+    private readonly RankingRows<ResourceCard> _cards = [];
+    public IReadOnlyList<ResourceCard> Cards => _cards;
 
     [RelayCommand]
     private void NextMode() => CycleMode(1);
@@ -145,14 +146,11 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
         if (Selected == null || Point == null) return;
         var mode = Selected.Mode;
         string key = mode.Overview || mode.Split ? Selected.Fields.Cards[0].Key : mode.Key;
-        var cards = Selected.Fields.Cards.Where(c => Visible(c) || c.Key == key && !mode.Overview && !mode.Split)
+        _cards.Update(Selected.Fields.Cards.Where(c => Visible(c) || c.Key == key && !mode.Overview && !mode.Split)
             .Where(c => c.Key != "temperature" || Selected.Metric.Kind == ResourceKind.Graphics ||
                 Selected.HasTemperature)
             .OrderByDescending(c => c.Key == key)
-            .Select(c => c.Card(Point, c.Key == key ? Current : null)).ToArray();
-        if (Cards.SequenceEqual(cards)) return;
-        Cards = cards;
-        OnPropertyChanged(nameof(Cards));
+            .Select(c => c.Card(Point, c.Key == key ? Current : null)));
     }
 
     private bool _hidden;
@@ -246,7 +244,7 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
         _report = null;
         _selected = null;
         _cursor = 0;
-        Cards = [];
+        _cards.Clear();
         _error = _feedback = null;
         _pause.ClearManualPause();
         Resources = [];
