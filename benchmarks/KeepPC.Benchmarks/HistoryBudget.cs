@@ -13,16 +13,9 @@ internal static class HistoryBudget
     private const long MaxRetainedBytes = 150L * 1024 * 1024;
     private static readonly TimeSpan Period = TimeSpan.FromSeconds(1);
 
-    private sealed class Clock : TimeProvider
-    {
-        public int Seconds { get; set; }
-        public override long TimestampFrequency => 1;
-        public override long GetTimestamp() => Seconds;
-    }
-
     public static int Check()
     {
-        var clock = new Clock();
+        var clock = new HistoryClock();
         var cpu = new CpuSummary(20, 25, 4900, 32);
         var devices = new DeviceActivity([], [new("card", 45, null)])
         {

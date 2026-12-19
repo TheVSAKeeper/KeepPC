@@ -49,7 +49,7 @@ internal sealed class SampleHistory(TimeSpan period, TimeSpan retention, TimePro
     private readonly ProcessHistory _processes = new();
     private IReadOnlyList<ProcessLiveEntry>? _latestProcesses;
 
-    private readonly Queue<Entry> _samples = new();
+    private readonly LinkedList<Entry> _samples = new();
     private readonly Lock _gate = new();
     private readonly Guid _session = Guid.NewGuid();
     private long _start = clock.GetTimestamp();
@@ -72,7 +72,7 @@ internal sealed class SampleHistory(TimeSpan period, TimeSpan retention, TimePro
                 StartsCollectorRun = _startsRun,
                 Devices = sample.Devices
             };
-            _samples.Enqueue(new(now, point, rows));
+            _samples.AddLast(new Entry(now, point, rows));
             _startsRun = false;
             _activity = sample.Activity;
             _latestProcesses = sample.Processes;
@@ -112,16 +112,16 @@ internal sealed class SampleHistory(TimeSpan period, TimeSpan retention, TimePro
             foreach (var item in checkpoint.Samples)
             {
                 if (clock.GetElapsedTime(item.Timestamp, now) < retention)
-                    _samples.Enqueue(new Entry(item.Timestamp, item.ToPoint(clock.GetElapsedTime(_start, item.Timestamp)), null));
+                    _samples.AddLast(new Entry(item.Timestamp, item.ToPoint(clock.GetElapsedTime(_start, item.Timestamp)), null));
             }
         }
     }
 
     private void Trim(long now)
     {
-        while (_samples.TryPeek(out var oldest) && clock.GetElapsedTime(oldest.Timestamp, now) >= retention)
+        while (_samples.First is { } oldest && clock.GetElapsedTime(oldest.Value.Timestamp, now) >= retention)
         {
-            _samples.Dequeue();
+            _samples.RemoveFirst();
         }
         if (_samples.Count == 0 && _latestProcesses != null)
         {
@@ -129,6 +129,22 @@ internal sealed class SampleHistory(TimeSpan period, TimeSpan retention, TimePro
             _activity = null;
             _processes.Clear();
         }
+    }
+
+    private Entry[] SelectEntries(long now, int seconds, bool latestOnly)
+    {
+        if (_samples.Last is not { } last) return [];
+        if (latestOnly) return [last.Value];
+        if (seconds == 0) return _samples.ToArray();
+
+        int count = 0;
+        for (var node = last; node != null && clock.GetElapsedTime(node.Value.Timestamp, now).TotalSeconds < seconds; node = node.Previous)
+            count++;
+        if (count == 0) return [];
+        var entries = new Entry[count];
+        for (var node = last; count > 0; node = node.Previous!)
+            entries[--count] = node.Value;
+        return entries;
     }
 
     public HistoryReport Read(HistoryQuery query, bool latestOnly = false, bool fullLatestMemory = false)
@@ -147,11 +163,10 @@ internal sealed class SampleHistory(TimeSpan period, TimeSpan retention, TimePro
             last = _sequence;
             live = _latestProcesses;
             activity = (latestOnly || fullLatestMemory) && query.Pid == 0 ? _activity : null;
-            first = _samples.Count == 0 ? last + 1 : _samples.Peek().Point.Sequence;
-            oldest = _samples.Count == 0 ? null : _samples.Peek().Point.CapturedAtUtc;
-            latest = _samples.Count == 0 ? null : _samples.Last().Point.CapturedAtUtc;
-            selected = latestOnly ? _samples.TakeLast(1).ToArray() : _samples.Where(item => query.Seconds == 0 ||
-                clock.GetElapsedTime(item.Timestamp, now).TotalSeconds < query.Seconds).ToArray();
+            first = _samples.First?.Value.Point.Sequence ?? last + 1;
+            oldest = _samples.First?.Value.Point.CapturedAtUtc;
+            latest = _samples.Last?.Value.Point.CapturedAtUtc;
+            selected = SelectEntries(now, query.Seconds, latestOnly);
         }
 
         // Sorting and diagnosis never hold up the sampler.

@@ -203,6 +203,10 @@ public sealed class HistoryTests
                 .Where(entry => entry.time > cutoff).Select(entry => entry.index + 1L);
             await Assert.That(report.Samples.Select(point => point.Sequence).SequenceEqual(expected)).IsTrue();
             await Assert.That(report.LastSequence).IsEqualTo((long)timestamps.Count);
+            var live = history.Read(new HistoryQuery(0, 1, 0), latestOnly: true);
+            bool available = timestamps.Count > 0 && timestamps[^1] > clock.Seconds - retention;
+            await Assert.That(live.Samples.SingleOrDefault()?.Sequence).IsEqualTo(available ? (long?)timestamps.Count : null);
+            await Assert.That(report.LatestAvailableUtc).IsEqualTo(live.Samples.SingleOrDefault()?.CapturedAtUtc);
         }
     }
 
