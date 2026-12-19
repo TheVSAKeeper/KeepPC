@@ -181,6 +181,21 @@ internal sealed class SampleHistory(TimeSpan period, TimeSpan retention, TimePro
         return Render(selection, new ProcessRankings(query), selection.Entries, latestOnly, fullLatestMemory);
     }
 
+    internal HistoryReport ReadPeaks(HistoryQuery query, CancellationToken token)
+    {
+        var selection = Select(query, latestOnly: false, fullLatestMemory: false);
+        var peaks = new HistoryPeaks();
+        for (int i = 0; i < selection.Entries.Length; i++)
+        {
+            token.ThrowIfCancellationRequested();
+            ref readonly var entry = ref selection.Entries[i];
+            peaks.Add(i, entry.Point, entry.Processes, query.Pid);
+        }
+        var rankings = new ProcessRankings(query);
+        var points = peaks.Select(i => ReadPoint(selection, rankings, selection.Entries[i], fullLatestMemory: false));
+        return Report(selection, points, latestOnly: false);
+    }
+
     internal IEnumerable<HistoryReport> ReadBatches(HistoryQuery query, CancellationToken token)
     {
         // Pin one window for the whole export. Later eviction must not move its boundaries.
@@ -202,19 +217,22 @@ internal sealed class SampleHistory(TimeSpan period, TimeSpan retention, TimePro
     {
         var points = new HistoryPoint[entries.Length];
         for (int i = 0; i < entries.Length; i++)
+            points[i] = ReadPoint(selection, rankings, entries[i], fullLatestMemory);
+        return Report(selection, points, latestOnly);
+    }
+
+    private static HistoryPoint ReadPoint(in Selection selection, ProcessRankings rankings, in Entry entry, bool fullLatestMemory) =>
+        entry.Processes == null ? entry.Point : rankings.Read(entry.Point, entry.Processes,
+            entry.Point.Sequence == selection.Last ? selection.Live : null, fullLatestMemory);
+
+    private HistoryReport Report(in Selection selection, HistoryPoint[] points, bool latestOnly) =>
+        new(1, _session, selection.Last, period, retention, selection.Oldest, selection.Latest, points)
         {
-            ref readonly var entry = ref entries[i];
-            points[i] = entry.Processes == null ? entry.Point : rankings.Read(entry.Point, entry.Processes,
-                entry.Point.Sequence == selection.Last ? selection.Live : null, fullLatestMemory);
-        }
-        return new HistoryReport(1, _session, selection.Last, period, retention, selection.Oldest, selection.Latest, points)
-        {
-            WindowActivity = entries.Length > 0 ? selection.Activity : null,
+            WindowActivity = points.Length > 0 ? selection.Activity : null,
             SupportsWindowQuery = true,
             OldestAvailableSequence = selection.First,
-            LatestProcesses = latestOnly && entries.Length != 0 ? selection.Live : null
+            LatestProcesses = latestOnly && points.Length != 0 ? selection.Live : null
         };
-    }
 }
 
 public readonly record struct HistoryQuery(int Seconds, int Top, int Pid)

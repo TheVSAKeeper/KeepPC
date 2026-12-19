@@ -71,6 +71,9 @@ public sealed class HistoryContinuityTests
         await Assert.That(latest.SessionElapsed - report.Samples[1].SessionElapsed).IsEqualTo(TimeSpan.FromSeconds(6));
         await Assert.That(report.SampleKey(latest)).IsNotEqualTo(before.SampleKey(2));
         await Assert.That(latest.Sequence).IsEqualTo(3L);
+        var format = HistoryJsonContext.Default.HistoryReport;
+        await Assert.That(JsonSerializer.Serialize(resumed.ReadPeaks(Query, CancellationToken.None), format))
+            .IsEqualTo(JsonSerializer.Serialize(report.Peaks(), format));
         clock.Seconds = 30;
         await Assert.That(resumed.Read(Query).Samples[0].Sequence).IsEqualTo(2L);
     }

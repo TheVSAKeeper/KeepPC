@@ -191,6 +191,8 @@ internal readonly struct ProcessMeasurements
     internal double? IoRate => _availability.IoRate(_read, _write);
     internal double? Disk => _present.HasFlag(Present.Disk) ? _disk : null;
     internal double? Network => _network?.TotalBitsPerSec;
+    internal double? ApplicationNetwork => Traffic?.IsRelay == true ? null : Network;
+    internal bool HasNetworkActivity => Network > 0 || Traffic?.IsRelay == true;
 
     internal bool Matches(ProcessLiveEntry entry) =>
         _cpu == entry.CpuPct && _read == entry.ReadKbPerSec && _write == entry.WriteKbPerSec &&

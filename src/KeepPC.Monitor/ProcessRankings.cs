@@ -53,7 +53,7 @@ internal sealed class ProcessRankings(HistoryQuery query)
                 : Top(static row => row.PrivateMemoryMb),
             Anomalies = Diagnostics.EvaluateAnomalies(point.Cpu, point.Memory, [], point.PhysicalDisks, rows),
             TopDisk = Top(static row => row.Disk),
-            TopNetwork = Top(static row => row.Traffic?.IsRelay == true ? null : row.Network),
+            TopNetwork = Top(static row => row.Measurements.ApplicationNetwork),
             NetworkProcesses = NetworkProcesses(rows, query.Pid != 0),
             TopGraphics = graphics
         };
@@ -65,7 +65,7 @@ internal sealed class ProcessRankings(HistoryQuery query)
         for (int i = 0; i < rows.Count; i++)
         {
             var row = rows[i];
-            if (!includeIdle && row.Network is not > 0 && row.Traffic?.IsRelay != true) continue;
+            if (!includeIdle && !row.Measurements.HasNetworkActivity) continue;
             var process = new NetworkProcess(row.Pid, row.Name, row.StartedAtUtc, row.Network, row.Traffic);
             if (rows.Count == 1) return [process];
             (active ??= []).Add(process);

@@ -67,6 +67,69 @@ public sealed class NetworkHistoryTests
     }
 
     [Test]
+    [Arguments(0)]
+    [Arguments(10)]
+    [Arguments(12)]
+    [Arguments(13)]
+    [Arguments(14)]
+    [Arguments(20)]
+    public async Task UnrankedPeaksRespectProcessAvailabilityAndTrafficRoles(int pid)
+    {
+        var history = new SampleHistory(TimeSpan.FromSeconds(1), TimeSpan.FromMinutes(5), TimeProvider.System);
+        var sample = Sample();
+        for (int i = 0; i < 40; i++)
+        {
+            var row = Entry(10, new(i % 7, 40 - i)) with
+            {
+                CpuPct = i % 8,
+                HasCpuRate = i != 7,
+                ReadKbPerSec = 40 - i,
+                WriteKbPerSec = 20,
+                HasReadRate = true,
+                HasWriteRate = i > 0
+            };
+            history.Append(sample with
+            {
+                Processes = [row, Entry(11, new(60, 0)), Entry(12, new(i, 100, NetworkRole.AutomaticRelay)),
+                    Entry(13, NetworkTraffic.Idle), Entry(14, null) with { NetworkBitsPerSec = i * 2 }]
+            });
+        }
+        var query = new HistoryQuery(0, 1, pid);
+        var expected = history.Read(query).Peaks();
+        var actual = history.ReadPeaks(query, CancellationToken.None);
+        await Assert.That(ConsoleFormatter.ToJson(actual)).IsEqualTo(ConsoleFormatter.ToJson(expected));
+        if (pid == 0)
+        {
+            await Assert.That(actual.Samples.Single(p => p.PeakMetrics.Contains("ProcessCPU")).Sequence).IsEqualTo(16L);
+            await Assert.That(actual.Samples.Single(p => p.PeakMetrics.Contains("ProcessIO")).Sequence).IsEqualTo(2L);
+            await Assert.That(actual.Samples.Single(p => p.PeakMetrics.Contains("RelayNetwork")).Sequence).IsEqualTo(40L);
+        }
+    }
+
+    [Test]
+    public async Task TiedPeaksPreserveFirstSampleAndMetricOrder()
+    {
+        var history = new SampleHistory(TimeSpan.FromSeconds(1), TimeSpan.FromMinutes(5), TimeProvider.System);
+        var sample = Sample();
+        var row = sample.Processes[0] with { HasCpuRate = true, HasReadRate = true, HasWriteRate = true };
+        sample = sample with
+        {
+            Processes = [row, sample.Processes[2]],
+            PhysicalDisks = [new("disk", 1, 2, null, null, null, null)],
+            Devices = sample.Devices with { Graphics = [new("gpu", 10, null)] }
+        };
+        history.Append(sample);
+        history.Append(sample);
+        var query = new HistoryQuery(0, 1, 0);
+        var point = history.ReadPeaks(query, CancellationToken.None).Samples.Single();
+        await Assert.That(point.Sequence).IsEqualTo(1L);
+        await Assert.That(point.PeakMetrics.SequenceEqual(["CPU", "RAM", "ProcessCPU", "ProcessIO", "DiskRead",
+            "GPU", "NetworkReceive", "NetworkSend", "Network", "ProcessNetwork", "ProcessNetworkReceive",
+            "ProcessNetworkSend", "RelayNetwork", "DiskWrite"])).IsTrue();
+        await Assert.That(() => history.ReadPeaks(query, new CancellationToken(true))).Throws<OperationCanceledException>();
+    }
+
+    [Test]
     public async Task OlderCollectorStillShowsItsMeasuredTotals()
     {
         var point = ShellTests.Report(Guid.NewGuid(), 1).Samples.Single() with

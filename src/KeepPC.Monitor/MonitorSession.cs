@@ -215,8 +215,9 @@ public sealed class MonitorSession
                         HistoryJsonContext.Default.HistoryBatches, token).ConfigureAwait(false);
                     return;
                 }
-                var report = history.Read(query, fullLatestMemory: requestPid == WindowPid);
-                if (requestPid == PeaksPid) report = report.Peaks();
+                var report = requestPid == PeaksPid
+                    ? history.ReadPeaks(query, token)
+                    : history.Read(query, fullLatestMemory: requestPid == WindowPid);
                 await JsonSerializer.SerializeAsync(pipe, report, HistoryJsonContext.Default.HistoryReport, token).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { }
