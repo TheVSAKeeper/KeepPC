@@ -102,12 +102,14 @@ public sealed class NetworkEventTests
     [Arguments("http=127.0.0.1:8080;https=127.0.0.1:8080;socks=127.0.0.1:1080", 2)]
     [Arguments("socks5://[::1]:9050", 1)]
     [Arguments("http://localhost:3128", 2)]
+    [Arguments("http=http://127.0.0.1:8080;https=socks5://[::1]:9050", 2)]
+    [Arguments("http://user=example@localhost:3128", 2)]
     [Arguments("socks=192.0.2.1:8080;https=notlocalhost:8443", 0)]
     [Arguments("http=127.0.0.1:70000", 0)]
     public async Task OnlyLoopbackProxySettingsAreUsed(string value, int expected)
     {
         HashSet<LocalEndpoint> ports = [];
-        LoopbackListeners.AddProxy(value, ports);
+        ProxySettings.Add(value, ports);
         await Assert.That(ports.Count).IsEqualTo(expected);
     }
 }

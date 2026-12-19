@@ -82,6 +82,7 @@ public sealed class ProcessTrafficTests
         var writer = new NetworkRules(key);
         try
         {
+            await Assert.That(() => writer.Save(process.Id, DateTimeOffset.MinValue, NetworkRole.ManualRelay)).Throws<InvalidOperationException>();
             await Assert.That(() => writer.Save(process.Id, start.AddTicks(-1), NetworkRole.ManualRelay)).Throws<InvalidOperationException>();
             foreach (var role in new[] { NetworkRole.ManualRelay, NetworkRole.ManualApplication, NetworkRole.None })
             {

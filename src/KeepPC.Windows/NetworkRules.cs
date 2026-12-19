@@ -49,7 +49,7 @@ public sealed class NetworkRules
     {
         if (role is not (NetworkRole.None or NetworkRole.ManualRelay or NetworkRole.ManualApplication))
             throw new ArgumentOutOfRangeException(nameof(role));
-        var path = Image(pid, startedAtUtc.ToFileTime())
+        var path = Image(pid, startedAtUtc.UtcTicks - DateTime.FromFileTimeUtc(0).Ticks)
             ?? throw new InvalidOperationException("Процесс завершился или Windows не даёт прочитать путь к программе.");
         try
         {
@@ -80,7 +80,8 @@ public sealed class NetworkRules
                 if (key.GetValue(path, null, RegistryValueOptions.DoNotExpandEnvironmentNames) is not int raw ||
                     (NetworkRole)raw is not (NetworkRole.ManualApplication or NetworkRole.ManualRelay)) continue;
                 _rules[path] = (NetworkRole)raw;
-                _names.Add(Path.GetFileNameWithoutExtension(path));
+                string image = Path.GetFileName(path);
+                _names.Add(image.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? image[..^4] : image);
             }
         }
         catch (Exception ex) when (ex is IOException or SecurityException or UnauthorizedAccessException)

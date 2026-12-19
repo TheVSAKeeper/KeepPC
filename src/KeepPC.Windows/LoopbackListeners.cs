@@ -1,8 +1,5 @@
 using System.Buffers.Binary;
-using System.Net;
 using System.Runtime.InteropServices;
-using System.Security;
-using Microsoft.Win32;
 
 namespace KeepPC.Windows;
 
@@ -49,32 +46,7 @@ internal sealed class LoopbackListeners
     internal LoopbackListeners()
     {
         foreach (var variable in new[] { "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY" })
-            AddProxy(Environment.GetEnvironmentVariable(variable), _environment);
-    }
-
-    internal static void AddProxy(string? setting, HashSet<LocalEndpoint> result)
-    {
-        if (string.IsNullOrWhiteSpace(setting)) return;
-        foreach (string part in setting.Split([';', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-        {
-            int equals = part.IndexOf('=');
-            string value = equals >= 0 && !part.Contains("://") ? part[(equals + 1)..] : part;
-            if (!Uri.TryCreate(value.Contains("://") ? value : "http://" + value, UriKind.Absolute, out var uri)
-                || uri.Port is <= 0 or > ushort.MaxValue) continue;
-            ushort port = (ushort)uri.Port;
-            if (uri.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase))
-            {
-                result.Add(new(0x7f000001, port, false));
-                result.Add(new(LocalEndpoint.V6Loopback, port, false));
-            }
-            else if (IPAddress.TryParse(uri.Host, out var ip) && IPAddress.IsLoopback(ip))
-            {
-                if (ip.IsIPv4MappedToIPv6) ip = ip.MapToIPv4();
-                uint address = ip.Equals(IPAddress.IPv6Loopback) ? LocalEndpoint.V6Loopback :
-                    BinaryPrimitives.ReadUInt32BigEndian(ip.GetAddressBytes());
-                result.Add(new(address, port, false));
-            }
-        }
+            ProxySettings.Add(Environment.GetEnvironmentVariable(variable), _environment);
     }
 
     internal void Refresh(bool hasLocalTraffic, bool hasUdp, HashSet<int> relays)
@@ -82,12 +54,7 @@ internal sealed class LoopbackListeners
         _owners.Clear();
         _proxies.Clear();
         _proxies.UnionWith(_environment);
-        try
-        {
-            using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Internet Settings");
-            if (key?.GetValue("ProxyEnable") is 1) AddProxy(key.GetValue("ProxyServer") as string, _proxies);
-        }
-        catch (Exception ex) when (ex is IOException or SecurityException or UnauthorizedAccessException) { }
+        ProxySettings.Read(_proxies);
         if (_proxies.Count == 0 && (!hasLocalTraffic || relays.Count == 0)) return;
         ReadTable(false, false);
         ReadTable(true, false);
