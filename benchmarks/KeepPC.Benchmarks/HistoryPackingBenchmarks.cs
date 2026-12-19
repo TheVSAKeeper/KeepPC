@@ -41,6 +41,6 @@ public class HistoryPackingBenchmarks
     public int Pack()
     {
         _alternate = !_alternate;
-        return _history.Pack(_alternate ? _first : _second).Length;
+        return _history.Pack(_alternate ? _first : _second).Count;
     }
 }

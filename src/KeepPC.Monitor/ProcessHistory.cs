@@ -1,3 +1,5 @@
+using System.Collections;
+using System.Runtime.CompilerServices;
 using KeepPC.Core;
 
 namespace KeepPC.Monitor;
@@ -12,50 +14,151 @@ internal sealed record ProcessIdentity(int Pid, int ParentPid, string Name, stri
 
 internal sealed class ProcessHistory
 {
-    private Dictionary<int, ProcessMeasurements> _previous = [];
-    private Dictionary<int, ProcessMeasurements> _current = [];
+    private Dictionary<int, int> _previous = [];
+    private Dictionary<int, int> _current = [];
+    private ProcessBatch? _last;
+    private (ProcessIdentity Identity, int Match)[] _pending = [];
 
-    internal StoredProcess[] Pack(IReadOnlyList<ProcessLiveEntry> entries)
+    internal ProcessBatch Pack(IReadOnlyList<ProcessLiveEntry> entries)
     {
-        var rows = new StoredProcess[entries.Count];
+        if (_pending.Length < entries.Count) _pending = new (ProcessIdentity, int)[entries.Count];
+        int changed = entries.Count;
         for (int i = 0; i < entries.Count; i++)
         {
             var entry = entries[i];
-            _previous.TryGetValue(entry.Pid, out var previous);
-            var measurements = ProcessMeasurements.Capture(entry, previous);
-            _current[entry.Pid] = measurements;
-            rows[i] = new(measurements, entry.WorkingSetMb, entry.PrivateMemoryMb);
+            _current[entry.Pid] = i;
+            if (_previous.TryGetValue(entry.Pid, out int index) && _last![index].Identity.Matches(entry))
+            {
+                var previous = _last[index];
+                bool same = previous.Measurements.Matches(entry);
+                if (same) changed--;
+                _pending[i] = (previous.Identity, same ? index : -1);
+            }
+            else
+                _pending[i] = (new(entry.Pid, entry.ParentPid, entry.Name, entry.ParentName, entry.ParentAlive, entry.StartedAtUtc), -1);
         }
+
+        _last = new ProcessBatch(entries, _pending, changed, _last);
+        Array.Clear(_pending, 0, entries.Count);
         (_current, _previous) = (_previous, _current);
         _current.Clear();
-        return rows;
+        return _last;
     }
 
-    internal void Clear() => _previous.Clear();
+    internal void Clear()
+    {
+        _previous.Clear();
+        _last = null;
+    }
 }
 
-internal readonly struct StoredProcess(ProcessMeasurements measurements, double workingSetMb, double privateMemoryMb) : IProcessDiagnostics
+internal sealed class ProcessBatch : IReadOnlyList<StoredProcess>
 {
-    internal ProcessIdentity Identity => measurements.Identity;
-    internal ProcessGpu? Gpu => measurements.Gpu;
-    internal NetworkTraffic? Traffic => measurements.Traffic;
+    private sealed class SharedMeasurements(ProcessMeasurements value)
+    {
+        internal readonly ProcessMeasurements Value = value;
+    }
+
+    private readonly struct Row<T>(T counters, ProcessLiveEntry entry)
+    {
+        internal readonly T Counters = counters;
+        internal readonly double WorkingSet = entry.WorkingSetMb;
+        internal readonly double PrivateMemory = entry.PrivateMemoryMb;
+    }
+
+    private readonly Row<ProcessMeasurements>[]? _inline;
+    private readonly Row<SharedMeasurements?>[]? _shared;
+    private readonly int _offset;
+
+    internal ProcessBatch(IReadOnlyList<ProcessLiveEntry> entries, ReadOnlySpan<(ProcessIdentity Identity, int Match)> pending,
+        int changed, ProcessBatch? previous)
+    {
+        Count = entries.Count;
+        // On x64 a separate object also needs the sync block and method table pointer.
+        long perChange = Unsafe.SizeOf<ProcessMeasurements>() + 2 * IntPtr.Size;
+        long savedPerRow = Unsafe.SizeOf<Row<ProcessMeasurements>>() - Unsafe.SizeOf<Row<SharedMeasurements>>();
+        if (changed * perChange >= Count * savedPerRow)
+        {
+            _inline = new Row<ProcessMeasurements>[Count];
+            for (int i = 0; i < Count; i++)
+            {
+                var entry = entries[i];
+                _inline[i] = new(new(pending[i].Identity, entry), entry);
+            }
+            return;
+        }
+
+        _shared = new Row<SharedMeasurements?>[Count];
+        // Borrow a matching slot for one step only. Never link batches or retain a chain of expired samples.
+        if (previous?._shared == null) _inline = previous?._inline;
+        for (int i = 0; i < Count; i++)
+        {
+            var entry = entries[i];
+            var (identity, match) = pending[i];
+            var counters = match >= 0 ? previous!._shared?[match].Counters : null;
+            if (_inline == null || match != i) counters ??= new(new(identity, entry));
+            _shared[i] = new(counters, entry);
+        }
+    }
+
+    private ProcessBatch(ProcessBatch source, int index)
+    {
+        _inline = source._inline;
+        _shared = source._shared;
+        _offset = source._offset + index;
+        Count = index < source.Count ? 1 : 0;
+    }
+
+    internal ProcessBatch ForPid(int pid)
+    {
+        int index = 0;
+        while (index < Count && this[index].Pid != pid) index++;
+        return new(this, index);
+    }
+
+    public int Count { get; }
+    public StoredProcess this[int index] => (uint)index < Count ? new(this, _offset + index)
+        : throw new ArgumentOutOfRangeException(nameof(index));
+    internal ref readonly ProcessMeasurements Measurements(int index)
+    {
+        if (_shared?[index].Counters is { } counters) return ref counters.Value;
+        return ref _inline![index].Counters;
+    }
+
+    internal double WorkingSet(int index) => _shared != null ? _shared[index].WorkingSet : _inline![index].WorkingSet;
+    internal double PrivateMemory(int index) => _shared != null ? _shared[index].PrivateMemory : _inline![index].PrivateMemory;
+
+    public IEnumerator<StoredProcess> GetEnumerator()
+    {
+        for (int i = 0; i < Count; i++) yield return this[i];
+    }
+
+    IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+}
+
+internal readonly struct StoredProcess(ProcessBatch batch, int index) : IProcessDiagnostics
+{
+    internal ref readonly ProcessMeasurements Measurements => ref batch.Measurements(index);
+    internal ProcessIdentity Identity => Measurements.Identity;
+    internal ProcessGpu? Gpu => Measurements.Gpu;
+    internal NetworkTraffic? Traffic => Measurements.Traffic;
     public int Pid => Identity.Pid;
     public string Name => Identity.Name;
     public DateTimeOffset? StartedAtUtc => Identity.StartedAtUtc;
-    public int Threads => measurements.Threads;
-    public double WorkingSetMb { get; } = workingSetMb;
-    public double PrivateMemoryMb { get; } = privateMemoryMb;
-    public double? CpuRate => measurements.CpuRate;
-    public double? WriteRate => measurements.WriteRate;
-    public double? TotalWriteGb => measurements.TotalWriteGb;
-    internal double? IoRate => measurements.IoRate;
-    internal double? Disk => measurements.Disk;
-    internal double? Network => measurements.Network;
+    public int Threads => Measurements.Threads;
+    public double WorkingSetMb => batch.WorkingSet(index);
+    public double PrivateMemoryMb => batch.PrivateMemory(index);
+    public double? CpuRate => Measurements.CpuRate;
+    public double? WriteRate => Measurements.WriteRate;
+    public double? TotalWriteGb => Measurements.TotalWriteGb;
+    internal double? IoRate => Measurements.IoRate;
+    internal double? Disk => Measurements.Disk;
+    internal double? Network => Measurements.Network;
 
-    internal ProcessLiveEntry Restore() => measurements.Restore(WorkingSetMb, PrivateMemoryMb);
+    internal ProcessLiveEntry Restore() => Measurements.Restore(WorkingSetMb, PrivateMemoryMb);
 }
 
-internal sealed class ProcessMeasurements
+internal readonly struct ProcessMeasurements
 {
     [Flags]
     private enum Present : byte
@@ -89,14 +192,7 @@ internal sealed class ProcessMeasurements
     internal double? Disk => _present.HasFlag(Present.Disk) ? _disk : null;
     internal double? Network => _network?.TotalBitsPerSec;
 
-    internal static ProcessMeasurements Capture(ProcessLiveEntry entry, ProcessMeasurements? previous)
-    {
-        if (previous == null || !previous.Identity.Matches(entry))
-            return new(new(entry.Pid, entry.ParentPid, entry.Name, entry.ParentName, entry.ParentAlive, entry.StartedAtUtc), entry);
-        return previous.Matches(entry) ? previous : new(previous.Identity, entry);
-    }
-
-    private bool Matches(ProcessLiveEntry entry) =>
+    internal bool Matches(ProcessLiveEntry entry) =>
         _cpu == entry.CpuPct && _read == entry.ReadKbPerSec && _write == entry.WriteKbPerSec &&
         Threads == entry.Threads && _handles == entry.Handles.GetValueOrDefault() &&
         _totalRead == entry.TotalReadGb.GetValueOrDefault() && _totalWrite == entry.TotalWriteGb.GetValueOrDefault() &&
@@ -106,7 +202,7 @@ internal sealed class ProcessMeasurements
 
     private static ProcessGpu? ActiveGpu(ProcessLiveEntry entry) => entry.Gpu is { Busy: > 0 } gpu ? gpu : null;
 
-    private ProcessMeasurements(ProcessIdentity identity, ProcessLiveEntry entry)
+    internal ProcessMeasurements(ProcessIdentity identity, ProcessLiveEntry entry)
     {
         Identity = identity;
         Gpu = ActiveGpu(entry);

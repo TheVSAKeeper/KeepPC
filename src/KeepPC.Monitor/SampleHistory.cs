@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using KeepPC.Core;
 
 namespace KeepPC.Monitor;
@@ -14,7 +15,7 @@ public sealed record HistoryPoint(long Sequence, DateTimeOffset CapturedAtUtc, T
     public IReadOnlyList<ProcessLiveEntry> TopDisk { get; init; } = [];
     public IReadOnlyList<ProcessLiveEntry> TopNetwork { get; init; } = [];
     public IReadOnlyList<NetworkProcess> NetworkProcesses { get; init; } = [];
-    public IReadOnlyDictionary<string, ProcessLiveEntry[]> TopGraphics { get; init; } = new Dictionary<string, ProcessLiveEntry[]>();
+    public IReadOnlyDictionary<string, ProcessLiveEntry[]> TopGraphics { get; init; } = ReadOnlyDictionary<string, ProcessLiveEntry[]>.Empty;
     public DeviceActivity Devices { get; init; } = new([], []);
     public IReadOnlyList<string> PeakMetrics { get; init; } = [];
 
@@ -44,7 +45,7 @@ public sealed record HistoryReport(int Version, Guid SessionId, long LastSequenc
 
 internal sealed class SampleHistory(TimeSpan period, TimeSpan retention, TimeProvider clock)
 {
-    private readonly record struct Entry(long Timestamp, HistoryPoint Point, StoredProcess[]? Processes);
+    private readonly record struct Entry(long Timestamp, HistoryPoint Point, ProcessBatch? Processes);
 
     private readonly ProcessHistory _processes = new();
     private IReadOnlyList<ProcessLiveEntry>? _latestProcesses;
@@ -65,7 +66,7 @@ internal sealed class SampleHistory(TimeSpan period, TimeSpan retention, TimePro
             Trim(now);
             var rows = _processes.Pack(sample.Processes);
             var point = new HistoryPoint(++_sequence, sample.CapturedAtUtc, sample.Elapsed, sample.Cpu, sample.Memory,
-                sample.PhysicalDisks, rows.Length, [], [], [], [])
+                sample.PhysicalDisks, rows.Count, [], [], [], [])
             {
                 SessionElapsed = clock.GetElapsedTime(_start, now),
                 SourceSessionId = _session,

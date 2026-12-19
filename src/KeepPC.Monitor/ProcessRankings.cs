@@ -7,25 +7,23 @@ internal sealed class ProcessRankings(HistoryQuery query)
     private readonly PriorityQueue<int, (double Value, int ReverseIndex)> _top = new();
     private ProcessLiveEntry?[] _restored = [];
 
-    internal HistoryPoint Read(HistoryPoint point, StoredProcess[] rows,
+    internal HistoryPoint Read(HistoryPoint point, ProcessBatch rows,
         IReadOnlyList<ProcessLiveEntry>? live, bool fullLatestMemory)
     {
         if (query.Pid != 0)
         {
-            int index = 0;
-            while (index < rows.Length && rows[index].Pid != query.Pid) index++;
-            rows = index < rows.Length ? [rows[index]] : [];
+            rows = rows.ForPid(query.Pid);
             live = null;
         }
         if (live == null)
         {
-            if (_restored.Length < rows.Length) _restored = new ProcessLiveEntry?[rows.Length];
+            if (_restored.Length < rows.Count) _restored = new ProcessLiveEntry?[rows.Count];
             else Array.Clear(_restored);
         }
 
         ProcessLiveEntry[] Top(Func<StoredProcess, double?> measure)
         {
-            for (int i = 0; i < rows.Length; i++)
+            for (int i = 0; i < rows.Count; i++)
             {
                 if (measure(rows[i]) is not double value) continue;
                 if (_top.Count < query.Top) _top.Enqueue(i, (value, -i));
@@ -61,14 +59,15 @@ internal sealed class ProcessRankings(HistoryQuery query)
         };
     }
 
-    private static NetworkProcess[] NetworkProcesses(StoredProcess[] rows, bool includeIdle)
+    private static NetworkProcess[] NetworkProcesses(ProcessBatch rows, bool includeIdle)
     {
         List<NetworkProcess>? active = null;
-        foreach (ref readonly var row in rows.AsSpan())
+        for (int i = 0; i < rows.Count; i++)
         {
+            var row = rows[i];
             if (!includeIdle && row.Network is not > 0 && row.Traffic?.IsRelay != true) continue;
             var process = new NetworkProcess(row.Pid, row.Name, row.StartedAtUtc, row.Network, row.Traffic);
-            if (rows.Length == 1) return [process];
+            if (rows.Count == 1) return [process];
             (active ??= []).Add(process);
         }
         if (active == null) return [];
