@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using KeepPC.Core;
 
 namespace KeepPC.Windows;
@@ -54,6 +55,7 @@ public static class WindowsSampler
         var previousTime = capture.Begin();
         byte[]? buffer = null;
         var previous = CaptureProcessSnapshot(ref buffer);
+        var current = new Dictionary<int, ProcessSnapshot>(previous.Count);
         while (!token.IsCancellationRequested)
         {
             var wait = period - Stopwatch.GetElapsedTime(previousTime);
@@ -65,7 +67,7 @@ public static class WindowsSampler
             pdh.Collect();
             var captured = DateTimeOffset.UtcNow;
             var (timestamp, source, events) = capture.Cut(token);
-            var current = CaptureProcessSnapshot(ref buffer, previous);
+            ProcessAccounting.Read(ref buffer, previous, current);
             var sample = BuildSample(inventory, pdh, cores, previous, current, captured,
                 Stopwatch.GetElapsedTime(previousTime, timestamp), traffic, source, events);
             if (token.IsCancellationRequested)
@@ -74,7 +76,7 @@ public static class WindowsSampler
             }
 
             previousTime = timestamp;
-            previous = current;
+            (previous, current) = (current, previous);
             yield return sample;
         }
     }
@@ -100,21 +102,23 @@ public static class WindowsSampler
         };
         var gpu = ProcessGpu.Read(engines, devices);
         var liveProcs = new List<ProcessLiveEntry>(t2.Count);
-        foreach (var (pid, now) in t2)
+        double decay = Math.Exp(-elapsed.TotalSeconds / 120);
+        foreach (int pid in t2.Keys)
         {
+            ref var now = ref CollectionsMarshal.GetValueRefOrNullRef(t2, pid);
             var before = t1.GetValueOrDefault(pid);
-            var rates = now.Counters.Since(before?.Counters ?? default, cores);
-            var activity = now.Accounting.Since(before?.Accounting ?? default, now.Counters.Creation, elapsed.TotalSeconds);
+            var rates = now.Counters.Since(before.Counters, cores);
+            var activity = now.Accounting.Since(before.Accounting, now.Counters.Creation, elapsed.TotalSeconds);
 
             var parentPid = now.ParentPid;
-            var parent = t2.GetValueOrDefault(parentPid);
-            var parentAlive = parentPid == 0 || (parent != null
+            bool foundParent = t2.TryGetValue(parentPid, out var parent);
+            var parentAlive = parentPid == 0 || (foundParent
                 && (now.Counters.Creation == 0 || parent.Counters.Creation <= now.Counters.Creation));
-            var parentName = parentPid == 0 ? string.Empty : parentAlive ? parent!.Name : $"<DEAD:{parentPid}>";
+            var parentName = parentPid == 0 ? string.Empty : parentAlive ? parent.Name : $"<DEAD:{parentPid}>";
 
-            var power = now.Accounting.PowerSince(before?.Accounting ?? default, elapsed.TotalSeconds);
+            var power = now.Accounting.PowerSince(before.Accounting, elapsed.TotalSeconds);
             if (power is double cycles)
-                now.Trend = cycles + ((before?.Trend ?? cycles) - cycles) * Math.Exp(-elapsed.TotalSeconds / 120);
+                now.Trend = cycles + ((before.Trend ?? cycles) - cycles) * decay;
             activities.Add(pid, new(now.Accounting.Suspended, power, now.Trend));
             liveProcs.Add(new ProcessLiveEntry(
                 pid,

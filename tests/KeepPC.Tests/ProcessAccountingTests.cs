@@ -46,6 +46,51 @@ public sealed class ProcessAccountingTests
     }
 
     [Test]
+    [Arguments(-1)]
+    [Arguments(128)]
+    [Arguments(256)]
+    [Arguments(512)]
+    public async Task InitialSnapshotRejectsOffsetsWithoutACompleteNextRow(int next)
+    {
+        byte[] buffer = new byte[256];
+        BitConverter.TryWriteBytes(buffer, next);
+        await Assert.That(() => ProcessAccounting.Parse(buffer, 0, 123)).Throws<InvalidDataException>();
+    }
+
+    [Test]
+    public async Task RotationForgetsExitedPidsAndOldTrendsWithoutChangingTheBaseline()
+    {
+        static byte[] Frame(params (int Pid, long Created)[] rows)
+        {
+            var data = new byte[256 * rows.Length];
+            for (int i = 0; i < rows.Length; i++)
+            {
+                var row = data.AsSpan(i * 256, 256);
+                BitConverter.TryWriteBytes(row, i + 1 == rows.Length ? 0 : 256);
+                BitConverter.TryWriteBytes(row[80..], rows[i].Pid);
+                BitConverter.TryWriteBytes(row[32..], rows[i].Created);
+            }
+            return data;
+        }
+
+        var first = ProcessAccounting.Parse(Frame((7, 42), (10, 55)), 0, 100);
+        first[7] = first[7] with { Trend = 20 };
+        var second = ProcessAccounting.Parse(Frame((7, 42), (20, 66)), 0, 200, first);
+        var old = first[7];
+        var third = ProcessAccounting.Parse(Frame((7, 71)), 0, 300, second, first);
+        await Assert.That(ReferenceEquals(first, third)).IsTrue();
+        await Assert.That(third.Keys.Single()).IsEqualTo(7);
+        await Assert.That(third[7].Trend).IsNull();
+        await Assert.That(third[7].Counters.Since(second[7].Counters, 4).CpuPct).IsNull();
+        await Assert.That(old.Trend).IsEqualTo(20d);
+        await Assert.That(old.Counters.Creation).IsEqualTo(42L);
+        await Assert.That(second.Count).IsEqualTo(2);
+        await Assert.That(second[7].Counters.Timestamp).IsEqualTo(200L);
+        await Assert.That(() => ProcessAccounting.Parse(Frame((7, 71)), 0, 400, second, second)).Throws<ArgumentException>();
+        await Assert.That(second.Count).IsEqualTo(2);
+    }
+
+    [Test]
     [Arguments(7, 1000000, 0.5)]
     [Arguments(7, 2000000, 0.0)]
     [Arguments(7, 3000000, null)]

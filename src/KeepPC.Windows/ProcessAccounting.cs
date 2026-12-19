@@ -21,7 +21,8 @@ public readonly record struct ProcessAccounting(long Created, ulong? Disk, ulong
         Created > 0 && Created == previous.Created && Cycles >= previous.Cycles && seconds > 0
             ? (Cycles - previous.Cycles) / seconds / 1e6 : null;
 
-    internal static Dictionary<int, ProcessSnapshot> Read(ref byte[]? data, Dictionary<int, ProcessSnapshot>? previous)
+    internal static Dictionary<int, ProcessSnapshot> Read(ref byte[]? data, Dictionary<int, ProcessSnapshot>? previous,
+        Dictionary<int, ProcessSnapshot>? destination = null)
     {
         if (RuntimeInformation.ProcessArchitecture != Architecture.X64) throw new PlatformNotSupportedException();
         const int Extended = 57;
@@ -32,7 +33,7 @@ public readonly record struct ProcessAccounting(long Created, ulong? Disk, ulong
             {
                 int status = NtQuerySystemInformation(Extended, data, data?.Length ?? 0, out int used);
                 if (status == 0)
-                    return Parse(data.AsSpan(0, used), pin.AddrOfPinnedObject(), Stopwatch.GetTimestamp(), previous);
+                    return Parse(data.AsSpan(0, used), pin.AddrOfPinnedObject(), Stopwatch.GetTimestamp(), previous, destination);
                 if (status != unchecked((int)0xc0000004) || used <= (data?.Length ?? 0))
                     throw new InvalidOperationException($"Не удалось получить список процессов Windows (0x{status:X8}).");
                 data = new byte[checked(used + used / 4)];
@@ -41,18 +42,41 @@ public readonly record struct ProcessAccounting(long Created, ulong? Disk, ulong
         }
     }
 
-    internal static Dictionary<int, ProcessSnapshot> Parse(ReadOnlySpan<byte> rest, long address, long timestamp,
-        Dictionary<int, ProcessSnapshot>? previous = null)
+    private const int Header = 256;
+
+    private static int NextOffset(ReadOnlySpan<byte> data)
     {
-        const int Header = 256, ThreadSize = 136;
-        Dictionary<int, ProcessSnapshot> result = new(previous?.Count ?? 0);
+        if (data.Length < Header) throw new InvalidDataException();
+        int next = BitConverter.ToInt32(data);
+        if (next != 0 && (next < Header || next > data.Length)) throw new InvalidDataException();
+        return next;
+    }
+
+    private static int ProcessCount(ReadOnlySpan<byte> data)
+    {
+        int count = 1;
+        while (NextOffset(data) is not 0 and var next)
+        {
+            count++;
+            data = data[next..];
+        }
+        return count;
+    }
+
+    internal static Dictionary<int, ProcessSnapshot> Parse(ReadOnlySpan<byte> rest, long address, long timestamp,
+        Dictionary<int, ProcessSnapshot>? previous = null, Dictionary<int, ProcessSnapshot>? destination = null)
+    {
+        const int ThreadSize = 136;
+        if (destination != null && ReferenceEquals(destination, previous))
+            throw new ArgumentException("Для нового замера нужен отдельный буфер.", nameof(destination));
+        var result = destination ?? new Dictionary<int, ProcessSnapshot>(previous?.Count ?? ProcessCount(rest));
+        result.Clear();
         while (true)
         {
-            if (rest.Length < Header) throw new InvalidDataException();
-            int next = BitConverter.ToInt32(rest);
+            int next = NextOffset(rest);
             int length = next == 0 ? rest.Length : next;
             int count = BitConverter.ToInt32(rest[4..]);
-            if (length < Header || length > rest.Length || count < 0 || count > (length - Header) / ThreadSize)
+            if (count < 0 || count > (length - Header) / ThreadSize)
                 throw new InvalidDataException();
             var row = rest[..length];
             var extra = row[(Header + count * ThreadSize)..];
@@ -72,7 +96,7 @@ public readonly record struct ProcessAccounting(long Created, ulong? Disk, ulong
                 if ((size & 1) != 0 || offset < Header || offset > length - size) throw new InvalidDataException();
                 var text = MemoryMarshal.Cast<byte, char>(row.Slice((int)offset, size));
                 if (text.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) text = text[..^4];
-                var old = previous?.GetValueOrDefault(pid)?.Name;
+                var old = previous?.GetValueOrDefault(pid).Name;
                 name = old != null && text.SequenceEqual(old) ? old : new string(text);
             }
             else name = pid == 0 ? "Idle" : pid == 4 ? "System" : $"PID {pid}";
@@ -97,7 +121,7 @@ public readonly record struct ProcessAccounting(long Created, ulong? Disk, ulong
         BitConverter.ToInt64(bytes) is >= 0 and var value ? (ulong)value : null;
 }
 
-internal sealed record ProcessSnapshot(string Name, int ParentPid, int Threads, int Handles,
+internal record struct ProcessSnapshot(string Name, int ParentPid, int Threads, int Handles,
     long WorkingSetBytes, long PrivateBytes, ProcessCounters Counters, ProcessAccounting Accounting)
 {
     internal double? Trend { get; set; }
