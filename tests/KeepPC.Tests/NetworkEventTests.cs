@@ -70,6 +70,34 @@ public sealed class NetworkEventTests
     }
 
     [Test]
+    [Arguments(false, "127.0.0.1", "192.0.2.1")]
+    [Arguments(true, "::1", "2001:db8::1")]
+    public async Task WildcardListenerRequiresAnUnambiguousLocalPeer(bool ipv6, string loopback, string remote)
+    {
+        var listeners = new LoopbackListeners();
+        var data = new byte[ipv6 ? 60 : 28];
+        data[0] = 1;
+        var port = data.AsSpan(ipv6 ? 24 : 12, 2);
+        BinaryPrimitives.WriteUInt16BigEndian(port, 7000);
+        data[^4] = 90;
+        listeners.Parse(data, ipv6, false);
+        var local = LocalEndpoint.Read(IPAddress.Parse(loopback).GetAddressBytes(), port, false);
+        var foreign = LocalEndpoint.Read(IPAddress.Parse(remote).GetAddressBytes(), port, false);
+        await Assert.That(listeners.Owner(local)).IsEqualTo(90);
+        await Assert.That(listeners.Owner(foreign)).IsEqualTo(0);
+        IPAddress.Parse(loopback).GetAddressBytes().CopyTo(data, ipv6 ? 4 : 8);
+        listeners.Parse(data, ipv6, false);
+        await Assert.That(listeners.Owner(local)).IsEqualTo(90);
+        data[^4] = 91;
+        var reverse = new LoopbackListeners();
+        reverse.Parse(data, ipv6, false);
+        data.AsSpan(ipv6 ? 4 : 8, ipv6 ? 16 : 4).Clear();
+        data[^4] = 90;
+        reverse.Parse(data, ipv6, false);
+        await Assert.That(reverse.Owner(local)).IsEqualTo(0);
+    }
+
+    [Test]
     public async Task AmbiguousListenerCannotIdentifyAnOwner()
     {
         var listeners = new LoopbackListeners();

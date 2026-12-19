@@ -69,9 +69,11 @@ internal sealed class LoopbackListeners
 
     internal int Owner(LocalEndpoint endpoint)
     {
-        if (_owners.TryGetValue(endpoint, out int pid)) return pid;
+        if (!endpoint.IsLoopback) return 0;
+        bool exact = _owners.TryGetValue(endpoint, out int pid);
         uint any = endpoint.Address == LocalEndpoint.V6Loopback ? LocalEndpoint.V6Any : 0;
-        return _owners.GetValueOrDefault(endpoint with { Address = any });
+        if (!_owners.TryGetValue(endpoint with { Address = any }, out int wildcard)) return pid;
+        return !exact || pid == wildcard ? wildcard : 0;
     }
 
     private void ReadTable(bool ipv6, bool udp)
