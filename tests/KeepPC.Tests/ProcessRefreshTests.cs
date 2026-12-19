@@ -1,0 +1,74 @@
+using KeepPC.Core;
+using KeepPC.Monitor;
+using KeepPC.Wpf.ViewModels;
+
+namespace KeepPC.Tests;
+
+public sealed class ProcessRefreshTests
+{
+    private static HistoryPoint Point => ShellTests.Report(Guid.NewGuid(), 1).Samples.Single();
+
+    private static ProcessLiveEntry Entry(int pid, string name) =>
+        new(pid, 0, name, "", false, pid, 10 * pid, 0, 0, 0, pid, pid, 0, 0)
+        { StartedAtUtc = DateTimeOffset.UnixEpoch, HasCpuRate = true, HasReadRate = true, HasWriteRate = true };
+
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task ChangesOnlyNotifyTheAffectedCells(bool grouped)
+    {
+        var page = new ProcessesViewModel { Grouped = grouped };
+        var first = Entry(1, "A");
+        var second = Entry(2, "B");
+        var windows = new HashSet<int>();
+        page.Display([first, second], Point, windows);
+        var row = page.SelectedRow = page.Rows.Single(r => r.Pid == "1");
+        var cpu = row.Cells.Single(c => c.Key == "Cpu");
+        var changes = new List<string>();
+        foreach (var cell in row.Cells)
+            cell.PropertyChanged += (_, e) => changes.Add($"{cell.Key}.{e.PropertyName}");
+        int replacements = 0;
+        page.Rows.CollectionChanged += (_, _) => replacements++;
+
+        page.Display([first, second], Point, windows);
+        await Assert.That(changes).IsEmpty();
+        page.Display([first, second with { CpuPct = 4 }], Point, windows);
+        await Assert.That(changes.Single()).IsEqualTo("Cpu.Bar");
+        await Assert.That(cpu.Bar).IsEqualTo(0.25);
+        changes.Clear();
+        page.Display([first with { HasCpuRate = false }, second], Point, windows);
+        await Assert.That(changes.Order().SequenceEqual(["Cpu.Bar", "Cpu.Text"])).IsTrue();
+        await Assert.That(cpu.Text).IsEqualTo("–");
+        await Assert.That(cpu.Bar).IsEqualTo(0d);
+        await Assert.That(row.Cpu).IsNull();
+        await Assert.That(replacements).IsEqualTo(0);
+        await Assert.That(ReferenceEquals(page.SelectedRow, row)).IsTrue();
+        await Assert.That(row.Members).IsEmpty();
+    }
+
+    [Test]
+    public async Task ReorderedColumnsAndWindowTitlesStayWithTheirInstance()
+    {
+        var page = new ProcessesViewModel { Grouped = false };
+        var process = Entry(1, "App");
+        var owners = new HashSet<int> { 1 };
+        void Show(string title) => page.Display([process], Point, owners, titles: new Dictionary<int, string[]> { [1] = [title] });
+        Show("First");
+        page.ExpandCommand.Execute(page.Rows.Single().Group);
+        var row = page.SelectedRow = page.Rows.Single();
+        Show("First");
+        await Assert.That(ReferenceEquals(page.Rows.Single(), row)).IsTrue();
+        Show("Second");
+        await Assert.That(page.SelectedRow!.Windows.Single()).IsEqualTo("Second");
+        var memory = page.VisibleColumns.Single(c => c.Key == "Memory");
+        page.Move(memory, page.VisibleColumns[0]);
+        await Assert.That(page.SelectedRow!.Cells[0].Key).IsEqualTo("Memory");
+        await Assert.That(page.SelectedRow.Cells[0].Text).IsEqualTo($"{10:N1}");
+        memory.Percent = true;
+        await Assert.That(page.SelectedRow.Cells[0].Text).IsEqualTo($"{1000d / (32 * 1024):0.0}%");
+        process = process with { StartedAtUtc = DateTimeOffset.UnixEpoch.AddSeconds(1) };
+        Show("Third");
+        await Assert.That(page.SelectedRow).IsNull();
+        await Assert.That(page.Rows.Single().Windows).IsEmpty();
+    }
+}

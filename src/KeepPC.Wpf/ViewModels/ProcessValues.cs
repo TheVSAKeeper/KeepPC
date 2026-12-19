@@ -74,11 +74,12 @@ internal sealed class ProcessValues(HistoryPoint? point, IReadOnlyList<ProcessLi
         };
     }
 
-    internal ProcessCell Cell(ProcessColumn column, ProcessRow row)
+    internal string Text(ProcessColumn column, ProcessRow row)
     {
         static string Percent(double? value, double total) => value.HasValue && total > 0 ? $"{100 * value / total:0.0}%" : "–";
-        var extra = row.Unattributed ? Unassigned(column.Key) : Extra(column.Key, row.Members);
-        if (row.Unattributed && extra == null) return new(column, "–", 0, column.Key);
+        var extra = row.Unattributed ? Unassigned(column.Key) :
+            column.Key is "Pid" or "Cpu" or "Memory" or "Io" ? null : Extra(column.Key, row.Members);
+        if (row.Unattributed && extra == null) return "–";
         var number = extra as double?;
         string? text = column.Key switch
         {
@@ -93,7 +94,6 @@ internal sealed class ProcessValues(HistoryPoint? point, IReadOnlyList<ProcessLi
             "Power" or "Trend" when number != null => $"{number:N1} Мтакт/с",
             _ => extra?.ToString()
         };
-        var bar = column.Key switch { "Cpu" => row.CpuBar, "Memory" => row.MemoryBar, "Io" => row.IoBar, _ => 0 };
-        return new(column, text ?? "–", bar, column.Key);
+        return text ?? "–";
     }
 }

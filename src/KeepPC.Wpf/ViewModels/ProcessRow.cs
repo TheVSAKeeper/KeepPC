@@ -3,18 +3,26 @@ using KeepPC.Core;
 
 namespace KeepPC.Wpf.ViewModels;
 
-public sealed record ProcessRow(string Name, string? Pid, double? Cpu, double? Memory, double? Io,
-    string? Group = null, bool Expanded = false, bool Child = false)
+public sealed class ProcessRow(string name, string? pid, double? cpu, double? memory, double? io,
+    string? group = null, bool expanded = false, bool child = false)
 {
+    public string Name { get; } = name;
+    public string? Pid { get; } = pid;
+    public double? Cpu { get; private set; } = cpu;
+    public double? Memory { get; private set; } = memory;
+    public double? Io { get; private set; } = io;
+    public string? Group { get; } = group;
+    public bool Expanded { get; } = expanded;
+    public bool Child { get; } = child;
     public IReadOnlyList<string> Windows { get; init; } = [];
     public DateTimeOffset? StartedAtUtc { get; init; }
     public ProcessInstance? Instance { get; init; }
     public bool Pinned { get; init; }
     public bool Compared { get; init; }
     public bool CanClose { get; init; }
-    public double CpuBar { get; init; }
-    public double MemoryBar { get; init; }
-    public double IoBar { get; init; }
+    public double CpuBar { get; private set; }
+    public double MemoryBar { get; private set; }
+    public double IoBar { get; private set; }
     public string? ExpandLabel => Group == null ? null : $"{(Expanded ? "Свернуть" : "Развернуть")} {(Pid == null ? "группу" : "окна")} {Name}";
     public bool Relay { get; init; }
     public bool Unattributed { get; init; }
@@ -24,6 +32,41 @@ public sealed record ProcessRow(string Name, string? Pid, double? Cpu, double? M
         Unattributed ? "Измеренный трафик, для которого не удалось определить процесс." : Name;
     public string? CpuText => Heading ? null : Cpu is null ? Metric.Number(null) : $"{Cpu:0.0} %";
     public ImageSource? Icon { get; init; }
-    public IReadOnlyList<ProcessCell> Cells { get; init; } = [];
-    public IReadOnlyList<ProcessLiveEntry> Members { get; init; } = [];
+    public IReadOnlyList<ProcessCell> Cells { get; private set; } = [];
+    internal IReadOnlyList<ProcessLiveEntry> Members { get; set; } = [];
+
+    private bool CanRefresh(ProcessRow previous, IReadOnlyList<ProcessColumn> columns)
+    {
+        if (Name != previous.Name || Pid != previous.Pid || StartedAtUtc != previous.StartedAtUtc ||
+            Group != previous.Group || Expanded != previous.Expanded || Child != previous.Child ||
+            Pinned != previous.Pinned || Compared != previous.Compared || CanClose != previous.CanClose ||
+            Relay != previous.Relay || Unattributed != previous.Unattributed || Heading != previous.Heading ||
+            Icon != previous.Icon || !Windows.SequenceEqual(previous.Windows)) return false;
+        if (Heading) return true;
+        if (columns.Count != previous.Cells.Count) return false;
+        for (int i = 0; i < columns.Count; i++)
+            if (columns[i] != previous.Cells[i].Column) return false;
+        return true;
+    }
+
+    internal ProcessRow Present(ProcessRow? previous, IReadOnlyList<ProcessColumn> columns, ProcessValues values,
+        double maxCpu, double maxMemory, double maxIo)
+    {
+        var target = previous != null && CanRefresh(previous, columns) ? previous : this;
+        if (Heading) return target;
+        target.Cpu = Cpu;
+        target.Memory = Memory;
+        target.Io = Io;
+        target.CpuBar = maxCpu > 0 ? (Cpu ?? 0) / maxCpu : 0;
+        target.MemoryBar = maxMemory > 0 ? (Memory ?? 0) / maxMemory : 0;
+        target.IoBar = maxIo > 0 ? (Io ?? 0) / maxIo : 0;
+        if (target == this) Cells = columns.Select(c => new ProcessCell(c)).ToArray();
+        foreach (var cell in target.Cells)
+        {
+            cell.Text = values.Text(cell.Column, this);
+            cell.Bar = cell.Key switch { "Cpu" => target.CpuBar, "Memory" => target.MemoryBar, "Io" => target.IoBar, _ => 0 };
+        }
+        Members = [];
+        return target;
+    }
 }

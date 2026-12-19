@@ -190,15 +190,15 @@ public sealed partial class ProcessesViewModel : ObservableObject
         }
         if (!CanCompare) Comparison.Reset();
         var query = Search.Trim();
-        var filtered = _entries.Where(p => p.Name.Contains(query, StringComparison.OrdinalIgnoreCase)
+        var filtered = query.Length == 0 ? _entries : _entries.Where(p => p.Name.Contains(query, StringComparison.OrdinalIgnoreCase)
             || p.Pid.ToString().Contains(query, StringComparison.Ordinal)).ToArray();
-        List<ProcessRow> rows = [];
-        int found = filtered.Length;
+        List<ProcessRow> rows = new(filtered.Count);
+        int found = filtered.Count;
         if (_selection.PinCount > 0 || PinnedOnly)
         {
             var pins = filtered.Where(_selection.Pinned).ToArray();
             if (Grouped && pins.Length > 0) rows.Add(new($"Закреплённые ({pins.Length})", null, null, null, null));
-            rows.AddRange(Ordered(pins.Select(p => new[] { p })).Select(Row));
+            rows.AddRange(Ordered(pins.Select(p => new[] { p })).Select(g => Row(g)));
             if (PinnedOnly) found = pins.Length;
             filtered = PinnedOnly ? [] : filtered.Where(p => !_selection.Pinned(p)).ToArray();
         }
@@ -215,11 +215,11 @@ public sealed partial class ProcessesViewModel : ObservableObject
                 {
                     rows.Add(Row(group));
                     if (group.Length > 1 && _expanded.Contains(GroupName(group[0])))
-                        rows.AddRange(Ordered(group.Select(p => new[] { p })).Select(g => Row(g) with { Child = true }));
+                        rows.AddRange(Ordered(group.Select(p => new[] { p })).Select(g => Row(g, child: true)));
                 }
             }
         }
-        else rows.AddRange(Ordered(filtered.Select(p => new[] { p })).Select(Row));
+        else rows.AddRange(Ordered(filtered.Select(p => new[] { p })).Select(g => Row(g)));
         if (ShowsNetwork && !PinnedOnly) _values.InsertUnassigned(rows, afterPins, _sort, _descending, Grouped, query);
         double cpu = rows.Max(r => r.Cpu) ?? 0;
         double memory = rows.Max(r => r.Memory) ?? 0;
@@ -229,21 +229,10 @@ public sealed partial class ProcessesViewModel : ObservableObject
         while (Rows.Count > rows.Count) Rows.RemoveAt(Rows.Count - 1);
         for (int i = 0; i < rows.Count; i++)
         {
-            var row = rows[i];
-            rows[i] = row with
-            {
-                CpuBar = cpu > 0 ? (row.Cpu ?? 0) / cpu : 0,
-                MemoryBar = memory > 0 ? (row.Memory ?? 0) / memory : 0,
-                IoBar = io > 0 ? (row.Io ?? 0) / io : 0
-            };
-            var next = rows[i];
-            if (!next.Heading)
-            {
-                var cells = VisibleColumns.Select(c => _values.Cell(c, next)).ToArray();
-                next = next with { Cells = cells, Members = [] };
-            }
+            var previous = i < Rows.Count ? Rows[i] : null;
+            var next = rows[i].Present(previous, VisibleColumns, _values, cpu, memory, io);
             if (i == Rows.Count) Rows.Add(next);
-            else if (Rows[i] with { Cells = next.Cells, Windows = next.Windows } != next || !Rows[i].Cells.SequenceEqual(next.Cells) || !Rows[i].Windows.SequenceEqual(next.Windows)) Rows[i] = next;
+            else if (previous != next) Rows[i] = next;
         }
         if (selection.HasValue) SelectedRow = Rows.FirstOrDefault(r => r.Instance == selection);
         Status = PinnedOnly && _selection.PinCount == 0
@@ -273,7 +262,7 @@ public sealed partial class ProcessesViewModel : ObservableObject
     private static double? Io(ProcessLiveEntry[] group) =>
         group.All(p => p.IoRate.HasValue) ? group.Sum(p => p.IoRate) : null;
 
-    private ProcessRow Row(ProcessLiveEntry[] group)
+    private ProcessRow Row(ProcessLiveEntry[] group, bool child = false)
     {
         var first = group[0];
         bool many = group.Length > 1;
@@ -281,7 +270,7 @@ public sealed partial class ProcessesViewModel : ObservableObject
         bool expanded = expand != null && _expanded.Contains(expand);
         return new(many ? $"{first.Name} ({group.Length})" : first.Name, many ? null : first.Pid.ToString(),
             Cpu(group), group.Sum(p => p.WorkingSetMb), Io(group),
-            expand, expanded)
+            expand, expanded, child)
         {
             Windows = !many && expanded ? _titles[first.Pid] : [],
             Instance = many ? null : ProcessInstance.From(first),

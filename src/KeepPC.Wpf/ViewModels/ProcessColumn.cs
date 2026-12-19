@@ -116,4 +116,10 @@ public sealed class ProcessColumn : ObservableObject
     ];
 }
 
-public sealed record ProcessCell(ProcessColumn Column, string Text, double Bar, string Key);
+public sealed class ProcessCell(ProcessColumn column) : ObservableObject
+{
+    public ProcessColumn Column { get; } = column;
+    public string Key => Column.Key;
+    public string Text { get; internal set => SetProperty(ref field, value); } = "";
+    public double Bar { get; internal set => SetProperty(ref field, value); }
+}
