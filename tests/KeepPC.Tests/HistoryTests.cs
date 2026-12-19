@@ -104,6 +104,48 @@ public sealed class HistoryTests
     }
 
     [Test]
+    public async Task AdjacentMeasurementsKeepIndependentValuesAndAvailability()
+    {
+        var history = new ProcessHistory();
+        var first = Sample(0, 7).Processes.Single() with { StartedAtUtc = DateTimeOffset.UnixEpoch, Handles = 0 };
+        var changes = new[]
+        {
+            first with { WorkingSetMb = 15.1 },
+            first with { PrivateMemoryMb = 23.45 },
+            first with { CpuPct = 0.01 },
+            first with { ReadKbPerSec = 1 },
+            first with { WriteKbPerSec = 2 },
+            first with { Threads = 8 },
+            first with { Handles = 15 },
+            first with { Handles = null },
+            first with { TotalReadGb = 3 },
+            first with { TotalReadGb = null },
+            first with { TotalWriteGb = 4 },
+            first with { TotalWriteGb = null },
+            first with { HasCpuRate = false },
+            first with { HasReadRate = null },
+            first with { HasWriteRate = null },
+            first with { DiskBytesPerSec = 0 },
+            first with { DiskBytesPerSec = 12.34 },
+            first with { NetworkBitsPerSec = 0 },
+            first with { NetworkBitsPerSec = 42 },
+            first with { Traffic = NetworkTraffic.Idle, NetworkBitsPerSec = 0 },
+            first with { Traffic = new(0, 0, NetworkRole.ManualRelay), NetworkBitsPerSec = 0 },
+            first with { Gpu = new(5, "Copy") }
+        };
+        var original = history.Pack([first]).Single();
+        foreach (var changed in changes)
+        {
+            var packed = history.Pack([changed]).Single();
+            await Assert.That(history.Pack([first]).Single().Restore()).IsEqualTo(first);
+            await Assert.That(packed.Restore()).IsEqualTo(changed);
+        }
+        foreach (var changed in changes)
+            await Assert.That(history.Pack([changed]).Single().Restore()).IsEqualTo(changed);
+        await Assert.That(original.Restore()).IsEqualTo(first);
+    }
+
+    [Test]
     public async Task HistoricalRankingsKeepTieOrderAndCanRecoverProcessesOutsideTop()
     {
         var clock = new Clock();

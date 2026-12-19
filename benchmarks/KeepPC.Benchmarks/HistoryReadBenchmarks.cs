@@ -25,14 +25,7 @@ public class HistoryReadBenchmarks
         var clock = new HistoryClock();
         var period = TimeSpan.FromSeconds(1);
         _history = new(period, TimeSpan.FromHours(1), clock);
-        var entries = Enumerable.Range(1, 330).Select(i =>
-            new ProcessLiveEntry(i, 0, $"app-{i}", "", true, i / 1000d, i, i, 100, 4, i, i, 0, 0)
-            {
-                StartedAtUtc = DateTimeOffset.UnixEpoch,
-                HasCpuRate = true,
-                HasReadRate = true,
-                HasWriteRate = true
-            }).ToArray();
+        var entries = HistoryPackingBenchmarks.Entries();
         for (int i = 0; i < Samples; i++)
         {
             clock.Seconds = i;
