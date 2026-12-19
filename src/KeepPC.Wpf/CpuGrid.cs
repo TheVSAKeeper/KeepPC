@@ -42,6 +42,14 @@ internal static class CpuGrid
         }
     }
 
+    internal static Pen GridPen(Brush brush)
+    {
+        if (!brush.IsFrozen && brush.CanFreeze) brush = (Brush)brush.GetAsFrozen();
+        var pen = new Pen(brush, 1);
+        if (brush.IsFrozen) pen.Freeze();
+        return pen;
+    }
+
     internal static Pen[] GridPens(Brush grid, Brush[] accents, int count, CpuGridTintStrength strength)
     {
         double weight = strength switch
@@ -71,7 +79,7 @@ internal static class CpuGrid
                 };
                 brush.Freeze();
             }
-            pens[i] = new(brush, 1);
+            pens[i] = GridPen(brush);
         }
         return pens;
     }

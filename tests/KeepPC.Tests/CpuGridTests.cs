@@ -135,6 +135,17 @@ public sealed class CpuGridTests
         byte[] strong = Capture("strong");
         graph.CpuGridTintMode = CpuGridTintMode.None;
         byte[] off = Capture("off");
+        grid.Color = Colors.Tomato;
+        var recolored = Capture("recolored");
+        if (off.AsSpan().SequenceEqual(recolored))
+            throw new InvalidOperationException("Сетка не отразила изменение цвета без нового замера.");
+        var refreshed = graph.Series! with { Values = [10, 30, 20, 50, 26] };
+        graph.Series = refreshed;
+        graph.Resources["Chart.Cpu"] = Brushes.Gold;
+        var themed = Capture("themed");
+        graph.Series = refreshed with { BrushKey = "Chart.Memory" };
+        if (recolored.AsSpan().SequenceEqual(themed) || themed.AsSpan().SequenceEqual(Capture("switched")))
+            throw new InvalidOperationException("График не отразил смену темы или показателя.");
         return (processor, tooltip, !weak.AsSpan().SequenceEqual(hover), !weak.AsSpan().SequenceEqual(off),
             !strong.AsSpan().SequenceEqual(weak));
 

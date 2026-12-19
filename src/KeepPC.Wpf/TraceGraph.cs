@@ -45,7 +45,7 @@ public sealed class TraceGraph : Control
         var graph = (TraceGraph)target;
         if (!ReferenceEquals((e.OldValue as ChartSeries)?.Processors, (e.NewValue as ChartSeries)?.Processors))
             graph._slots = e.NewValue is ChartSeries { Processors.Count: > 0 } cpu ? CpuGrid.Slots(cpu.Processors) : [];
-        if (e.NewValue is ChartSeries data)
+        if (e.NewValue is ChartSeries data && (e.OldValue as ChartSeries)?.BrushKey != data.BrushKey)
             graph.SetResourceReference(ForegroundProperty, data.BrushKey);
         if (graph._tip?.IsOpen == true) graph.ShowReading(Mouse.GetPosition(graph));
     }
@@ -232,13 +232,14 @@ public sealed class TraceGraph : Control
     protected override void OnRender(DrawingContext dc)
     {
         if (Series is not { } graph) return;
-        var gridLine = new Pen((Brush)GetValue(GridBrushProperty), 1);
         double w = ActualWidth, h = ActualHeight;
         if (w < 1 || h < 1) return;
+        var gridLine = CpuGrid.GridPen((Brush)GetValue(GridBrushProperty));
+        var style = PlotStyle.Create(Foreground, Detail && graph.Processors.Count == 0 ? 2 : 1.2);
         dc.DrawRectangle(Brushes.Transparent, null, new Rect(0, 0, w, h));
         if (graph.Processors.Count == 0)
         {
-            DrawPlot(dc, graph.Values, graph.Secondary, graph.Maximum, graph.Cursor, w, h, gridLine, Detail, false);
+            DrawPlot(dc, graph.Values, graph.Secondary, graph.Maximum, graph.Cursor, w, h, gridLine, style, Detail, false);
             DrawHover(graph);
             dc.DrawDrawing(_hoverLayer);
             return;
@@ -257,7 +258,7 @@ public sealed class TraceGraph : Control
             var line = graph.Processors[_slots[slot]];
             var pen = CpuGrid.Key(line, mode) is long key ? pens[Array.BinarySearch(keys, key)] : gridLine;
             dc.PushTransform(new TranslateTransform(bounds.Left, bounds.Top));
-            DrawPlot(dc, line.Values, [], 100, cursor, bounds.Width, bounds.Height, pen, true, true);
+            DrawPlot(dc, line.Values, [], 100, cursor, bounds.Width, bounds.Height, pen, style, true, true);
             dc.Pop();
         }
         DrawHover(graph);
@@ -363,8 +364,22 @@ public sealed class TraceGraph : Control
         }
     }
 
+    private readonly record struct PlotStyle(Pen Line, Brush Fill)
+    {
+        internal static PlotStyle Create(Brush color, double width, bool secondary = false)
+        {
+            var pen = new Pen(color, width) { LineJoin = PenLineJoin.Round };
+            if (secondary) pen.DashStyle = DashStyles.Dash;
+            if (color.IsFrozen) pen.Freeze();
+            var fill = color.Clone();
+            fill.Opacity = secondary ? 0.04 : 0.16;
+            if (fill.CanFreeze) fill.Freeze();
+            return new(pen, fill);
+        }
+    }
+
     private void DrawPlot(DrawingContext dc, IReadOnlyList<double?> values, IReadOnlyList<double?> secondaryValues,
-        double maximum, int cursor, double w, double h, Pen gridLine, bool detail, bool split)
+        double maximum, int cursor, double w, double h, Pen gridLine, PlotStyle style, bool detail, bool split)
     {
         var breakBefore = Series?.BreakBefore;
         double pixelWidth = split ? w * VisualTreeHelper.GetDpi(this).DpiScaleX : double.PositiveInfinity;
@@ -381,11 +396,8 @@ public sealed class TraceGraph : Control
 
         double X(int i) => PlotX(i, values.Count, w);
         double Y(double value) => PlotY(value, maximum, h);
-        void Draw(IReadOnlyList<double?> series, Brush color, bool secondary)
+        void Draw(IReadOnlyList<double?> series, PlotStyle plot)
         {
-            if (series.Count == 0) return;
-            var pen = new Pen(color, detail && !split ? 2 : 1.2) { LineJoin = PenLineJoin.Round };
-            if (secondary) pen.DashStyle = DashStyles.Dash;
             for (int i = 0; i < series.Count;)
             {
                 if (series[i] is not double first) { i++; continue; }
@@ -411,14 +423,13 @@ public sealed class TraceGraph : Control
                     ctx.LineTo(new(X(start), h), false, false);
                 }
                 area.Freeze();
-                var fill = color.Clone();
-                fill.Opacity = secondary ? 0.04 : 0.16;
-                dc.DrawGeometry(fill, pen, area);
-                if (i - start == 1) dc.DrawEllipse(color, null, new(X(start), Y(first)), 2, 2);
+                dc.DrawGeometry(plot.Fill, plot.Line, area);
+                if (i - start == 1) dc.DrawEllipse(plot.Line.Brush, null, new(X(start), Y(first)), 2, 2);
             }
         }
-        Draw(values, Foreground, false);
-        if (secondaryValues.Count != 0) Draw(secondaryValues, (Brush)FindResource(Themes.ChartPalette.Send), true);
+        Draw(values, style);
+        if (secondaryValues.Count != 0)
+            Draw(secondaryValues, PlotStyle.Create((Brush)FindResource(Themes.ChartPalette.Send), style.Line.Thickness, true));
         if (detail && cursor >= 0 && cursor < values.Count)
         {
             double x = X(cursor);
