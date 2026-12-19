@@ -70,6 +70,31 @@ public sealed class DeviceActivityTests
     }
 
     [Test]
+    [Arguments(0d, "GPU 0 · 3D")]
+    [Arguments(60d, "GPU 0 · 3D")]
+    [Arguments(80d, "GPU 1 · Copy")]
+    public async Task ProcessGpuKeepsAdapterPeaksWithinOneSample(double copy, string expectedEngine)
+    {
+        var devices = new DeviceActivity([], [new("luid_A", null, null), new("luid_B", null, null)]);
+        var counters = new Dictionary<string, double>
+        {
+            ["pid_12_luid_A_eng_1_engtype_3D"] = 60,
+            ["pid_12_luid_B_eng_2_engtype_Copy"] = copy,
+            ["pid_12_luid_A_eng_3_engtype_Decode"] = 40,
+            ["pid_34_luid_A_eng_1_engtype_3D"] = 10
+        };
+
+        var first = ProcessGpu.Read(counters, devices);
+        var next = ProcessGpu.Read(counters, devices);
+        first[12].Adapters.Clear();
+
+        await Assert.That(first[34].Adapters["luid_A"]).IsEqualTo(10d);
+        await Assert.That(next[12].Engine).IsEqualTo(expectedEngine);
+        await Assert.That(next[12].Adapters["luid_A"]).IsEqualTo(60d);
+        await Assert.That(next[12].Adapters["luid_B"]).IsEqualTo(copy);
+    }
+
+    [Test]
     public async Task BusiestEnginePerAdapter()
     {
         var activity = DeviceActivity.FromCounters(new Dictionary<string, double> { ["LAN"] = 120 },

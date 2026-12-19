@@ -143,12 +143,15 @@ public sealed record ProcessGpu(double Busy, string Engine)
             while (adapter < adapters.Length && !adapterId.SequenceEqual(adapters[adapter])) adapter++;
             if (adapter == adapters.Length) continue;
             double busy = Math.Clamp(value, 0, 100);
-            result.TryGetValue(pid, out var previous);
-            var readings = previous?.Adapters ?? [];
+            if (!result.TryGetValue(pid, out var process) || busy > process.Busy)
+            {
+                string engine = $"GPU {adapter} · {key.AsSpan(type + 9)}";
+                process = process == null ? new(busy, engine) : process with { Busy = busy, Engine = engine };
+                result[pid] = process;
+            }
+            var readings = process.Adapters;
             string id = adapters[adapter];
             if (!readings.TryGetValue(id, out double peak) || busy > peak) readings[id] = busy;
-            if (previous == null || busy > previous.Busy)
-                result[pid] = new(busy, $"GPU {adapter} · {key.AsSpan(type + 9)}") { Adapters = readings };
         }
         return result;
     }
