@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.IO;
 using System.IO.Pipes;
 using System.Text.Json;
@@ -54,6 +55,9 @@ public sealed class HistoryContinuityTests
         await Assert.That(restored.Samples.All(p => p.IsRestored && p.ProcessCount == 1)).IsTrue();
         await Assert.That(restored.Samples[1].CapturedAtUtc).IsEqualTo(captured.AddHours(-2));
         await Assert.That(restored.SelectSample(before.SampleKey(2)).Samples.Single().Sequence).IsEqualTo(2L);
+        var exact = Query with { Sample = SampleId.Parse(before.SampleKey(2)) };
+        await Assert.That(resumed.Read(exact).Samples.Single().IsRestored).IsTrue();
+        await Assert.That(resumed.Read(Query with { Sample = new(restored.SessionId, 2) }).Samples).IsEmpty();
         await Assert.That(resumed.Read(new(5, 3, 0)).Samples.Single().Sequence).IsEqualTo(2L);
 
         clock.Seconds = 28;
@@ -67,6 +71,83 @@ public sealed class HistoryContinuityTests
         await Assert.That(latest.Sequence).IsEqualTo(3L);
         clock.Seconds = 30;
         await Assert.That(resumed.Read(Query).Samples[0].Sequence).IsEqualTo(2L);
+    }
+
+    [Test]
+    public async Task SingleSampleRequestRanksOnlyTheExactPointAndHonorsBothWindows()
+    {
+        var clock = new Clock();
+        var history = new SampleHistory(Period, Retention, clock);
+        var sample = Sample(DateTimeOffset.UnixEpoch, 1);
+        history.Append(sample with { Processes = [sample.Processes[0], sample.Processes[0] with { Pid = 20 }] });
+        var before = history.Read(Query);
+        var key = before.SampleKey(1);
+        clock.Seconds = 2;
+        history.Append(sample with { Cpu = sample.Cpu with { ProcessorTimePct = double.NaN } });
+        var host = new MonitorSession($"KeepPC-tests-{Guid.NewGuid():N}");
+        using var stop = new CancellationTokenSource();
+        var server = host.ServeAsync(history, stop.Token);
+        try
+        {
+            var report = await host.ReadSampleAsync(new(3, 1, 20), key, stop.Token);
+            var point = report.Samples.Single();
+            await Assert.That(point.TopMemory.Single().Pid).IsEqualTo(20);
+            await Assert.That(point.ProcessCount).IsEqualTo(2);
+            await Assert.That(report.LastSequence).IsEqualTo(2L);
+            await Assert.That(report.SampleKey(point)).IsEqualTo(key);
+            await Assert.That(report.LatestProcesses).IsNull();
+            await Assert.That(report.WindowActivity).IsNull();
+            await Assert.That(() => host.ReadSampleAsync(new(2, 1, 0), key, stop.Token)).Throws<InvalidOperationException>();
+            await Assert.That(() => host.ReadSampleAsync(Query, $"{Guid.NewGuid():N}/1", stop.Token)).Throws<InvalidOperationException>();
+            await Assert.That(() => host.ReadSampleAsync(Query, $"{before.SessionId:N}/01", stop.Token)).Throws<InvalidOperationException>();
+            clock.Seconds = 10;
+            await Assert.That(() => host.ReadSampleAsync(Query, key, stop.Token)).Throws<InvalidOperationException>();
+        }
+        finally
+        {
+            await stop.CancelAsync();
+            try { await server; }
+            catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
+        }
+    }
+
+    [Test]
+    public async Task OlderCollectorReceivesOriginalQueryAfterRejectingTheExtension()
+    {
+        string name = $"KeepPC-tests-{Guid.NewGuid():N}";
+        using var owner = new Mutex(false, name);
+        var history = new SampleHistory(Period, Retention, new Clock());
+        history.Append(Sample(DateTimeOffset.UnixEpoch, 1));
+        history.Append(Sample(DateTimeOffset.UnixEpoch.AddSeconds(1), 1));
+        var query = new HistoryQuery(30, 2, 10);
+        var full = history.Read(query);
+        var host = new MonitorSession(name);
+        using var stop = new CancellationTokenSource();
+        async Task ServeOlderCollectorAsync()
+        {
+            var request = new byte[12];
+            await using var pipe = new NamedPipeServerStream(name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte,
+                PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+            await pipe.WaitForConnectionAsync(stop.Token);
+            await pipe.ReadExactlyAsync(request, stop.Token);
+            await Assert.That(BinaryPrimitives.ReadInt32LittleEndian(request.AsSpan(8)) < -1).IsTrue();
+            pipe.Disconnect();
+            await pipe.WaitForConnectionAsync(stop.Token);
+            await pipe.ReadExactlyAsync(request, stop.Token);
+            await Assert.That(BinaryPrimitives.ReadInt32LittleEndian(request)).IsEqualTo(query.Seconds);
+            await Assert.That(BinaryPrimitives.ReadInt32LittleEndian(request.AsSpan(4))).IsEqualTo(query.Top);
+            await Assert.That(BinaryPrimitives.ReadInt32LittleEndian(request.AsSpan(8))).IsEqualTo(query.Pid);
+            await JsonSerializer.SerializeAsync(pipe, full, HistoryJsonContext.Default.HistoryReport, stop.Token);
+        }
+
+        try
+        {
+            var server = ServeOlderCollectorAsync();
+            var client = host.ReadSampleAsync(query, full.SampleKey(1), stop.Token);
+            await server;
+            await Assert.That((await client).Samples.Single().Sequence).IsEqualTo(1L);
+        }
+        finally { await stop.CancelAsync(); }
     }
 
     [Test]

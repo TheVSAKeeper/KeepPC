@@ -13,6 +13,9 @@ public sealed class MonitorSession
 {
     // Negotiated via SupportsWindowQuery. Normal requests always use a nonnegative PID.
     private const int WindowPid = -1;
+    private const int SamplePid = -2;
+    private const byte SampleProtocol = 1;
+    private const int SampleRequestSize = 4 + 16 + 8;
     private readonly string _name;
     private readonly Func<TimeSpan, CancellationToken, IEnumerable<LiveSample>> _observe;
     private readonly Lock _ownerGate = new();
@@ -188,9 +191,20 @@ public sealed class MonitorSession
                 var query = new HistoryQuery(BinaryPrimitives.ReadInt32LittleEndian(bytes),
                     BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(4)),
                     BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(8)));
-                var report = query.Pid == WindowPid
-                    ? history.Read(query with { Pid = 0 }, fullLatestMemory: true)
-                    : history.Read(query);
+                bool window = query.Pid == WindowPid;
+                if (window) query = query with { Pid = 0 };
+                else if (query.Pid == SamplePid)
+                {
+                    await pipe.WriteAsync(new byte[] { SampleProtocol }, token).ConfigureAwait(false);
+                    var request = new byte[SampleRequestSize];
+                    await pipe.ReadExactlyAsync(request, token).ConfigureAwait(false);
+                    query = query with
+                    {
+                        Pid = BinaryPrimitives.ReadInt32LittleEndian(request),
+                        Sample = new(new Guid(request.AsSpan(4, 16)), BinaryPrimitives.ReadInt64LittleEndian(request.AsSpan(20)))
+                    };
+                }
+                var report = history.Read(query, fullLatestMemory: window);
                 await JsonSerializer.SerializeAsync(pipe, report, HistoryJsonContext.Default.HistoryReport, token).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { }
@@ -203,6 +217,13 @@ public sealed class MonitorSession
     {
         query.Validate();
         return await RequestAsync(query, token, onWaiting).ConfigureAwait(false);
+    }
+
+    public async Task<HistoryReport> ReadSampleAsync(HistoryQuery query, string key, CancellationToken token, Action? onWaiting = null)
+    {
+        var id = SampleId.Parse(key);
+        var report = await ReadAsync(query with { Sample = id }, token, onWaiting).ConfigureAwait(false);
+        return report.SelectSample(id);
     }
 
     public async Task<HistoryReport> ReadForWindowAsync(int seconds, bool compact, CancellationToken token, int top = 3)
@@ -254,8 +275,20 @@ public sealed class MonitorSession
         var bytes = new byte[12];
         BinaryPrimitives.WriteInt32LittleEndian(bytes, query.Seconds);
         BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(4), query.Top);
-        BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(8), query.Pid);
+        BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(8), query.Sample.HasValue ? SamplePid : query.Pid);
         await pipe.WriteAsync(bytes, token).ConfigureAwait(false);
+        if (query.Sample is { } sample)
+        {
+            // Older collectors reject an unknown negative PID by closing the pipe without a response.
+            var request = new byte[SampleRequestSize];
+            if (await pipe.ReadAsync(request.AsMemory(0, 1), token).ConfigureAwait(false) == 0)
+                return await RequestAsync(query with { Sample = null }, token, onWaiting).ConfigureAwait(false);
+            if (request[0] != SampleProtocol) throw new InvalidDataException("Неизвестный формат запроса замера.");
+            BinaryPrimitives.WriteInt32LittleEndian(request, query.Pid);
+            sample.Session.TryWriteBytes(request.AsSpan(4, 16));
+            BinaryPrimitives.WriteInt64LittleEndian(request.AsSpan(20), sample.Sequence);
+            await pipe.WriteAsync(request, token).ConfigureAwait(false);
+        }
         return await JsonSerializer.DeserializeAsync(pipe, HistoryJsonContext.Default.HistoryReport, token).ConfigureAwait(false)
             ?? throw new InvalidDataException("Сборщик не вернул историю.");
     }

@@ -131,9 +131,19 @@ internal sealed class SampleHistory(TimeSpan period, TimeSpan retention, TimePro
         }
     }
 
-    private Entry[] SelectEntries(long now, int seconds, bool latestOnly)
+    private Entry[] SelectEntries(long now, HistoryQuery query, bool latestOnly)
     {
         if (_samples.Last is not { } last) return [];
+        int seconds = query.Seconds;
+        if (query.Sample is { } sample)
+        {
+            for (var node = last; node != null && node.Value.Point.Sequence >= sample.Sequence; node = node.Previous)
+            {
+                if (seconds != 0 && clock.GetElapsedTime(node.Value.Timestamp, now).TotalSeconds >= seconds) break;
+                if (sample.Matches(node.Value.Point, _session)) return [node.Value];
+            }
+            return [];
+        }
         if (latestOnly) return [last.Value];
         if (seconds == 0) return _samples.ToArray();
 
@@ -166,7 +176,7 @@ internal sealed class SampleHistory(TimeSpan period, TimeSpan retention, TimePro
             first = _samples.First?.Value.Point.Sequence ?? last + 1;
             oldest = _samples.First?.Value.Point.CapturedAtUtc;
             latest = _samples.Last?.Value.Point.CapturedAtUtc;
-            selected = SelectEntries(now, query.Seconds, latestOnly);
+            selected = SelectEntries(now, query, latestOnly);
         }
 
         // Sorting and diagnosis never hold up the sampler.
@@ -186,6 +196,8 @@ internal sealed class SampleHistory(TimeSpan period, TimeSpan retention, TimePro
 
 public readonly record struct HistoryQuery(int Seconds, int Top, int Pid)
 {
+    internal SampleId? Sample { get; init; }
+
     internal void Validate()
     {
         ArgumentOutOfRangeException.ThrowIfNegative(Seconds);
