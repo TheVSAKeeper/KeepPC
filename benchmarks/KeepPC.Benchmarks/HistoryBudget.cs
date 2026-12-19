@@ -8,13 +8,19 @@ internal static class HistoryBudget
 {
     private const int BatchSize = 400;
     private const int Batches = 9;
+    private const int GpuProcesses = 36;
+    private const int CpuProcesses = 11;
+    private const int CpuAndIoProcesses = 8;
     private const double MaxMicroseconds = 200;
     private const int MaxAllocatedBytes = 120 * 1024;
     private const long MaxRetainedBytes = 150L * 1024 * 1024;
     private static readonly TimeSpan Period = TimeSpan.FromSeconds(1);
 
-    public static int Check()
+    public static int Check() => Run(changingCpu: false) & Run(changingCpu: true) ? 0 : 1;
+
+    private static bool Run(bool changingCpu)
     {
+        Console.WriteLine(changingCpu ? "Changing CPU rates" : "Steady CPU rates");
         var clock = new HistoryClock();
         var cpu = new CpuSummary(20, 25, 4900, 32);
         var devices = new DeviceActivity([], [new("card", 45, null)])
@@ -38,7 +44,7 @@ internal static class HistoryBudget
                 for (int j = 0; j < rows.Length; j++)
                 {
                     ProcessGpu? gpu = null;
-                    if (j < 36)
+                    if (j < GpuProcesses)
                     {
                         int slot = (j + clock.Seconds) % 12;
                         double busy = slot == 0 ? 45 : 0;
@@ -53,7 +59,19 @@ internal static class HistoryBudget
                         1 or 2 or 3 => new NetworkTraffic(clock.Seconds * j, 100 * j),
                         _ => NetworkTraffic.Idle
                     };
-                    rows[j] = processes[j] with { WorkingSetMb = j + clock.Seconds, Gpu = gpu, Traffic = traffic };
+                    // Memory is stored separately. Only CPU changes in the shared counters of three rows.
+                    int index = j - GpuProcesses;
+                    bool active = changingCpu && index is >= 0 and < CpuProcesses;
+                    var process = processes[j];
+                    rows[j] = process with
+                    {
+                        WorkingSetMb = j + clock.Seconds,
+                        CpuPct = active ? ((index + clock.Seconds) % CpuProcesses + 1) / 10d : process.CpuPct,
+                        ReadKbPerSec = active && index < CpuAndIoProcesses
+                            ? process.ReadKbPerSec + clock.Seconds % 2 : process.ReadKbPerSec,
+                        Gpu = gpu,
+                        Traffic = traffic
+                    };
                 }
                 target.Append(new LiveSample(DateTimeOffset.UnixEpoch.AddSeconds(clock.Seconds), Period, cpu,
                     new(64, 32, 32, 80, 35, null, null), [], rows, null, null)
@@ -86,11 +104,29 @@ internal static class HistoryBudget
         if (report.Samples.Any(p => p.TopNetwork.Count != 3 || p.NetworkProcesses.Count != 4 ||
             p.TopNetwork.Any(row => row.Traffic?.IsRelay != false)))
             throw new InvalidOperationException("Incorrect network history.");
+        if (changingCpu && report.Samples.Any(p => !HasExpectedCpuLeaders(p)))
+            throw new InvalidOperationException("Incorrect CPU history.");
         Array.Sort(times);
         bool passed = Within("Median batch time per sample (us)", times[Batches / 2], MaxMicroseconds)
             & Within("Allocated per sample (bytes)", (double)allocated / (Batches * BatchSize), MaxAllocatedBytes)
             & Within("Retained per hour (MiB)", retained / 1048576d, MaxRetainedBytes / 1048576d);
-        return passed ? 0 : 1;
+        return passed;
+    }
+
+    private static bool HasExpectedCpuLeaders(HistoryPoint point)
+    {
+        if (point.TopCpu.Count != 3) return false;
+        int shift = (int)((point.Sequence - 1) % CpuProcesses);
+        for (int rank = 0; rank < point.TopCpu.Count; rank++)
+        {
+            int tenths = CpuProcesses - rank;
+            int index = (tenths - 1 - shift + CpuProcesses) % CpuProcesses;
+            var row = point.TopCpu[rank];
+            int pid = GpuProcesses + index + 1;
+            long read = pid + (index < CpuAndIoProcesses ? (point.Sequence - 1) % 2 : 0);
+            if (row.Pid != pid || row.CpuRate != tenths / 10d || row.ReadRate != read) return false;
+        }
+        return true;
     }
 
     private static bool Within(string metric, double value, double limit)
