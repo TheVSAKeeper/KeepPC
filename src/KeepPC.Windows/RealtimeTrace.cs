@@ -189,13 +189,24 @@ internal sealed class RealtimeTrace : IDisposable
 
     internal bool Failed => _faulted || _finished && !_disposed;
 
-    internal bool Flush()
+    private void WakeReader()
+    {
+        lock (_gate) System.Threading.Monitor.PulseAll(_gate);
+    }
+
+    internal bool Flush(CancellationToken token = default)
     {
         var properties = NewProperties();
-        if (Failed || ControlTraceW(_session, null, ref properties, 3) != 0) return false;
+        if (Failed || ControlTraceW(_session, null, ref properties, 3) != 0 || properties.BuffersLost != 0)
+        {
+            _faulted = true;
+            return false;
+        }
+        using var registration = token.UnsafeRegister(static state => ((RealtimeTrace)state!).WakeReader(), this);
         lock (_gate)
         {
-            while (!_finished && unchecked((int)(properties.BuffersWritten - _buffersRead)) > 0) System.Threading.Monitor.Wait(_gate);
+            while (!_finished && !token.IsCancellationRequested && unchecked((int)(properties.BuffersWritten - _buffersRead)) > 0)
+                System.Threading.Monitor.Wait(_gate);
         }
         bool complete = !Failed && properties.EventsLost == _eventsLost && properties.BuffersLost == _buffersLost;
         _eventsLost = properties.EventsLost;
@@ -212,6 +223,7 @@ internal sealed class RealtimeTrace : IDisposable
         {
             _faulted = true;
             CloseTrace(_consumer);
+            _reader.Join();
         }
         else
         {

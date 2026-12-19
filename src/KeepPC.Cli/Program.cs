@@ -27,6 +27,8 @@ public static class Program
                     return await UpdateCommand.RunAsync(args, asJson).ConfigureAwait(false);
                 case "cpu":
                     return await ProcessorCommand.RunAsync(args, asJson).ConfigureAwait(false);
+                case "network":
+                    return NetworkCommand.Run(args, asJson);
                 case "monitor":
                 case "history":
                 case "explain":
@@ -147,7 +149,7 @@ public static class Program
             """
             keeppc – lightweight Windows PC diagnostics CLI (.NET 11)
 
-            Diagnostic limits: snapshot/disk/procs 1-30 seconds, eventlog 1-1440 minutes, errors 1-90 days.
+            Diagnostic limits: snapshot/disk/procs/network 1-30 seconds, eventlog 1-1440 minutes, errors 1-90 days.
             --top accepts a positive integer.
 
             Commands:
@@ -155,6 +157,8 @@ public static class Program
               boot-check [--after <timestamp> --save <path>]    Post-logon diagnostics, JSON; saves first qualifying full boot
               monitor [--seconds 5] [--minutes 15] [--samples N] [--json]    Collect in memory until Ctrl+C or N samples
               cpu --number N [--json]                           Top processes on logical CPU N (zero-based), one second
+              network [--seconds 3] [--pid N] [--json]          Network rates, applications, relays and unassigned traffic
+                                                                Use --pid N --role auto|relay|app to save a rule for a program
               history [--last 5m] [--sample session/number] [--pid N] [--top 3] [--json]      Read intervals from the current session
               explain [--last 5m] [--pid N] [--top 3] [--json]      Inspect CPU, physical disk and process I/O peaks
               snapshot [--seconds 3] [--json] [--save <file>]   Full system snapshot + anomaly list

@@ -90,19 +90,25 @@ internal sealed record CheckpointSample(long Sequence, long Timestamp, Guid Sour
     DateTimeOffset CapturedAtUtc, TimeSpan Elapsed, CpuSummary Cpu, MemorySummary Memory, int ProcessCount,
     IReadOnlyList<PhysicalDiskSummary> Disks, IReadOnlyList<CheckpointNetwork> Network, IReadOnlyList<GraphicsActivity> Graphics)
 {
+    public NetworkAccounting? Traffic { get; init; }
+
     internal bool HasValidMeasurements() =>
         Cpu?.Processors != null && Cpu.Processors.All(p => p != null) &&
         (Cpu.Topology is not { } topology || topology.Groups != null && topology.Groups.All(g => g != null)) &&
         Memory != null && Disks != null && Disks.All(d => d?.Name != null) &&
         Network != null && Network.All(n => n?.Name != null) &&
-        Graphics != null && Graphics.All(g => !string.IsNullOrEmpty(g?.Id));
+        Graphics != null && Graphics.All(g => !string.IsNullOrEmpty(g?.Id)) &&
+        (Traffic == null || Enum.IsDefined(Traffic.Source) && (Traffic.Unattributed == null ||
+            Traffic.Unattributed is { Role: NetworkRole.None, ReceiveBitsPerSec: >= 0, SendBitsPerSec: >= 0 }));
 
     internal static CheckpointSample From(long timestamp, long sequence, Guid session, bool startsCollectorRun,
         DateTimeOffset captured, TimeSpan elapsed, CpuSummary cpu, MemorySummary memory,
         IReadOnlyList<PhysicalDiskSummary> disks, int processCount, DeviceActivity devices) =>
         new(sequence, timestamp, session, startsCollectorRun, captured, elapsed, cpu, memory, processCount, disks,
             devices.Network.Select(n => new CheckpointNetwork(n.Name, n.ReceiveBps, n.SendBps, n.Connected,
-                n.LinkBps, n.ConnectionType) { External = n.External }).ToArray(), devices.Graphics);
+                n.LinkBps, n.ConnectionType)
+            { External = n.External }).ToArray(), devices.Graphics)
+        { Traffic = devices.Traffic };
 
     internal HistoryPoint ToPoint(TimeSpan sessionElapsed) =>
         new(Sequence, CapturedAtUtc, Elapsed, Cpu, Memory, Disks, ProcessCount, [], [], [], [])
@@ -112,7 +118,9 @@ internal sealed record CheckpointSample(long Sequence, long Timestamp, Guid Sour
             IsRestored = true,
             SessionElapsed = sessionElapsed,
             Devices = new(Network.Select(n => new NetworkActivity(n.Name, n.ReceiveBps, n.SendBps, n.Connected,
-                n.LinkBps, n.ConnectionType) { External = n.External }).ToArray(), Graphics)
+                n.LinkBps, n.ConnectionType)
+            { External = n.External }).ToArray(), Graphics)
+            { Traffic = Traffic }
         };
 }
 

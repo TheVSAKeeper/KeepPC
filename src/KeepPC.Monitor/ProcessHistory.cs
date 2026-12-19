@@ -49,16 +49,19 @@ internal readonly struct StoredProcess : IProcessDiagnostics
     }
 
     private static readonly ProcessGpu IdleGpu = new(0, "");
+    private static readonly NetworkTraffic IdleTotal = new(null, null) { TotalBitsPerSec = 0 };
 
     internal ProcessIdentity Identity { get; }
     internal ProcessGpu? Gpu { get; }
+    private readonly NetworkTraffic? _network;
+    internal NetworkTraffic? Traffic => _present.HasFlag(Present.Network) ? _network : null;
     public int Pid => Identity.Pid;
     public string Name => Identity.Name;
     public DateTimeOffset? StartedAtUtc => Identity.StartedAtUtc;
     public int Threads { get; }
     public double WorkingSetMb { get; }
     public double PrivateMemoryMb { get; }
-    private readonly double _cpu, _read, _write, _totalRead, _totalWrite, _disk, _network;
+    private readonly double _cpu, _read, _write, _totalRead, _totalWrite, _disk;
     private readonly int _handles;
     private readonly ProcessRateAvailability _availability;
     private readonly Present _present;
@@ -68,12 +71,16 @@ internal readonly struct StoredProcess : IProcessDiagnostics
     public double? TotalWriteGb => _present.HasFlag(Present.Write) ? _totalWrite : null;
     internal double? IoRate => _availability.IoRate(_read, _write);
     internal double? Disk => _present.HasFlag(Present.Disk) ? _disk : null;
-    internal double? Network => _present.HasFlag(Present.Network) ? _network : null;
+    internal double? Network => _network?.TotalBitsPerSec;
 
     internal StoredProcess(ProcessIdentity identity, ProcessLiveEntry entry)
     {
         Identity = identity;
         Gpu = entry.Gpu is { Busy: > 0 } gpu ? gpu : null;
+        _network = entry.Traffic;
+        if (_network?.TotalBitsPerSec == null && entry.NetworkBitsPerSec is double total)
+            _network = _network == null && total == 0 ? IdleTotal :
+                new(null, null, _network?.Role ?? NetworkRole.None) { TotalBitsPerSec = total };
         Threads = entry.Threads;
         WorkingSetMb = entry.WorkingSetMb;
         PrivateMemoryMb = entry.PrivateMemoryMb;
@@ -84,13 +91,12 @@ internal readonly struct StoredProcess : IProcessDiagnostics
         _totalRead = entry.TotalReadGb.GetValueOrDefault();
         _totalWrite = entry.TotalWriteGb.GetValueOrDefault();
         _disk = entry.DiskBytesPerSec.GetValueOrDefault();
-        _network = entry.NetworkBitsPerSec.GetValueOrDefault();
         _availability = entry.Availability;
         _present = (entry.Handles.HasValue ? Present.Handles : Present.None)
             | (entry.TotalReadGb.HasValue ? Present.Read : Present.None)
             | (entry.TotalWriteGb.HasValue ? Present.Write : Present.None)
             | (entry.DiskBytesPerSec.HasValue ? Present.Disk : Present.None)
-            | (entry.NetworkBitsPerSec.HasValue ? Present.Network : Present.None)
+            | (entry.Traffic != null ? Present.Network : Present.None)
             | (entry.Gpu is { Busy: 0 } ? Present.GpuIdle : Present.None);
     }
 
@@ -102,6 +108,7 @@ internal readonly struct StoredProcess : IProcessDiagnostics
         Gpu = _present.HasFlag(Present.GpuIdle) ? IdleGpu : Gpu,
         DiskBytesPerSec = Disk,
         NetworkBitsPerSec = Network,
+        Traffic = Traffic,
         HasCpuRate = _availability.Cpu,
         HasReadRate = _availability.Read,
         HasWriteRate = _availability.Write

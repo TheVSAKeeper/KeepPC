@@ -30,7 +30,9 @@ internal sealed class NetworkAdapters : IDisposable
     [DllImport("iphlpapi.dll")]
     private static extern void FreeMibTable(nint table);
 
-    private sealed record Link(string Name, string Alias, string Type, string? Address, bool HasAddress);
+    private sealed record Link(string Name, string Alias, string Type, string? Address, bool HasAddress, TunnelOwner Owner);
+    private readonly List<TunnelOwner> _owners = [];
+    internal IReadOnlyList<TunnelOwner> Owners => _owners;
     private Dictionary<Guid, Link> _links = [];
     private Dictionary<Guid, Counts> _previous = [];
     private Dictionary<Guid, Counts> _current = [];
@@ -81,7 +83,8 @@ internal sealed class NetworkAdapters : IDisposable
                 string name = adapter.Description.Replace('(', '[').Replace(')', ']').Replace('/', '_').Replace('\\', '_').Replace('#', '_');
                 if (!names.Add(name)) name = names.Add(adapter.Name) ? adapter.Name : $"{name} ({adapter.Name})";
                 var type = (int)adapter.NetworkInterfaceType == 53 ? "Виртуальный" : adapter.NetworkInterfaceType.ToString();
-                links[id] = new(name, adapter.Name, type, address, hasAddress);
+                var owner = (int)adapter.NetworkInterfaceType is 23 or 53 or 131 ? TunnelOwner.Find(id) : default;
+                links[id] = new(name, adapter.Name, type, address, hasAddress, owner);
             }
             _links = links;
         }
@@ -91,6 +94,7 @@ internal sealed class NetworkAdapters : IDisposable
     internal unsafe IReadOnlyList<NetworkActivity> Read(IReadOnlyList<NetworkActivity> fallback)
     {
         Refresh();
+        _owners.Clear();
         if (GetIfTable2(out nint table) != 0)
         {
             _previous.Clear();
@@ -109,11 +113,13 @@ internal sealed class NetworkAdapters : IDisposable
                 if (row.Filter || !_links.TryGetValue(row.Id, out var link)) continue;
                 bool up = row.Status == 1;
                 if (!row.Hardware && (!up || !link.HasAddress)) continue;
+                if (!row.Hardware && link.Owner.Pid > 4) _owners.Add(link.Owner);
                 var counts = new Counts(row.Luid, row.Received, row.Sent);
                 if (up) _current[row.Id] = counts;
                 var rate = up ? counts.Since(_previous.GetValueOrDefault(row.Id), seconds) : default;
                 _readings.Add(new(row.Hardware ? link.Name : link.Alias, rate.ReceiveBps, rate.SendBps, up, row.Speed > 0 ? row.Speed : null,
-                    link.Type, link.Address) { External = row.Hardware });
+                    link.Type, link.Address)
+                { External = row.Hardware });
             }
             (_previous, _current) = (_current, _previous);
             if (_readings.Count == 0) return fallback;

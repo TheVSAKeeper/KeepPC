@@ -104,7 +104,9 @@ public sealed record ProcessLiveEntry(
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public ProcessGpu? Gpu { get; init; }
     public double? DiskBytesPerSec { get; init; }
-    public double? NetworkBitsPerSec { get; init; }
+    public double? NetworkBitsPerSec { get => Traffic?.TotalBitsPerSec ?? field; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public NetworkTraffic? Traffic { get; init; }
     public bool? HasCpuRate { get; init; }
     public bool? HasReadRate { get; init; }
     public bool? HasWriteRate { get; init; }

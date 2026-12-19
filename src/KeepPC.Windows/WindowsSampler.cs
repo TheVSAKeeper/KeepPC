@@ -8,7 +8,17 @@ public static class WindowsSampler
     private const double Mb = 1024d * 1024;
     private const double Gb = Mb * 1024;
 
-    public static IEnumerable<LiveSample> Observe(TimeSpan period, CancellationToken token)
+    public static IEnumerable<LiveSample> Observe(TimeSpan period, CancellationToken token) =>
+        Observe(period, token, "Network");
+
+    public static LiveSample Sample(TimeSpan period, CancellationToken token)
+    {
+        using var samples = Observe(period, token, "NetworkSample").GetEnumerator();
+        if (samples.MoveNext()) return samples.Current;
+        throw new OperationCanceledException(token);
+    }
+
+    private static IEnumerable<LiveSample> Observe(TimeSpan period, CancellationToken token, string kind)
     {
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(period, TimeSpan.Zero);
         token.ThrowIfCancellationRequested();
@@ -37,9 +47,11 @@ public static class WindowsSampler
         pdh.Add("search_wait", @"\Search Gatherer Projects(1~SystemIndex)\Waiting Documents");
         pdh.Add("search_inprog", @"\Search Gatherer Projects(1~SystemIndex)\Documents in Progress");
 
+        using var capture = new NetworkCapture(kind);
+        var traffic = new ProcessTraffic();
         inventory.Network.Read([]);
         pdh.Collect();
-        var previousTime = Stopwatch.GetTimestamp();
+        var previousTime = capture.Begin();
         byte[]? buffer = null;
         var previous = CaptureProcessSnapshot(ref buffer);
         while (!token.IsCancellationRequested)
@@ -51,11 +63,11 @@ public static class WindowsSampler
             }
 
             pdh.Collect();
-            var timestamp = Stopwatch.GetTimestamp();
             var captured = DateTimeOffset.UtcNow;
+            var (timestamp, source, events) = capture.Cut(token);
             var current = CaptureProcessSnapshot(ref buffer, previous);
             var sample = BuildSample(inventory, pdh, cores, previous, current, captured,
-                Stopwatch.GetElapsedTime(previousTime, timestamp));
+                Stopwatch.GetElapsedTime(previousTime, timestamp), traffic, source, events);
             if (token.IsCancellationRequested)
             {
                 yield break;
@@ -68,7 +80,8 @@ public static class WindowsSampler
     }
 
     private static LiveSample BuildSample(DeviceInventory inventory, PdhSampler pdh, int cores, Dictionary<int, ProcessSnapshot> t1,
-        Dictionary<int, ProcessSnapshot> t2, DateTimeOffset captured, TimeSpan elapsed)
+        Dictionary<int, ProcessSnapshot> t2, DateTimeOffset captured, TimeSpan elapsed, ProcessTraffic traffic,
+        NetworkSource source, NetworkEvents events)
     {
 
         Dictionary<int, ProcessActivity> activities = new(t2.Count);
@@ -79,6 +92,7 @@ public static class WindowsSampler
         var shared = pdh.ReadArray("gpu_shared");
         devices = devices with
         {
+            Traffic = traffic.Update(source, events, elapsed.TotalSeconds, t1, t2, inventory.Network.Owners),
             Graphics = devices.Graphics.Select(g => g with
             {
                 SharedMb = shared.TryGetValue(g.Id, out double bytes) ? Math.Round(bytes / Mb, 1) : null
@@ -119,7 +133,8 @@ public static class WindowsSampler
                 Diagnostics.Round(now.Counters.WriteBytes / Gb, 2))
             {
                 DiskBytesPerSec = activity.Disk,
-                NetworkBitsPerSec = activity.Network,
+                NetworkBitsPerSec = source == NetworkSource.Events ? null : activity.Network,
+                Traffic = traffic.Read(pid, before, now),
                 Gpu = gpu.GetValueOrDefault(pid),
                 StartedAtUtc = now.Counters.Creation > 0 ? new DateTimeOffset(DateTime.FromFileTimeUtc(now.Counters.Creation)) : null,
                 HasCpuRate = rates.CpuPct.HasValue,

@@ -13,6 +13,7 @@ public sealed record HistoryPoint(long Sequence, DateTimeOffset CapturedAtUtc, T
     public bool IsRestored { get; init; }
     public IReadOnlyList<ProcessLiveEntry> TopDisk { get; init; } = [];
     public IReadOnlyList<ProcessLiveEntry> TopNetwork { get; init; } = [];
+    public IReadOnlyList<NetworkProcess> NetworkProcesses { get; init; } = [];
     public IReadOnlyDictionary<string, ProcessLiveEntry[]> TopGraphics { get; init; } = new Dictionary<string, ProcessLiveEntry[]>();
     public DeviceActivity Devices { get; init; } = new([], []);
     public IReadOnlyList<string> PeakMetrics { get; init; } = [];

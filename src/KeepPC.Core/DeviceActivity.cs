@@ -17,6 +17,8 @@ public sealed record GraphicsActivity(string Id, double? BusyPct, double? Dedica
 
 public sealed record DeviceActivity(IReadOnlyList<NetworkActivity> Network, IReadOnlyList<GraphicsActivity> Graphics)
 {
+    public NetworkAccounting? Traffic { get; init; }
+
     public NetworkTotals ExternalNetwork
     {
         get

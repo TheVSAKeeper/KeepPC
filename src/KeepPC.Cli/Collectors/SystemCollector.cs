@@ -318,7 +318,7 @@ public static partial class SystemCollector
     }
 
     private static LiveSample SampleLiveMetrics(int sampleSeconds) =>
-        WindowsSampler.Observe(TimeSpan.FromSeconds(sampleSeconds), CancellationToken.None).First();
+        WindowsSampler.Sample(TimeSpan.FromSeconds(sampleSeconds), CancellationToken.None);
 
     private static List<VolumeSummary> CollectVolumes()
     {

@@ -46,9 +46,23 @@ internal sealed class ProcessRankings(HistoryQuery query)
                 : Top(i => rows[i].PrivateMemoryMb),
             Anomalies = Diagnostics.EvaluateAnomalies(point.Cpu, point.Memory, [], point.PhysicalDisks, rows),
             TopDisk = Top(i => rows[i].Disk),
-            TopNetwork = Top(i => rows[i].Network),
+            TopNetwork = Top(i => rows[i].Traffic?.IsRelay == true ? null : rows[i].Network),
+            NetworkProcesses = NetworkProcesses(rows, query.Pid != 0),
             TopGraphics = point.Devices.Graphics.Where(g => g.Hardware != false).ToDictionary(g => g.Id,
                 g => Top(i => rows[i].Gpu?.Adapters.TryGetValue(g.Id, out double value) == true && value > 0 ? value : null))
         };
+    }
+
+    private static NetworkProcess[] NetworkProcesses(StoredProcess[] rows, bool includeIdle)
+    {
+        List<NetworkProcess>? active = null;
+        foreach (ref readonly var row in rows.AsSpan())
+        {
+            if (!includeIdle && row.Network is not > 0 && row.Traffic?.IsRelay != true) continue;
+            (active ??= []).Add(new(row.Pid, row.Name, row.StartedAtUtc, row.Network, row.Traffic));
+        }
+        if (active == null) return [];
+        active.Sort(static (a, b) => Nullable.Compare(b.NetworkBitsPerSec, a.NetworkBitsPerSec));
+        return active.ToArray();
     }
 }

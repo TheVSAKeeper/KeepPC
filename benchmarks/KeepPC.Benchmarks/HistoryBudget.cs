@@ -24,7 +24,10 @@ internal static class HistoryBudget
     {
         var clock = new Clock();
         var cpu = new CpuSummary(20, 25, 4900, 32);
-        var devices = new DeviceActivity([], [new("card", 45, null)]);
+        var devices = new DeviceActivity([], [new("card", 45, null)])
+        {
+            Traffic = new(NetworkSource.Events, NetworkTraffic.Idle)
+        };
         var processes = Enumerable.Range(1, 330).Select(pid =>
             new ProcessLiveEntry(pid, 0, $"app-{pid}", "", true, 0, pid, pid, 100, 4, pid, pid, 0, 0)
             {
@@ -51,7 +54,13 @@ internal static class HistoryBudget
                             Adapters = new() { ["card"] = busy }
                         };
                     }
-                    rows[j] = processes[j] with { WorkingSetMb = j + clock.Seconds, Gpu = gpu };
+                    var traffic = j switch
+                    {
+                        0 => new NetworkTraffic(clock.Seconds * 6, 600, NetworkRole.AutomaticRelay),
+                        1 or 2 or 3 => new NetworkTraffic(clock.Seconds * j, 100 * j),
+                        _ => NetworkTraffic.Idle
+                    };
+                    rows[j] = processes[j] with { WorkingSetMb = j + clock.Seconds, Gpu = gpu, Traffic = traffic };
                 }
                 target.Append(new LiveSample(DateTimeOffset.UnixEpoch.AddSeconds(clock.Seconds), Period, cpu,
                     new(64, 32, 32, 80, 35, null, null), [], rows, null, null)
@@ -81,6 +90,9 @@ internal static class HistoryBudget
         if (report.Samples.Any(s => s.TopGraphics["card"].Length != 3 ||
             s.TopGraphics["card"].Any(p => p.Gpu?.Busy != 45 || (p.Pid - 1 + s.Sequence - 1) % 12 != 0)))
             throw new InvalidOperationException("Incorrect GPU history.");
+        if (report.Samples.Any(p => p.TopNetwork.Count != 3 || p.NetworkProcesses.Count != 4 ||
+            p.TopNetwork.Any(row => row.Traffic?.IsRelay != false)))
+            throw new InvalidOperationException("Incorrect network history.");
         Array.Sort(times);
         bool passed = Within("Median batch time per sample (us)", times[Batches / 2], MaxMicroseconds)
             & Within("Allocated per sample (bytes)", (double)allocated / (Batches * BatchSize), MaxAllocatedBytes)

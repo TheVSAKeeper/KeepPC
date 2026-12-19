@@ -105,11 +105,7 @@ internal static class MonitorCommand
                     if (gpu.FanRpm is int rpm) Console.WriteLine($"    Fan {rpm} RPM");
                     if (gpu.PowerPct is double power) Console.WriteLine($"    Power {power:F1}%");
                 }
-                var external = point.Devices.ExternalNetwork;
-                if (point.Devices.Network.Count > 0)
-                    Console.WriteLine($"  Внешняя сеть RX={external.ReceiveBps?.ToString("F0") ?? "н/д"} TX={external.SendBps?.ToString("F0") ?? "н/д"} bit/s");
-                foreach (var net in point.Devices.Network)
-                    Console.WriteLine($"  {net.Name} RX={net.ReceiveBps?.ToString("F0") ?? "н/д"} TX={net.SendBps?.ToString("F0") ?? "н/д"} bit/s");
+                NetworkCommand.Print(point.Devices, point.NetworkProcesses);
                 foreach (var disk in point.PhysicalDisks)
                 {
                     if (disk.TemperatureC is double c) Console.WriteLine($"  {disk.Name} {c:F1} °C");
