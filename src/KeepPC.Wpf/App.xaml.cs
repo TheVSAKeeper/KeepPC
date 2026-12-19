@@ -2,6 +2,7 @@ using KeepShell.Updates;
 using KeepShell.Updates.Wpf;
 using System.Diagnostics;
 using System.IO;
+using System.IO.Compression;
 using System.Text.Json;
 using System.Windows;
 using KeepPC.Monitor;
@@ -111,9 +112,13 @@ public partial class App : Application
             var directory = _temporaryProfile?.FullName;
             if (directory == null)
             {
-                using var cli = typeof(App).Assembly.GetManifestResourceStream(ProductInstallation.CliAsset);
+                var assembly = typeof(App).Assembly;
+                using var compressed = assembly.GetManifestResourceStream(ProductInstallation.CliAsset + ".br");
+                using var cli = compressed == null ? assembly.GetManifestResourceStream(ProductInstallation.CliAsset)
+                    : new BrotliStream(compressed, CompressionMode.Decompress, leaveOpen: true);
                 try { directory = BundledCli.PrepareStartup(Environment.ProcessPath!, cli).Data; }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException ||
+                    compressed != null && ex is InvalidOperationException)
                 {
                     startupError = ex;
                     directory = new InstallationPaths(Environment.ProcessPath!).Data;

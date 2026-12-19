@@ -22,7 +22,7 @@ $variants = foreach ($portable in $true, $false) {
   $archive = [IO.Compression.ZipFile]::Open($temporary, 'Create')
   try {
     foreach ($item in $desktop, $cli) {
-      $null = [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $item.FullName, $item.Name, 'Fastest')
+      $null = [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $item.FullName, $item.Name, 'SmallestSize')
     }
   } finally { $archive.Dispose() }
   [IO.File]::Move($temporary, "$target/$name", $true)

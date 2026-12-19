@@ -30,7 +30,17 @@ try {
     & $dotnet publish 'src/KeepPC.Wpf/KeepPC.Wpf.csproj' -p:RestoreLockedMode=true -c Release -r win-x64 -p:KeepPCRelease=true -p:DebugType=none --artifacts-path bin/desktop -o (Join-Path $PSScriptRoot "$output/desktop")
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     if ($Package) {
-      $embedded = Join-Path $PSScriptRoot "$output/keeppc.exe"
+      $cli = Join-Path $PSScriptRoot "$output/keeppc.exe"
+      $artifacts = [IO.Directory]::CreateDirectory((Join-Path $PSScriptRoot 'bin/desktop-framework'))
+      $embedded = Join-Path $artifacts.FullName 'keeppc.exe.br'
+      $source = [IO.File]::OpenRead($cli)
+      try {
+        $target = [IO.File]::Create($embedded)
+        try {
+          $compressor = [IO.Compression.BrotliStream]::new($target, [IO.Compression.CompressionLevel]::SmallestSize)
+          try { $source.CopyTo($compressor) } finally { $compressor.Dispose() }
+        } finally { $target.Dispose() }
+      } finally { $source.Dispose() }
       & $dotnet publish 'src/KeepPC.Wpf/KeepPC.Wpf.csproj' -p:RestoreLockedMode=true -c Release -r win-x64 -p:KeepPCRelease=true "-p:KeepPCEmbeddedCli=$embedded" -p:DebugType=none --artifacts-path bin/desktop-framework -o (Join-Path $PSScriptRoot "$output/framework")
       if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     }

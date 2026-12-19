@@ -31,6 +31,32 @@ public sealed class InstallationMigrationTests
     }
 
     [Test]
+    public async Task CompressedCliInstallsOnceAndKeepsOriginalBytes()
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            var desktop = Path.Combine(root.FullName, "KeepPC.exe");
+            CopyBuild("KeepPC.Desktop", desktop);
+            var profile = Path.Combine(root.FullName, "profile");
+            var original = await File.ReadAllBytesAsync(Path.Combine(AppContext.BaseDirectory, "keeppc.dll"));
+            using var compressed = new MemoryStream();
+            await using (var writer = new BrotliStream(compressed, CompressionLevel.Fastest, leaveOpen: true))
+                await writer.WriteAsync(original);
+            compressed.Position = 0;
+            using var reader = new BrotliStream(compressed, CompressionMode.Decompress, leaveOpen: true);
+            var installed = BundledCli.PrepareStartup(desktop, reader, profile);
+            await Assert.That((await File.ReadAllBytesAsync(installed.Cli)).AsSpan().SequenceEqual(original)).IsTrue();
+
+            compressed.Position = 0;
+            using var next = new BrotliStream(compressed, CompressionMode.Decompress, leaveOpen: true);
+            BundledCli.PrepareStartup(desktop, next, profile);
+            await Assert.That(compressed.Position).IsEqualTo(0L);
+        }
+        finally { root.Delete(true); }
+    }
+
+    [Test]
     public async Task ManualUpgradeLeavesOlderCliUnavailable()
     {
         var root = Directory.CreateTempSubdirectory();

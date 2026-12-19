@@ -18,7 +18,10 @@
     <NuGetLockFilePath>packages.desktop.lock.json</NuGetLockFilePath>
   </PropertyGroup>
   <ItemGroup>
-    <EmbeddedResource Include="$(KeepPCEmbeddedCli)" LogicalName="keeppc.exe" Condition="'$(KeepPCEmbeddedCli)' != ''" />
+    <EmbeddedResource Include="$(KeepPCEmbeddedCli)" Condition="'$(KeepPCEmbeddedCli)' != ''">
+      <LogicalName>keeppc.exe</LogicalName>
+      <LogicalName Condition="$(KeepPCEmbeddedCli.EndsWith('.br'))">keeppc.exe.br</LogicalName>
+    </EmbeddedResource>
     <AssemblyMetadata Include="KeepShellThreePartReleaseVersions" Value="true" />
     <AssemblyMetadata Include="KeepShellUpdateKind" Value="Directory" Condition="'$(PublishSingleFile)' == 'true'" />
     <AssemblyMetadata Include="KeepShellSelfContained" Value="$(SelfContained)" />
