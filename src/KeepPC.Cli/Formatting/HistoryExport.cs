@@ -7,16 +7,17 @@ namespace KeepPC.Cli.Formatting;
 // Preserve the public HistoryReport JSON shape while consuming one batch at a time.
 internal sealed class HistoryExport(HistoryReport header, IAsyncEnumerable<HistoryPoint> samples)
 {
-    public int Version => header.Version;
-    public Guid SessionId => header.SessionId;
-    public long LastSequence => header.LastSequence;
-    public TimeSpan Period => header.Period;
-    public TimeSpan Retention => header.Retention;
-    public DateTimeOffset? OldestAvailableUtc => header.OldestAvailableUtc;
-    public DateTimeOffset? LatestAvailableUtc => header.LatestAvailableUtc;
-    public IAsyncEnumerable<HistoryPoint> Samples => samples;
-    public bool SupportsWindowQuery => header.SupportsWindowQuery;
-    public long? OldestAvailableSequence => header.OldestAvailableSequence;
+    // Copy only metadata so the first batch can be collected while later ones are written.
+    public int Version { get; } = header.Version;
+    public Guid SessionId { get; } = header.SessionId;
+    public long LastSequence { get; } = header.LastSequence;
+    public TimeSpan Period { get; } = header.Period;
+    public TimeSpan Retention { get; } = header.Retention;
+    public DateTimeOffset? OldestAvailableUtc { get; } = header.OldestAvailableUtc;
+    public DateTimeOffset? LatestAvailableUtc { get; } = header.LatestAvailableUtc;
+    public IAsyncEnumerable<HistoryPoint> Samples { get; } = samples;
+    public bool SupportsWindowQuery { get; } = header.SupportsWindowQuery;
+    public long? OldestAvailableSequence { get; } = header.OldestAvailableSequence;
 
     internal static async Task WriteAsync(Stream output, IAsyncEnumerable<HistoryReport> reports, CancellationToken token)
     {

@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.IO;
 using System.IO.Pipes;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using KeepPC.Cli.Formatting;
@@ -238,6 +239,26 @@ public sealed class HistoryContinuityTests
             try { await server; }
             catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
         }
+    }
+
+    [Test]
+    public async Task ExportHeaderDoesNotRetainTheFirstBatch()
+    {
+        // Keep the original batch off this stack while checking the export's references.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static (HistoryExport Export, WeakReference<HistoryPoint> First) StartExport()
+        {
+            var history = new SampleHistory(Period, Retention, new Clock());
+            history.Append(Sample(DateTimeOffset.UnixEpoch, 1));
+            var batch = history.Read(Query);
+            return (new HistoryExport(batch, AsyncEnumerable.Empty<HistoryPoint>()), new(batch.Samples[0]));
+        }
+
+        var (export, first) = StartExport();
+        GC.Collect();
+        bool retained = first.TryGetTarget(out _);
+        GC.KeepAlive(export);
+        await Assert.That(retained).IsFalse();
     }
 
     [Test]
