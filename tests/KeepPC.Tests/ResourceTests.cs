@@ -144,15 +144,40 @@ public sealed class ResourceTests
         dashboard.Display(Report(session, 1));
         var cards = dashboard.Cards;
         var stable = cards.Single(c => c.Title == "Логические ЦП");
-        var first = cards.Single(c => c.Primary).Value;
+        var primary = cards.Single(c => c.Primary);
+        var first = primary.Value;
+        List<string?> changes = [];
+        primary.PropertyChanged += (_, e) => changes.Add(e.PropertyName);
         dashboard.Display(Report(session, 1, 2));
         await Assert.That(ReferenceEquals(cards, dashboard.Cards)).IsTrue();
         await Assert.That(ReferenceEquals(stable, cards.Single(c => c.Title == stable.Title))).IsTrue();
+        await Assert.That(ReferenceEquals(primary, cards.Single(c => c.Primary))).IsTrue();
+        await Assert.That(changes.Order().SequenceEqual(["Amount", "Value"])).IsTrue();
         await Assert.That(cards.Single(c => c.Primary).Value).IsEqualTo($"{2:0.0} %");
         dashboard.Seek(0);
         await Assert.That(cards.Single(c => c.Primary).Value).IsEqualTo(first);
+        await Assert.That(ReferenceEquals(primary, cards.Single(c => c.Primary))).IsTrue();
         dashboard.Reset();
         await Assert.That(cards).IsEmpty();
+    }
+
+    [Test]
+    public async Task CardNotifiesOnlyChangedTextAndReplacesDifferentFields()
+    {
+        var card = new DashboardCard(new("Частота", "≈ 5 ГГц"));
+        List<string?> changes = [];
+        card.PropertyChanged += (_, e) => changes.Add(e.PropertyName);
+        var next = new ResourceCard("Частота", "5 МГц");
+        await Assert.That(ReferenceEquals(card, card.Update(next))).IsTrue();
+        await Assert.That(changes.Order().SequenceEqual(["Prefix", "Unit", "Value"])).IsTrue();
+        changes.Clear();
+        card.Update(next);
+        await Assert.That(changes).IsEmpty();
+        var replacement = card.Update(new("Объём", "1024 МБ", DisplayValue: "1 ГБ"));
+        await Assert.That(ReferenceEquals(card, replacement)).IsFalse();
+        await Assert.That(replacement.Value).IsEqualTo("1024 МБ");
+        await Assert.That(replacement.Amount + replacement.Unit).IsEqualTo("1 ГБ");
+        await Assert.That(card.Title).IsEqualTo("Частота");
     }
 
     [Test]

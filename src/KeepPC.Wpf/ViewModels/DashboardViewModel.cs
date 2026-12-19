@@ -92,8 +92,8 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
     public IReadOnlyList<GraphicsPlot> GraphicsPlots { get; private set; } = [];
     public bool MultiGraph => GraphicsPlots.Count > 0;
     public string ModeLabel => MultiGraph ? "Обзор" : Selected?.Mode.Title ?? "Общий";
-    private readonly RankingRows<ResourceCard> _cards = [];
-    public IReadOnlyList<ResourceCard> Cards => _cards;
+    private readonly RankingRows<DashboardCard> _cards = [];
+    public IReadOnlyList<DashboardCard> Cards => _cards;
 
     [RelayCommand]
     private void NextMode() => CycleMode(1);
@@ -150,7 +150,11 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
             .Where(c => c.Key != "temperature" || Selected.Metric.Kind == ResourceKind.Graphics ||
                 Selected.HasTemperature)
             .OrderByDescending(c => c.Key == key)
-            .Select(c => c.Card(Point, c.Key == key ? Current : null)));
+            .Select((c, i) =>
+            {
+                var reading = c.Card(Point, c.Key == key ? Current : null);
+                return i < _cards.Count ? _cards[i].Update(reading) : new DashboardCard(reading);
+            }));
     }
 
     private bool _hidden;
