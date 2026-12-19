@@ -1,0 +1,71 @@
+using System.Runtime.InteropServices;
+using System.Text;
+using KeepPC.Windows;
+
+namespace KeepPC.Tests;
+
+public sealed class PdhSamplerTests
+{
+    private const int Address = 0x10000;
+    private const int ItemSize = 24;
+
+    [Test]
+    public async Task CounterValuesMatchWindowsSdkX64()
+    {
+        await Assert.That(Marshal.SizeOf<Win32.PdhFmtCounterValueItem>()).IsEqualTo(ItemSize);
+        await Assert.That(Marshal.OffsetOf<Win32.PdhFmtCounterValueItem>(nameof(Win32.PdhFmtCounterValueItem.NamePtr)).ToInt32()).IsEqualTo(0);
+        await Assert.That(Marshal.OffsetOf<Win32.PdhFmtCounterValueItem>(nameof(Win32.PdhFmtCounterValueItem.FmtValue)).ToInt32()).IsEqualTo(8);
+        await Assert.That(Marshal.SizeOf<Win32.PdhFmtCounterValue>()).IsEqualTo(16);
+        await Assert.That(Marshal.OffsetOf<Win32.PdhFmtCounterValue>(nameof(Win32.PdhFmtCounterValue.CStatus)).ToInt32()).IsEqualTo(0);
+        await Assert.That(Marshal.OffsetOf<Win32.PdhFmtCounterValue>(nameof(Win32.PdhFmtCounterValue.DoubleValue)).ToInt32()).IsEqualTo(8);
+    }
+
+    private static byte[] Buffer(params (string Name, double Value, int Status)[] items)
+    {
+        int offset = items.Length * ItemSize;
+        var buffer = new byte[offset + items.Sum(item => 2 * (item.Name.Length + 1))];
+        for (int i = 0; i < items.Length; i++)
+        {
+            var row = buffer.AsSpan(i * ItemSize, ItemSize);
+            BitConverter.TryWriteBytes(row, (long)Address + offset);
+            BitConverter.TryWriteBytes(row[8..], items[i].Status);
+            BitConverter.TryWriteBytes(row[16..], items[i].Value);
+            offset += Encoding.Unicode.GetBytes(items[i].Name, buffer.AsSpan(offset)) + 2;
+        }
+        return buffer;
+    }
+
+    [Test]
+    public async Task OnlyNamesAreReusedAcrossCollections()
+    {
+        var first = PdhSampler.ParseArray(Buffer(("A", 10, 0), ("GPU", 21, 0), ("B", 3, 0), ("C", 4, 0)), Address, 4);
+        var next = PdhSampler.ParseArray(Buffer(("GPU", 0, 1), ("a", 9, 0), ("B", 1, 2), ("Сеть", 5, 0)), Address, 4, first);
+        await Assert.That(next.Count).IsEqualTo(3);
+        await Assert.That(ReferenceEquals(first.Keys.Single(k => k == "GPU"), next.Keys.First())).IsTrue();
+        await Assert.That(next["gpu"]).IsEqualTo(0d);
+        await Assert.That(next.Keys.Contains("a", StringComparer.Ordinal)).IsTrue();
+        await Assert.That(next["Сеть"]).IsEqualTo(5d);
+        await Assert.That(next.ContainsKey("B") || next.ContainsKey("C")).IsFalse();
+        await Assert.That(first["GPU"]).IsEqualTo(21d);
+    }
+
+    [Test]
+    [Arguments(-2)]
+    [Arguments(0)]
+    [Arguments(25)]
+    [Arguments(28)]
+    public async Task NamesOutsideTheStringAreaAreIgnored(int offset)
+    {
+        var buffer = Buffer(("A", 1, 0));
+        BitConverter.TryWriteBytes(buffer, (long)Address + offset);
+        await Assert.That(PdhSampler.ParseArray(buffer, Address, 1)).IsEmpty();
+    }
+
+    [Test]
+    public async Task IncompleteBuffersCannotProvideValues()
+    {
+        var buffer = Buffer(("A", 1, 0));
+        await Assert.That(PdhSampler.ParseArray(buffer.AsSpan(0, buffer.Length - 2), Address, 1)).IsEmpty();
+        await Assert.That(PdhSampler.ParseArray(buffer, Address, uint.MaxValue)).IsEmpty();
+    }
+}

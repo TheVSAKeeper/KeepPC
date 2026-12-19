@@ -328,6 +328,8 @@ internal sealed class PdhSampler : IDisposable
 {
     private nint _query;
     private readonly Dictionary<string, nint> _counters = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, Dictionary<string, double>> _arrays = new(StringComparer.OrdinalIgnoreCase);
+    private byte[] _buffer = [];
 
     internal PdhSampler()
     {
@@ -369,50 +371,51 @@ internal sealed class PdhSampler : IDisposable
         return status == 0 && value.CStatus is 0 or 1 ? value.DoubleValue : null;
     }
 
-    internal Dictionary<string, double> ReadArray(string key)
+    internal unsafe Dictionary<string, double> ReadArray(string key)
     {
-        var result = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+        _arrays.Remove(key, out var previous);
         if (!_collected || !_counters.TryGetValue(key, out var handle))
+            return new(StringComparer.OrdinalIgnoreCase);
+
+        uint size = 0;
+        var status = Win32.PdhGetFormattedCounterArrayW(handle, Win32.PdhFmtDouble, ref size, out _, nint.Zero);
+        if (status != Win32.PdhMoreData || size == 0 || size > Array.MaxLength)
+            return new(StringComparer.OrdinalIgnoreCase);
+
+        if (_buffer.Length < size) _buffer = new byte[size];
+        nint address;
+        uint count;
+        fixed (byte* buffer = _buffer)
         {
-            return result;
+            address = (nint)buffer;
+            status = Win32.PdhGetFormattedCounterArrayW(handle, Win32.PdhFmtDouble, ref size, out count, address);
         }
+        if (status != 0 || size > _buffer.Length) return new(StringComparer.OrdinalIgnoreCase);
+        return _arrays[key] = ParseArray(_buffer.AsSpan(0, (int)size), address, count, previous);
+    }
 
-        uint bufSize = 0;
-        var status = Win32.PdhGetFormattedCounterArrayW(handle, Win32.PdhFmtDouble, ref bufSize, out var count, nint.Zero);
-        if (status != Win32.PdhMoreData || bufSize == 0)
+    // pdh.h: PDH_FMT_COUNTERVALUE_ITEM_W followed by the UTF-16 instance names.
+    internal static Dictionary<string, double> ParseArray(ReadOnlySpan<byte> buffer, nint address, uint count,
+        Dictionary<string, double>? previous = null)
+    {
+        var items = MemoryMarshal.Cast<byte, Win32.PdhFmtCounterValueItem>(buffer);
+        if (count > items.Length) return new(StringComparer.OrdinalIgnoreCase);
+        items = items[..(int)count];
+        int namesStart = MemoryMarshal.AsBytes(items).Length;
+        var result = new Dictionary<string, double>(items.Length, StringComparer.OrdinalIgnoreCase);
+        var names = (previous ?? result).GetAlternateLookup<ReadOnlySpan<char>>();
+        foreach (ref readonly var item in items)
         {
-            return result;
+            if (item.FmtValue.CStatus is not (0 or 1)) continue;
+            long offset = item.NamePtr - address;
+            if (offset < namesStart || offset >= buffer.Length || (offset & 1) != 0) continue;
+            var text = MemoryMarshal.Cast<byte, char>(buffer[(int)offset..]);
+            int length = text.IndexOf('\0');
+            if (length <= 0) continue;
+            text = text[..length];
+            var name = names.TryGetValue(text, out var old, out _) && text.SequenceEqual(old) ? old : new string(text);
+            result[name] = item.FmtValue.DoubleValue;
         }
-
-        var buf = Marshal.AllocHGlobal((int)bufSize);
-        try
-        {
-            if (Win32.PdhGetFormattedCounterArrayW(handle, Win32.PdhFmtDouble, ref bufSize, out count, buf) != 0)
-            {
-                return result;
-            }
-
-            var itemSize = Marshal.SizeOf<Win32.PdhFmtCounterValueItem>();
-            for (var i = 0; i < count; i++)
-            {
-                var item = Marshal.PtrToStructure<Win32.PdhFmtCounterValueItem>(buf + i * itemSize);
-                if (item.FmtValue.CStatus is not (0 or 1))
-                {
-                    continue;
-                }
-
-                var name = Marshal.PtrToStringUni(item.NamePtr) ?? string.Empty;
-                if (!string.IsNullOrEmpty(name))
-                {
-                    result[name] = item.FmtValue.DoubleValue;
-                }
-            }
-        }
-        finally
-        {
-            Marshal.FreeHGlobal(buf);
-        }
-
         return result;
     }
 
