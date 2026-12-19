@@ -65,8 +65,9 @@ public sealed class ProcessRow(string name, string? pid, double? cpu, double? me
         target.MemoryBar = maxMemory > 0 ? (Memory ?? 0) / maxMemory : 0;
         target.IoBar = maxIo > 0 ? (Io ?? 0) / maxIo : 0;
         if (target == this) Cells = columns.Select(c => new ProcessCell(c)).ToArray();
-        foreach (var cell in target.Cells)
+        for (int i = 0; i < target.Cells.Count; i++)
         {
+            var cell = target.Cells[i];
             cell.Text = values.Text(cell.Column, this);
             cell.Bar = cell.Key switch { "Cpu" => target.CpuBar, "Memory" => target.MemoryBar, "Io" => target.IoBar, _ => 0 };
         }

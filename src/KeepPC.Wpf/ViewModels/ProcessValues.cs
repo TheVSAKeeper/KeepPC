@@ -45,9 +45,9 @@ internal sealed class ProcessValues(HistoryPoint? point, IReadOnlyList<ProcessLi
         double? Sum(Func<ProcessLiveEntry, double?> select)
         {
             double total = 0;
-            foreach (var entry in group)
+            for (int i = 0; i < group.Count; i++)
             {
-                if (select(entry) is not double amount) return null;
+                if (select(group[i]) is not double amount) return null;
                 total += amount;
             }
             return total;

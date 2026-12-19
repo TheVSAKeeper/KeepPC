@@ -72,6 +72,43 @@ public sealed class ProcessRefreshTests
     }
 
     [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task IoHeaderIncludesKnownRatesWhileIncompleteGroupsStayUnknown(bool grouped)
+    {
+        var page = new ProcessesViewModel { Grouped = grouped };
+        var unknown = Entry(1, "app") with { HasWriteRate = false };
+        var known = Entry(2, "app");
+        var windows = new HashSet<int>();
+        page.Display([unknown], Point, windows);
+        await Assert.That(page.Totals.Io).IsEqualTo("–");
+        page.Display([unknown, known], Point, windows);
+        await Assert.That(page.Totals.Io).IsEqualTo($"{4:0.0} КБ/с");
+        await Assert.That(page.Rows.First(r => !r.Heading).Io).IsNull();
+        page.Display([known with { ReadKbPerSec = 0, WriteKbPerSec = 0 }], Point, windows);
+        await Assert.That(page.Totals.Io).IsEqualTo($"{0:0.0} Б/с");
+        await Assert.That(page.Rows.Single(r => !r.Heading).Io).IsEqualTo(0d);
+    }
+
+    [Test]
+    [Arguments("Cpu")]
+    [Arguments("Memory")]
+    [Arguments("Disk")]
+    [Arguments("Io")]
+    public async Task EqualSortKeysUsePidInBothDirections(string column)
+    {
+        var page = new ProcessesViewModel();
+        page.Columns.Single(c => c.Key == column).Visible = true;
+        var first = Entry(1, "same") with { DiskBytesPerSec = 6 };
+        page.Display([first with { Pid = 3 }, first, first with { Pid = 2 }], Point, new HashSet<int>());
+        for (int i = 0; i < 2; i++)
+        {
+            page.SortCommand.Execute(column);
+            await Assert.That(page.Rows.Select(r => r.Pid).SequenceEqual(["1", "2", "3"])).IsTrue();
+        }
+    }
+
+    [Test]
     public async Task ReorderedColumnsAndWindowTitlesStayWithTheirInstance()
     {
         var page = new ProcessesViewModel { Grouped = false };

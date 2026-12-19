@@ -211,7 +211,7 @@ public sealed partial class ProcessesViewModel : ObservableObject
             {
                 string title = section.Key ? "Приложения" : "Фоновые процессы";
                 rows.Add(new($"{title} ({section.Count()})", null, null, null, null));
-                var groups = section.Select(g => g.OrderBy(p => p.Pid).ToArray()).ToArray();
+                var groups = section.Select(g => g.Count() == 1 ? g.ToArray() : g.OrderBy(p => p.Pid).ToArray());
                 foreach (var group in Ordered(groups))
                 {
                     rows.Add(Row(group));
@@ -255,24 +255,34 @@ public sealed partial class ProcessesViewModel : ObservableObject
 
     private IEnumerable<ProcessLiveEntry[]> Ordered(IEnumerable<ProcessLiveEntry[]> groups)
     {
+        if (_sort == "Name")
+            return (_descending ? groups.OrderByDescending(g => g[0].Name) : groups.OrderBy(g => g[0].Name))
+                .ThenBy(g => g[0].Pid);
+        if (_sort == "Pid")
+            return _descending ? groups.OrderByDescending(g => g[0].Pid) : groups.OrderBy(g => g[0].Pid);
+
         object? Key(ProcessLiveEntry[] g) => _sort switch
         {
             "Cpu" => Cpu(g),
             "Io" => Io(g),
-            "Memory" => g.Sum(p => p.WorkingSetMb),
-            "Pid" => g[0].Pid,
-            "Name" => g[0].Name,
+            "Memory" => Memory(g),
             _ => _values.Extra(_sort, g)
         };
-        var known = groups.OrderBy(g => Key(g) == null);
-        return (_descending ? known.ThenByDescending(Key) : known.ThenBy(Key)).ThenBy(g => g[0].Pid);
+        var known = groups.Select(g => (Group: g, Value: Key(g))).OrderBy(x => x.Value == null);
+        return (_descending ? known.ThenByDescending(x => x.Value) : known.ThenBy(x => x.Value))
+            .ThenBy(x => x.Group[0].Pid).Select(x => x.Group);
     }
 
     private static double? Cpu(ProcessLiveEntry[] group) =>
+        group.Length == 1 ? group[0].CpuRate :
         group.All(p => p.HasCpuRate == true) ? group.Sum(p => p.CpuPct) : null;
 
     private static double? Io(ProcessLiveEntry[] group) =>
+        group.Length == 1 ? group[0].IoRate :
         group.All(p => p.IoRate.HasValue) ? group.Sum(p => p.IoRate) : null;
+
+    private static double Memory(ProcessLiveEntry[] group) =>
+        group.Length == 1 ? group[0].WorkingSetMb : group.Sum(p => p.WorkingSetMb);
 
     private ProcessRow Row(ProcessLiveEntry[] group, bool child = false)
     {
@@ -281,7 +291,7 @@ public sealed partial class ProcessesViewModel : ObservableObject
         string? expand = many ? GroupName(first) : _titles.ContainsKey(first.Pid) ? $"window:{first.Pid}:{first.StartedAtUtc?.UtcTicks}" : null;
         bool expanded = expand != null && _expanded.Contains(expand);
         return new(many ? $"{first.Name} ({group.Length})" : first.Name, many ? null : first.Pid.ToString(),
-            Cpu(group), group.Sum(p => p.WorkingSetMb), Io(group),
+            Cpu(group), Memory(group), Io(group),
             expand, expanded, child)
         {
             Windows = !many && expanded ? _titles[first.Pid] : [],
@@ -292,7 +302,7 @@ public sealed partial class ProcessesViewModel : ObservableObject
             CanClose = !many && first.StartedAtUtc.HasValue && first.Pid != Environment.ProcessId && _windows.Contains(first.Pid),
             Members = group,
             Relay = first.Traffic?.IsRelay == true,
-            Icon = group.Select(p => Detail(p)?.Icon).FirstOrDefault(i => i != null)
+            Icon = many ? group.Select(p => Detail(p)?.Icon).FirstOrDefault(i => i != null) : Detail(first)?.Icon
         };
     }
 
