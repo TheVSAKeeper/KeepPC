@@ -39,24 +39,26 @@ public sealed class ProcessRow(string name, string? pid, double? cpu, double? me
     internal Key Identity => Pid != null ? new(Pid, StartedAtUtc?.UtcTicks, null, null) :
         new(null, null, Group, Group == null ? Name : null);
 
-    private bool CanRefresh(ProcessRow previous, IReadOnlyList<ProcessColumn> columns)
+    private bool SameRow(ProcessRow previous) =>
+        Name == previous.Name && Pid == previous.Pid && StartedAtUtc == previous.StartedAtUtc &&
+        Group == previous.Group && Expanded == previous.Expanded && Child == previous.Child &&
+        Pinned == previous.Pinned && Compared == previous.Compared && CanClose == previous.CanClose &&
+        Relay == previous.Relay && Unattributed == previous.Unattributed && Heading == previous.Heading &&
+        Icon == previous.Icon && Windows.SequenceEqual(previous.Windows);
+
+    private bool SameColumns(IReadOnlyList<ProcessColumn> columns)
     {
-        if (Name != previous.Name || Pid != previous.Pid || StartedAtUtc != previous.StartedAtUtc ||
-            Group != previous.Group || Expanded != previous.Expanded || Child != previous.Child ||
-            Pinned != previous.Pinned || Compared != previous.Compared || CanClose != previous.CanClose ||
-            Relay != previous.Relay || Unattributed != previous.Unattributed || Heading != previous.Heading ||
-            Icon != previous.Icon || !Windows.SequenceEqual(previous.Windows)) return false;
-        if (Heading) return true;
-        if (columns.Count != previous.Cells.Count) return false;
+        if (columns.Count != Cells.Count) return false;
         for (int i = 0; i < columns.Count; i++)
-            if (columns[i] != previous.Cells[i].Column) return false;
+            if (columns[i] != Cells[i].Column) return false;
         return true;
     }
 
     internal ProcessRow Present(ProcessRow? previous, IReadOnlyList<ProcessColumn> columns, ProcessValues values,
         double maxCpu, double maxMemory, double maxIo)
     {
-        var target = previous != null && CanRefresh(previous, columns) ? previous : this;
+        if (!Heading && previous != null && !previous.SameColumns(columns)) previous = null;
+        var target = previous != null && SameRow(previous) ? previous : this;
         if (Heading) return target;
         target.Cpu = Cpu;
         target.Memory = Memory;
@@ -64,7 +66,13 @@ public sealed class ProcessRow(string name, string? pid, double? cpu, double? me
         target.CpuBar = maxCpu > 0 ? (Cpu ?? 0) / maxCpu : 0;
         target.MemoryBar = maxMemory > 0 ? (Memory ?? 0) / maxMemory : 0;
         target.IoBar = maxIo > 0 ? (Io ?? 0) / maxIo : 0;
-        if (target == this) Cells = columns.Select(c => new ProcessCell(c)).ToArray();
+        if (previous == null) Cells = columns.Select(c => new ProcessCell(c)).ToArray();
+        else if (target == this)
+        {
+            // Keep the cell bindings at this position. An open menu still targets the previous process.
+            Cells = previous.Cells;
+            previous.Cells = [];
+        }
         for (int i = 0; i < target.Cells.Count; i++)
         {
             var cell = target.Cells[i];

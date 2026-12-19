@@ -109,6 +109,36 @@ public sealed class ProcessRefreshTests
     }
 
     [Test]
+    [Arguments("Cpu")]
+    [Arguments("Memory")]
+    public async Task ReorderedProcessesKeepCellBindingsAndCommandTargets(string column)
+    {
+        var page = new ProcessesViewModel();
+        var windows = new HashSet<int>();
+        var first = Entry(1, "A");
+        var second = Entry(2, "B");
+        page.Display([first, second], Point, windows);
+        page.SortCommand.Execute(column);
+        var original = page.SelectedRow = page.Rows[0];
+        var cells = original.Cells;
+        await Assert.That(original.Pid).IsEqualTo("2");
+
+        page.Display([first with { CpuPct = 3, WorkingSetMb = 40 }, second], Point, windows);
+        var current = page.Rows[0];
+        await Assert.That(current.Pid).IsEqualTo("1");
+        await Assert.That(ReferenceEquals(current.Cells, cells)).IsTrue();
+        await Assert.That(cells.Single(c => c.Key == "Pid").Text).IsEqualTo("1");
+        await Assert.That(cells.Single(c => c.Key == column).Bar).IsEqualTo(1d);
+        await Assert.That(page.Rows[1].Cells.Single(c => c.Key == column).Bar).IsEqualTo(column == "Cpu" ? 2d / 3 : 0.5);
+        await Assert.That(ReferenceEquals(page.SelectedRow, page.Rows[1])).IsTrue();
+        await Assert.That(original.Cells).IsEmpty();
+        await Assert.That(page.EntryFor(original)).IsEqualTo(second);
+
+        page.PinCommand.Execute(original);
+        await Assert.That(page.Rows.Single(r => r.Pinned).Pid).IsEqualTo("2");
+    }
+
+    [Test]
     public async Task ReorderedColumnsAndWindowTitlesStayWithTheirInstance()
     {
         var page = new ProcessesViewModel { Grouped = false };
