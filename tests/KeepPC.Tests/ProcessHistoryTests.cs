@@ -6,6 +6,32 @@ namespace KeepPC.Tests;
 public sealed class ProcessHistoryTests
 {
     [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task ProcessMemorySurvivesChangesInPrecisionAndStorage(bool privateMemory)
+    {
+        var history = new ProcessHistory();
+        var original = new ProcessLiveEntry(1, 0, "app", "", true, 0, 3.1, 4.2, 1, 1, 0, 0, 0, 0)
+        { StartedAtUtc = DateTimeOffset.UnixEpoch };
+        double[] values = [0.3, 10.25, 0, -0.0, int.MaxValue / 10d, double.MaxValue, 0.1, double.Epsilon];
+        var frames = new List<ProcessBatch>();
+        for (int i = 0; i < values.Length; i++)
+        {
+            var row = original with { Pid = 2, CpuPct = i / 3 };
+            row = privateMemory ? row with { PrivateMemoryMb = values[i] } : row with { WorkingSetMb = values[i] };
+            frames.Add(history.Pack([original, row]));
+        }
+
+        for (int i = 0; i < frames.Count; i++)
+        {
+            await Assert.That(frames[i][0].Restore()).IsEqualTo(original);
+            var row = frames[i].ForPid(2).Single().Restore();
+            double actual = privateMemory ? row.PrivateMemoryMb : row.WorkingSetMb;
+            await Assert.That(BitConverter.DoubleToInt64Bits(actual)).IsEqualTo(BitConverter.DoubleToInt64Bits(values[i]));
+        }
+    }
+
+    [Test]
     [Arguments(1)]
     [Arguments(2)]
     [Arguments(4)]

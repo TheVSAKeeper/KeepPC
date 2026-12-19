@@ -23,9 +23,11 @@ internal sealed class ProcessHistory
     {
         if (_pending.Length < entries.Count) _pending = new (ProcessIdentity, int)[entries.Count];
         int changed = entries.Count;
+        bool compactMemory = true;
         for (int i = 0; i < entries.Count; i++)
         {
             var entry = entries[i];
+            compactMemory = compactMemory && FitsTenths(entry.WorkingSetMb) && FitsTenths(entry.PrivateMemoryMb);
             _current[entry.Pid] = i;
             if (_previous.TryGetValue(entry.Pid, out int index) && _last![index].Identity.Matches(entry))
             {
@@ -38,12 +40,16 @@ internal sealed class ProcessHistory
                 _pending[i] = (new(entry.Pid, entry.ParentPid, entry.Name, entry.ParentName, entry.ParentAlive, entry.StartedAtUtc), -1);
         }
 
-        _last = new ProcessBatch(entries, _pending, changed, _last);
+        _last = new ProcessBatch(entries, _pending, changed, compactMemory, _last);
         Array.Clear(_pending, 0, entries.Count);
         (_current, _previous) = (_previous, _current);
         _current.Clear();
         return _last;
     }
+
+    // WindowsSampler rounds to tenths of a MiB. Keep the original doubles if any value would change.
+    private static bool FitsTenths(double value) => !double.IsNegative(value) && value <= int.MaxValue / 10d
+        && (int)(value * 10) / 10d == value;
 
     internal void Clear()
     {
@@ -59,52 +65,60 @@ internal sealed class ProcessBatch : IReadOnlyList<StoredProcess>
         internal readonly ProcessMeasurements Value = value;
     }
 
-    private readonly struct Row<T>(T counters, ProcessLiveEntry entry)
-    {
-        internal readonly T Counters = counters;
-        internal readonly double WorkingSet = entry.WorkingSetMb;
-        internal readonly double PrivateMemory = entry.PrivateMemoryMb;
-    }
-
-    private readonly Row<ProcessMeasurements>[]? _inline;
-    private readonly Row<SharedMeasurements?>[]? _shared;
+    private readonly ProcessMeasurements[]? _inline;
+    private readonly SharedMeasurements?[]? _shared;
+    private readonly (int WorkingSet, int Private)[]? _memoryTenths;
+    private readonly (double WorkingSet, double Private)[]? _memoryExact;
     private readonly int _offset;
 
     internal ProcessBatch(IReadOnlyList<ProcessLiveEntry> entries, ReadOnlySpan<(ProcessIdentity Identity, int Match)> pending,
-        int changed, ProcessBatch? previous)
+        int changed, bool compactMemory, ProcessBatch? previous)
     {
         Count = entries.Count;
+        if (compactMemory) _memoryTenths = new (int, int)[Count];
+        else _memoryExact = new (double, double)[Count];
         // On x64 a separate object also needs the sync block and method table pointer.
         long perChange = Unsafe.SizeOf<ProcessMeasurements>() + 2 * IntPtr.Size;
-        long savedPerRow = Unsafe.SizeOf<Row<ProcessMeasurements>>() - Unsafe.SizeOf<Row<SharedMeasurements>>();
+        long savedPerRow = Unsafe.SizeOf<ProcessMeasurements>() - IntPtr.Size;
         if (changed * perChange >= Count * savedPerRow)
         {
-            _inline = new Row<ProcessMeasurements>[Count];
+            _inline = new ProcessMeasurements[Count];
             for (int i = 0; i < Count; i++)
             {
                 var entry = entries[i];
-                _inline[i] = new(new(pending[i].Identity, entry), entry);
+                _inline[i] = new(pending[i].Identity, entry);
+                StoreMemory(i, entry);
             }
             return;
         }
 
-        _shared = new Row<SharedMeasurements?>[Count];
+        _shared = new SharedMeasurements?[Count];
         // Borrow a matching slot for one step only. Never link batches or retain a chain of expired samples.
         if (previous?._shared == null) _inline = previous?._inline;
         for (int i = 0; i < Count; i++)
         {
             var entry = entries[i];
             var (identity, match) = pending[i];
-            var counters = match >= 0 ? previous!._shared?[match].Counters : null;
+            var counters = match >= 0 ? previous!._shared?[match] : null;
             if (_inline == null || match != i) counters ??= new(new(identity, entry));
-            _shared[i] = new(counters, entry);
+            _shared[i] = counters;
+            StoreMemory(i, entry);
         }
+    }
+
+    private void StoreMemory(int index, ProcessLiveEntry entry)
+    {
+        if (_memoryTenths != null)
+            _memoryTenths[index] = ((int)(entry.WorkingSetMb * 10), (int)(entry.PrivateMemoryMb * 10));
+        else _memoryExact![index] = (entry.WorkingSetMb, entry.PrivateMemoryMb);
     }
 
     private ProcessBatch(ProcessBatch source, int index)
     {
         _inline = source._inline;
         _shared = source._shared;
+        _memoryExact = source._memoryExact;
+        _memoryTenths = source._memoryTenths;
         _offset = source._offset + index;
         Count = index < source.Count ? 1 : 0;
     }
@@ -121,12 +135,12 @@ internal sealed class ProcessBatch : IReadOnlyList<StoredProcess>
         : throw new ArgumentOutOfRangeException(nameof(index));
     internal ref readonly ProcessMeasurements Measurements(int index)
     {
-        if (_shared?[index].Counters is { } counters) return ref counters.Value;
-        return ref _inline![index].Counters;
+        if (_shared?[index] is { } counters) return ref counters.Value;
+        return ref _inline![index];
     }
 
-    internal double WorkingSet(int index) => _shared != null ? _shared[index].WorkingSet : _inline![index].WorkingSet;
-    internal double PrivateMemory(int index) => _shared != null ? _shared[index].PrivateMemory : _inline![index].PrivateMemory;
+    internal double WorkingSet(int index) => _memoryTenths != null ? _memoryTenths[index].WorkingSet / 10d : _memoryExact![index].WorkingSet;
+    internal double PrivateMemory(int index) => _memoryTenths != null ? _memoryTenths[index].Private / 10d : _memoryExact![index].Private;
 
     public IEnumerator<StoredProcess> GetEnumerator()
     {
