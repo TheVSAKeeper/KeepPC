@@ -1,12 +1,19 @@
 using System.Text;
 using System.Text.Json;
 using KeepPC.Cli.Models;
+using KeepPC.Monitor;
 
 namespace KeepPC.Cli.Formatting;
 
 public static class ConsoleFormatter
 {
     public static string ToJson<T>(T value) => JsonSerializer.Serialize(value, typeof(T), ReportJsonContext.Default);
+
+    internal static void WriteHistory(Stream output, HistoryReport report)
+    {
+        JsonSerializer.Serialize(output, report, ReportJsonContext.Default.HistoryReport);
+        output.Write(Encoding.UTF8.GetBytes(Environment.NewLine));
+    }
 
     private static string CpuLoad(ProcessLiveEntry entry) => entry.CpuRate is double rate ? $"{rate:F1}%" : "n/a";
     private static string Total(double? value, bool megabytes = false) => value == null ? "n/a" : megabytes ? $"{value:F1}MB" : $"{value:F2}GB";

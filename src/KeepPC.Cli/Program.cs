@@ -42,6 +42,7 @@ public static class Program
                 case "snapshot":
                     {
                         var report = SystemCollector.CollectSnapshot(options.Seconds);
+                        string? savedJson = null;
                         if (!string.IsNullOrWhiteSpace(savePath))
                         {
                             var dir = Path.GetDirectoryName(Path.GetFullPath(savePath));
@@ -50,10 +51,11 @@ public static class Program
                                 Directory.CreateDirectory(dir);
                             }
 
-                            await File.WriteAllTextAsync(savePath, ConsoleFormatter.ToJson(report), new UTF8Encoding(false)).ConfigureAwait(false);
+                            savedJson = ConsoleFormatter.ToJson(report);
+                            await File.WriteAllTextAsync(savePath, savedJson, new UTF8Encoding(false)).ConfigureAwait(false);
                         }
 
-                        Console.WriteLine(asJson ? ConsoleFormatter.ToJson(report) : ConsoleFormatter.FormatSnapshot(report));
+                        Console.WriteLine(asJson ? savedJson ?? ConsoleFormatter.ToJson(report) : ConsoleFormatter.FormatSnapshot(report));
                         return 0;
                     }
                 case "disk":

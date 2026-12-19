@@ -86,7 +86,8 @@ internal static class MonitorCommand
             var view = command == "explain" ? report.Peaks() : report;
             if (json)
             {
-                Console.WriteLine(ConsoleFormatter.ToJson(view));
+                using var output = Console.OpenStandardOutput();
+                ConsoleFormatter.WriteHistory(output, view);
                 return 0;
             }
 

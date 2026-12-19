@@ -1,4 +1,6 @@
+using System.Text;
 using KeepPC.Cli;
+using KeepPC.Cli.Formatting;
 using KeepPC.Core;
 using KeepPC.Monitor;
 
@@ -18,6 +20,27 @@ public sealed class HistoryTests
             new(32, 12, 20, 40, 12, null, null), [],
             [new ProcessLiveEntry(pid, 0, "test", "", true, cpu ?? 0, 10, 20, 2, 1, 0, 0, 0, 0)
                 { HasCpuRate = cpu.HasValue, HasReadRate = true, HasWriteRate = false }], null, null);
+
+    [Test]
+    [Arguments(0)]
+    [Arguments(30)]
+    public async Task HistoryOutputPreservesUtf8JsonAndLineEnding(int count)
+    {
+        var clock = new Clock();
+        var history = new SampleHistory(TimeSpan.FromSeconds(1), TimeSpan.FromMinutes(1), clock);
+        var sample = Sample(2, 1);
+        var process = sample.Processes.Single() with { Name = "Редактор", Traffic = new(1, 2, NetworkRole.ManualRelay) };
+        for (var i = 0; i < count; i++)
+        {
+            history.Append(sample with { Processes = [process] });
+            clock.Seconds++;
+        }
+        var report = history.Read(new(0, 3, 0));
+        using var output = new MemoryStream();
+        ConsoleFormatter.WriteHistory(output, report);
+        var expected = Encoding.UTF8.GetBytes(ConsoleFormatter.ToJson(report) + Environment.NewLine);
+        await Assert.That(output.ToArray().SequenceEqual(expected)).IsTrue();
+    }
 
     [Test]
     [Arguments(null, true, false)]
