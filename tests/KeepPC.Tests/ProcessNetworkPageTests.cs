@@ -48,6 +48,41 @@ public sealed class ProcessNetworkPageTests
     }
 
     [Test]
+    [Arguments("Сеть", 100, 40)]
+    [Arguments("Приём", 80, 10)]
+    [Arguments("Отправка", 20, 30)]
+    public async Task ComparisonUsesTheSameRatesAndPreservesMissingDirections(string title, double first, double second)
+    {
+        var settings = new MemorySettings();
+        var view = new ProcessComparison(settings);
+        var row = view.Options.Rows.Single(m => m.Title == title);
+        await Assert.That(row.Visible).IsFalse();
+        row.Visible = true;
+        view.MetricIndex = view.Options.Rows.ToList().IndexOf(row);
+        view = new(settings);
+        var point = Point;
+        var details = new Dictionary<int, ProcessDetail>();
+        view.Observe([Entry(10, 80, 20), Entry(12, 10, 30, NetworkRole.AutomaticRelay)], point, details, false);
+        await Assert.That(view.NetworkNotice).IsNull();
+        await Assert.That(view.Columns[0].Stats.Values[^1].Text).IsEqualTo(Metric.Speed(first));
+        await Assert.That(view.Columns[1].Stats.Peak).IsEqualTo(Metric.Speed(second));
+        var next = point with
+        {
+            Sequence = point.Sequence + 1,
+            CapturedAtUtc = point.CapturedAtUtc.AddSeconds(1),
+            Devices = point.Devices with { Traffic = new(NetworkSource.EventsLost, null) }
+        };
+        view.Observe([Entry(10, null, null) with { NetworkBitsPerSec = 60 }, Entry(12, null, null)], next, details, false);
+        await Assert.That(view.NetworkNotice).Contains("потеряна");
+        await Assert.That(view.Columns[0].Stats.Chart.Values[^1]).IsEqualTo(title == "Сеть" ? 60d : (double?)null);
+        await Assert.That(view.Columns[1].Stats.Values[^1].Text).IsEqualTo("–");
+        view.Options.ResetCommand.Execute(null);
+        await Assert.That(view.Options.Rows.Any(m => m.Network && m.Visible)).IsFalse();
+        view.Reset();
+        await Assert.That(view.NetworkNotice).IsNull();
+    }
+
+    [Test]
     public async Task MeasuredTrafficWithoutAPidRespectsPinsAndFilters()
     {
         var page = new ProcessesViewModel();

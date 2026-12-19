@@ -31,14 +31,16 @@ public sealed class NetworkBreakdown
     public bool HasRelays => Relays.Count > 0;
     public bool HasDetails => _processes.Count > 0 || Unattributed != null;
 
+    internal static string? Limitation(HistoryPoint point) =>
+        point.IsRestored ? "После обновления сохранены только общие показатели." :
+        point.Devices.Traffic == null ? "Для подробного учёта сети обновите и перезапустите сборщик KeepPC." :
+        point.Devices.Traffic.Limitation;
+
     internal NetworkBreakdown(HistoryPoint point)
     {
         _processes = point.NetworkProcesses;
-        var accounting = point.Devices.Traffic;
-        Notice = point.IsRestored ? "После обновления сохранены только общие показатели." :
-            accounting == null ? "Для подробного учёта сети обновите и перезапустите сборщик KeepPC." :
-            accounting.Limitation;
-        if (accounting?.Unattributed is { TotalBitsPerSec: > 0 } unknown)
+        Notice = Limitation(point);
+        if (point.Devices.Traffic?.Unattributed is { TotalBitsPerSec: > 0 } unknown)
             Unattributed = new("Не распределено", null, unknown.TotalBitsPerSec, unknown);
         Relays = _processes.Where(p => p.Traffic?.IsRelay == true).Select(NetworkReading.From).ToArray();
     }

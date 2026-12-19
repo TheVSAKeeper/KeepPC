@@ -29,7 +29,7 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
         new("processes", "traffic"), new("processes", "traffic-role"), new("processes", "traffic-limited"),
         new("monitor", "leaders-menu"), new("monitor", "cpu-activity"), new("monitor", "cpu-menu"),
         new("monitor", "resource-list"), new("monitor", "resource-item"), new("monitor", "memory"), new("monitor", "cards"), new("monitor", "hover"), new("monitor", "cpu-hover"),
-        new("monitor", "offline"), new("processes", "properties"), new("processes", "properties-paused"), new("processes", "properties-unavailable"), new("processes", "compact"), new("processes", "processes"), new("processes", "expanded"), new("processes", "flat"), new("processes", "columns"), new("processes", "resources"), new("processes", "older-collector"), new("processes", "handles"), new("processes", "pinned"), new("processes", "compare"), new("processes", "comparison-replace"), new("processes", "comparison-waiting"), new("processes", "differences"), new("processes", "comparison-options"), new("comparison", "empty-comparison"), new("settings", "appearance"),
+        new("monitor", "offline"), new("processes", "properties"), new("processes", "properties-paused"), new("processes", "properties-unavailable"), new("processes", "compact"), new("processes", "processes"), new("processes", "expanded"), new("processes", "flat"), new("processes", "columns"), new("processes", "resources"), new("processes", "older-collector"), new("processes", "handles"), new("processes", "pinned"), new("processes", "compare"), new("processes", "comparison-network"), new("processes", "comparison-replace"), new("processes", "comparison-waiting"), new("processes", "differences"), new("processes", "comparison-options"), new("comparison", "empty-comparison"), new("settings", "appearance"),
         new("settings", "title-filtered"), new("settings", "title-hidden"), new("settings", "window"),
         new("settings", "updates"), new("settings", "sampling"), new("settings", "monitor"), new("logs", "logs"), new("diagnostics", "diagnostics"), new("about", "about"),
         new("features", "features"), new("features", "navigation"), new("features", "features-try"), new("features", "features-search"),
@@ -115,6 +115,7 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
             shell.Preferences.Sections.Restore(item.Name is "title-hidden" or "title-filtered" ? "appearance" : item.Name);
         if (!shell.NavigateByKey(item.Kind)) throw new InvalidOperationException(item.Kind);
         if (item.Kind == "features") return await CaptureFeaturesAsync(item.Name, context);
+        bool compare = item.Name is "compare" or "differences" || item.Name.StartsWith("comparison-", StringComparison.Ordinal);
         if (item.Kind == "processes")
         {
             var point = _report.Samples[^1];
@@ -198,7 +199,7 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
             }
             if (item.Name == "expanded" && page.Rows.FirstOrDefault(row => row.Pid != null && row.Group != null)?.Group is { } group)
                 page.ExpandCommand.Execute(group);
-            if (item.Name is "pinned" or "compare" or "differences" or "comparison-options" or "comparison-waiting" or "comparison-replace")
+            if (item.Name == "pinned" || compare)
             {
                 page.Grouped = false;
                 foreach (var row in page.Rows.Where(r => r.Instance != null).Take(2).ToArray())
@@ -208,11 +209,18 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
                 }
                 page.PinnedOnly = item.Name == "pinned";
             }
-            if (item.Name is "compare" or "differences" or "comparison-options" or "comparison-waiting" or "comparison-replace")
+            if (compare)
             {
                 shell.OpenComparisonCommand.Execute(null);
                 page.Comparison.Options.Differences = item.Name == "differences";
                 page.Comparison.SettingsOpen = item.Name == "comparison-options";
+                if (item.Name == "comparison-network")
+                {
+                    var metrics = page.Comparison.Options.Rows;
+                    foreach (var row in metrics.Where(m => m.Network)) row.Visible = true;
+                    foreach (var row in metrics.Where(m => !m.Network)) row.Visible = false;
+                    page.Comparison.MetricIndex = metrics.ToList().FindIndex(m => m.Title == "Приём");
+                }
                 if (item.Name == "differences")
                 {
                     page.Comparison.Options.Compact = true;
@@ -351,11 +359,12 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
         var shot = context.Save(item.Name);
         if (item.Name == "expanded" && shell.Processes.Rows.FirstOrDefault(row => row.Expanded)?.Group is { } expanded)
             shell.Processes.ExpandCommand.Execute(expanded);
-        if (item.Name is "pinned" or "compare" or "differences" or "comparison-options" or "comparison-waiting" or "comparison-replace")
+        if (item.Name == "pinned" || compare)
         {
             var page = shell.Processes;
             page.Comparison.SettingsOpen = false;
             page.Comparison.Options.ResetCommand.Execute(null);
+            if (item.Name == "comparison-network") page.Comparison.MetricIndex = 0;
             page.ClearComparisonCommand.Execute(null);
             page.PinnedOnly = false;
             foreach (var row in page.Rows.Where(row => row.Pinned).ToArray()) page.PinCommand.Execute(row);

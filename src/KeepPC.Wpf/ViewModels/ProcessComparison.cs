@@ -42,6 +42,7 @@ public sealed partial class ProcessComparison : ObservableObject
     private static string Memory(double n) => $"{n:N1} МБ";
     private static string Rate(double n) => ProcessRate.Bytes(n);
     private static string Percent(double n) => $"{n:0.0} %";
+    private static string Speed(double n) => Metric.Speed(n);
     private static readonly Measure[] Measures =
     [
         new("cpu", "ЦП", Themes.ChartPalette.Cpu, e => e.HasCpuRate == true ? e.CpuPct : null, Percent, true),
@@ -51,7 +52,10 @@ public sealed partial class ProcessComparison : ObservableObject
         new("gpu", "GPU", Themes.ChartPalette.Graphics, e => e.Gpu?.Busy, Percent, true),
         new("handles", "Дескрипторы", Themes.ChartPalette.Receive, e => e.Handles, n => n.ToString("N0")),
         new("threads", "Потоки", Themes.ChartPalette.Receive, e => e.Threads, n => n.ToString("N0")),
-        new("private", "Частная память", Themes.ChartPalette.Memory, e => e.PrivateMemoryMb, Memory)
+        new("private", "Частная память", Themes.ChartPalette.Memory, e => e.PrivateMemoryMb, Memory),
+        new("network", "Сеть", Themes.ChartPalette.Receive, e => e.NetworkBitsPerSec, Speed),
+        new("networkReceive", "Приём", Themes.ChartPalette.Receive, e => e.Traffic?.ReceiveBitsPerSec, Speed),
+        new("networkSend", "Отправка", Themes.ChartPalette.Send, e => e.Traffic?.SendBitsPerSec, Speed)
     ];
 
     private readonly List<Frame> _frames = [];
@@ -97,6 +101,8 @@ public sealed partial class ProcessComparison : ObservableObject
     }
     [ObservableProperty] private IReadOnlyList<ComparisonColumn> _columns = [];
     [ObservableProperty] private string _window = "";
+    [ObservableProperty] private string? _networkNotice;
+    private string? _networkLimitation;
     [ObservableProperty] private string _scale = "";
 
     internal ProcessComparison(ISettingsStore? store)
@@ -140,6 +146,7 @@ public sealed partial class ProcessComparison : ObservableObject
         _keys = [];
         Columns = [];
         Window = Scale = "";
+        NetworkNotice = _networkLimitation = null;
     }
 
     internal void Observe(ProcessLiveEntry[] entries, HistoryPoint point, IReadOnlyDictionary<int, ProcessDetail> details, bool paused)
@@ -163,6 +170,7 @@ public sealed partial class ProcessComparison : ObservableObject
         }
         if (_frames.Count > 0 && point.Sequence == _frames[^1].Sequence) _frames.RemoveAt(_frames.Count - 1);
         _frames.RemoveAll(f => point.CapturedAtUtc - f.Time > TimeSpan.FromMinutes(1));
+        _networkLimitation = NetworkBreakdown.Limitation(point);
         _frames.Add(new(point.Sequence, point.CapturedAtUtc, Measures.Select(m => entries.Select(m.Read).ToArray()).ToArray()));
         Render();
     }
@@ -172,6 +180,8 @@ public sealed partial class ProcessComparison : ObservableObject
         if (_frames.Count == 0) return;
         var last = _frames[^1];
         var metric = Measures[_metric];
+        NetworkNotice = Options.ShowTrend && Options.Rows[_metric].Network || Options.Rows.Any(r => r.Visible && r.Network)
+            ? _networkLimitation : null;
         var frames = _frames.Where(f => last.Time - f.Time <= TimeSpan.FromSeconds(Options.Seconds)).ToArray();
         var visible = Options.Rows.Where(row => row.Visible).Select(row => row.Title).ToArray();
         if (!VisibleMetrics.SequenceEqual(visible)) VisibleMetrics = visible;

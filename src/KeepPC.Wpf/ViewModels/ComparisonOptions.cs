@@ -17,10 +17,15 @@ public sealed partial class ComparisonMetric(string key, string title, bool visi
         "handles" => PackIconLucideKind.Cable,
         "threads" => PackIconLucideKind.Network,
         "private" => PackIconLucideKind.Lock,
+        "network" => PackIconLucideKind.ArrowUpDown,
+        "networkReceive" => PackIconLucideKind.ArrowDown,
+        "networkSend" => PackIconLucideKind.ArrowUp,
         _ => PackIconLucideKind.Activity
     };
 
     public string Title { get; } = title;
+    internal static bool IsNetwork(string key) => key is "network" or "networkReceive" or "networkSend";
+    internal bool Network { get; } = IsNetwork(key);
     [ObservableProperty] private bool _visible = visible;
     [ObservableProperty] private bool _canToggle = true;
 }
@@ -80,7 +85,7 @@ public sealed partial class ComparisonOptions : ObservableObject
         _differences = Read(nameof(Differences), false);
         int seconds = store?.GetInt(Prefix + nameof(Seconds), 60) ?? 60;
         if (Durations.Contains(seconds)) _seconds = seconds;
-        Rows = metrics.Select(m => new ComparisonMetric(m.Key, m.Title, Read(m.Key))).ToArray();
+        Rows = metrics.Select(m => new ComparisonMetric(m.Key, m.Title, Read(m.Key, !ComparisonMetric.IsNetwork(m.Key)))).ToArray();
         if (!Rows.Any(r => r.Visible)) Rows[0].Visible = true;
         UpdateChoices();
         for (int i = 0; i < Rows.Count; i++)
@@ -109,6 +114,6 @@ public sealed partial class ComparisonOptions : ObservableObject
         Graphs = Statistics = Bars = Highlight = true;
         Compact = Differences = false;
         Seconds = 60;
-        foreach (var row in Rows) row.Visible = true;
+        foreach (var row in Rows) row.Visible = !row.Network;
     }
 }

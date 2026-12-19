@@ -175,8 +175,7 @@ public sealed partial class ProcessesViewModel : ObservableObject
         entry.Traffic?.IsRelay == true ? $"relay:{entry.Name}" : entry.Name;
 
     private bool ShowsNetwork => VisibleColumns.Any(c => c.Key is "Network" or "NetworkReceive" or "NetworkSend");
-    public string? NetworkNotice => !ShowsNetwork || _point == null ? null : _point.Devices.Traffic == null
-        ? "Для подробного учёта сети обновите и перезапустите сборщик KeepPC." : _point.Devices.Traffic.Limitation;
+    public string? NetworkNotice => ShowsNetwork && _point != null ? NetworkBreakdown.Limitation(_point) : null;
 
     private void Refresh()
     {

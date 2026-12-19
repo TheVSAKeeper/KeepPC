@@ -59,11 +59,12 @@
     <DockPanel Visibility="{Binding Options.ShowTrend, Converter={StaticResource BoolToVisibility}}">
        <TextBlock DockPanel.Dock="Right" Text="с" VerticalAlignment="Center" Margin="5,0,2,0"/>
        <views:RequiredSegments Style="{StaticResource Monitor.Segments}" DockPanel.Dock="Right" Width="116" Margin="6,0,0,0" ItemsSource="{Binding Options.Durations}" SelectedItem="{Binding Options.Seconds, Mode=TwoWay}" AutomationProperties.Name="Интервал в секундах"/>
-       <ComboBox ItemsSource="{Binding Options.Rows}" SelectedIndex="{Binding MetricIndex, Mode=TwoWay}" AutomationProperties.Name="Показатель для графиков и статистики">
+       <ComboBox ItemsSource="{Binding Options.Rows}" SelectedIndex="{Binding MetricIndex, Mode=TwoWay}" Padding="5,2"
+                 ToolTip="{Binding SelectedItem.Title, RelativeSource={RelativeSource Self}}" AutomationProperties.Name="Показатель для графиков и статистики">
         <ComboBox.ItemTemplate><DataTemplate>
          <DockPanel>
-          <ks:VectorIcon Kind="{Binding Icon}" VerticalAlignment="Center" Margin="0,0,7,0"/>
-          <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Title}"/>
+          <ks:VectorIcon Kind="{Binding Icon}" Width="14" Height="14" VerticalAlignment="Center" Margin="0,0,4,0"/>
+          <TextBlock Text="{Binding Title}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip="{Binding Title}"/>
          </DockPanel>
         </DataTemplate></ComboBox.ItemTemplate>
        </ComboBox>
@@ -125,6 +126,14 @@
      <Button Content="Выбрать процессы" Command="{Binding DataContext.ChooseProcessesCommand, RelativeSource={RelativeSource AncestorType=Window}}" HorizontalAlignment="Center" Margin="0,16"/>
     </StackPanel>
     <StackPanel Visibility="{Binding Ready, Converter={StaticResource BoolToVisibility}}">
+     <TextBlock Text="{Binding NetworkNotice}" TextWrapping="Wrap" Foreground="{DynamicResource State.WarningText}"
+                AutomationProperties.LiveSetting="Polite" Margin="0,0,0,6">
+      <TextBlock.Style>
+       <Style TargetType="TextBlock">
+        <Style.Triggers><DataTrigger Binding="{Binding NetworkNotice}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers>
+       </Style>
+      </TextBlock.Style>
+     </TextBlock>
      <TextBlock Text="{Binding Window}" Style="{StaticResource Monitor.Sub}" Margin="0,0,0,3" Visibility="{Binding Options.ShowTrend, Converter={StaticResource BoolToVisibility}}"/>
      <DockPanel>
       <StackPanel DockPanel.Dock="Left" Width="128">
