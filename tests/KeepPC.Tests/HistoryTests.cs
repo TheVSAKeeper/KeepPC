@@ -233,13 +233,24 @@ public sealed class HistoryTests
             NetworkBitsPerSec = 80,
             Gpu = new(30, "3D") { Adapters = new() { ["b"] = 30 } }
         };
-        history.Append(sample with { Processes = [first, second], Devices = new([], [new("a", 70, null), new("b", 30, null)]) });
+        history.Append(sample with
+        {
+            Processes = [first, second],
+            Devices = new([], [new("a", 70, null), new("b", 30, null, Hardware: true), new("skip", 0, null, Hardware: false)])
+        });
         var point = history.Read(new(0, 1, 0)).Samples.Single();
         await Assert.That(point.TopDisk.Single().Pid).IsEqualTo(1);
         await Assert.That(point.TopNetwork.Single().Pid).IsEqualTo(2);
         await Assert.That(point.TopGraphics["a"].Single().Pid).IsEqualTo(1);
         await Assert.That(point.TopGraphics["b"].Single().Pid).IsEqualTo(2);
-        await Assert.That(history.Read(new(0, 1, 1)).Samples.Single().TopNetwork.Count).IsEqualTo(0);
+        await Assert.That(point.TopGraphics.ContainsKey("skip")).IsFalse();
+        var single = history.Read(new(0, 1, 1)).Samples.Single();
+        await Assert.That(single.TopNetwork.Count).IsEqualTo(0);
+        await Assert.That(single.NetworkProcesses.Single().NetworkBitsPerSec).IsNull();
+        var absent = history.Read(new(0, 1, 42)).Samples.Single();
+        await Assert.That(absent.NetworkProcesses).IsEmpty();
+        await Assert.That(absent.TopGraphics["a"]).IsEmpty();
+        await Assert.That(absent.ProcessCount).IsEqualTo(2);
     }
 
     [Test]

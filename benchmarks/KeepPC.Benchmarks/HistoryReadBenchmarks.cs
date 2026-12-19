@@ -32,7 +32,8 @@ public class HistoryReadBenchmarks
             _history.Append(new(DateTimeOffset.UnixEpoch.AddSeconds(i), period, new(20, 25, 4900, 32),
                 new(64, 32, 32, 80, 35, null, null), [], entries, null, null));
         }
-        if (Latest().Samples.Single().Sequence != Samples || Recent().Samples.Count != 2)
+        if (Latest().Samples.Single().Sequence != Samples || Recent().Samples.Count != 2 ||
+            ByPid().Samples.Any(point => point.TopMemory.Single().Pid != 311))
             throw new InvalidOperationException("Unexpected history window.");
     }
 
@@ -41,4 +42,7 @@ public class HistoryReadBenchmarks
 
     [Benchmark]
     public HistoryReport Recent() => _history.Read(new(2, 3, 0));
+
+    [Benchmark]
+    public HistoryReport ByPid() => _history.Read(new(0, 3, 311));
 }

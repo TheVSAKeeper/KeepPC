@@ -23,33 +23,41 @@ internal sealed class ProcessRankings(HistoryQuery query)
             else Array.Clear(_restored);
         }
 
-        ProcessLiveEntry[] Top(Func<int, double?> measure)
+        ProcessLiveEntry[] Top(Func<StoredProcess, double?> measure)
         {
             for (int i = 0; i < rows.Length; i++)
             {
-                if (measure(i) is not double value) continue;
+                if (measure(rows[i]) is not double value) continue;
                 if (_top.Count < query.Top) _top.Enqueue(i, (value, -i));
                 else _top.EnqueueDequeue(i, (value, -i));
             }
+            if (_top.Count == 0) return [];
             var result = new ProcessLiveEntry[_top.Count];
             while (_top.TryDequeue(out int index, out _))
                 result[_top.Count] = live != null ? live[index] : _restored[index] ??= rows[index].Restore();
             return result;
         }
 
+        var graphics = new Dictionary<string, ProcessLiveEntry[]>(point.Devices.Graphics.Count);
+        foreach (var adapter in point.Devices.Graphics)
+        {
+            if (adapter.Hardware == false) continue;
+            graphics.Add(adapter.Id, Top(row => row.Gpu?.Adapters.TryGetValue(adapter.Id, out double value) == true && value > 0
+                ? value : null));
+        }
+
         return point with
         {
-            TopCpu = Top(i => rows[i].CpuRate),
-            TopIo = Top(i => rows[i].IoRate),
+            TopCpu = Top(static row => row.CpuRate),
+            TopIo = Top(static row => row.IoRate),
             TopMemory = fullLatestMemory && live != null
                 ? live.OrderByDescending(p => p.PrivateMemoryMb).ToArray()
-                : Top(i => rows[i].PrivateMemoryMb),
+                : Top(static row => row.PrivateMemoryMb),
             Anomalies = Diagnostics.EvaluateAnomalies(point.Cpu, point.Memory, [], point.PhysicalDisks, rows),
-            TopDisk = Top(i => rows[i].Disk),
-            TopNetwork = Top(i => rows[i].Traffic?.IsRelay == true ? null : rows[i].Network),
+            TopDisk = Top(static row => row.Disk),
+            TopNetwork = Top(static row => row.Traffic?.IsRelay == true ? null : row.Network),
             NetworkProcesses = NetworkProcesses(rows, query.Pid != 0),
-            TopGraphics = point.Devices.Graphics.Where(g => g.Hardware != false).ToDictionary(g => g.Id,
-                g => Top(i => rows[i].Gpu?.Adapters.TryGetValue(g.Id, out double value) == true && value > 0 ? value : null))
+            TopGraphics = graphics
         };
     }
 
@@ -59,7 +67,9 @@ internal sealed class ProcessRankings(HistoryQuery query)
         foreach (ref readonly var row in rows.AsSpan())
         {
             if (!includeIdle && row.Network is not > 0 && row.Traffic?.IsRelay != true) continue;
-            (active ??= []).Add(new(row.Pid, row.Name, row.StartedAtUtc, row.Network, row.Traffic));
+            var process = new NetworkProcess(row.Pid, row.Name, row.StartedAtUtc, row.Network, row.Traffic);
+            if (rows.Length == 1) return [process];
+            (active ??= []).Add(process);
         }
         if (active == null) return [];
         active.Sort(static (a, b) => a.NetworkBitsPerSec == b.NetworkBitsPerSec
