@@ -21,10 +21,11 @@ public sealed record ResourceCard(string Title, string Value, bool Primary = fal
     public string Amount => Reading[Prefix.Length..^Unit.Length];
 }
 
-public sealed record Leader(ProcessLiveEntry Entry, string Value)
+public sealed record Leader(ProcessLiveEntry Entry, string Value, string? Rates = null)
 {
     public string Name => Entry.Name;
     public int Pid => Entry.Pid;
+    public string Hint => Rates == null ? "Свойства процесса" : $"{Name} · PID {Pid}\n{Rates}\nОткрыть свойства процесса";
 }
 
 public sealed partial class DashboardViewModel(IClipboardService clipboard, AgentCommand agent, ISettingsStore? settings = null) : ObservableObject
@@ -161,6 +162,7 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
 
     [ObservableProperty] private IReadOnlyList<ResourceRow> _rows = [];
     [ObservableProperty] private IReadOnlyList<Leader> _leaders = [];
+    [ObservableProperty] private NetworkBreakdown? _network;
     [ObservableProperty] private ChartSeries? _chart;
     [ObservableProperty] private string _description = "";
     [ObservableProperty] private string _sampleHint = "";
@@ -177,10 +179,11 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
     public bool Paused => _pause.Paused;
     public string PauseLabel => _pause.Label;
     public string RangeLabel => _seconds == 60 ? "60 с" : $"{_seconds / 60} мин";
+    public string LeaderTitle => Selected?.Metric.Kind == ResourceKind.Network ? "Приложения" : "Процессы ПК";
     public string LeaderLabel => Selected?.Metric.Kind switch
     {
         ResourceKind.Disk => "Все диски",
-        ResourceKind.Network => "Все сетевые адаптеры",
+        ResourceKind.Network => $"Все подключения · {LeaderTime?.LocalDateTime:HH:mm:ss}",
         ResourceKind.Graphics => Selected.Title,
         ResourceKind.Memory => "Частная память",
         _ => "ЦП"
@@ -248,6 +251,7 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
         Resources = [];
         Rows = [];
         Leaders = [];
+        Network = null;
         _heldMetric = null;
         LeaderTime = null;
         Chart = null;
@@ -317,7 +321,7 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
 
     internal void HoldLeaders(bool hold)
     {
-        _heldMetric = hold && Leaders.Count > 0 ? Selected?.Metric : null;
+        _heldMetric = hold && (Leaders.Count > 0 || Network?.HasDetails == true) ? Selected?.Metric : null;
         if (!hold && Point != null && Selected != null) UpdateLeaders(Point, Selected.Metric);
     }
 
@@ -333,11 +337,13 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
         if (ReferenceEquals(_heldMetric, metric)) return;
         _heldMetric = null;
         LeaderTime = point.CapturedAtUtc;
+        OnPropertyChanged(nameof(LeaderLabel));
+        Network = metric.Kind == ResourceKind.Network ? new(point) : null;
         IReadOnlyList<ProcessLiveEntry> entries = metric.Kind switch
         {
             ResourceKind.Memory => point.TopMemory,
             ResourceKind.Disk => point.TopDisk,
-            ResourceKind.Network => point.TopNetwork,
+            ResourceKind.Network => point.TopNetwork.Where(p => p.Traffic?.IsRelay != true).ToArray(),
             ResourceKind.Graphics => point.TopGraphics.GetValueOrDefault(metric.Key) ?? [],
             _ => point.TopCpu
         };
@@ -347,7 +353,8 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
         {
             ResourceKind.Memory => entries.Where(p => p.PrivateMemoryMb > 0).Select(p => new Leader(p, $"{p.PrivateMemoryMb:N1} МБ")).ToArray(),
             ResourceKind.Disk => entries.Where(p => p.DiskBytesPerSec > 0).Select(p => new Leader(p, ProcessRate.Bytes(p.DiskBytesPerSec))).ToArray(),
-            ResourceKind.Network => entries.Where(p => p.NetworkBitsPerSec > 0).Select(p => new Leader(p, Metric.Speed(p.NetworkBitsPerSec))).ToArray(),
+            ResourceKind.Network => entries.Where(p => p.NetworkBitsPerSec > 0).Select(p => new Leader(p, Metric.Speed(p.NetworkBitsPerSec),
+                $"Приём {Metric.Speed(p.Traffic?.ReceiveBitsPerSec)} · Отправка {Metric.Speed(p.Traffic?.SendBitsPerSec)}")).ToArray(),
             ResourceKind.Graphics => entries.Where(p => p.Gpu?.Adapters.GetValueOrDefault(metric.Key) > 0)
                 .Select(p => new Leader(p, $"{Metric.Number(p.Gpu!.Adapters[metric.Key])} %")).ToArray(),
             _ => entries.Where(p => p.CpuPct > 0).Select(p => new Leader(p, $"{p.CpuPct:0.0} %")).ToArray()
@@ -410,7 +417,7 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
             string.Join("\n", point.Anomalies.Select(a => $"• {a.Summary}"));
         OnPropertyChanged(nameof(Heading));
         OnPropertyChanged(nameof(Current));
-        OnPropertyChanged(nameof(LeaderLabel));
+        OnPropertyChanged(nameof(LeaderTitle));
         OnPropertyChanged(nameof(RangeLabel));
         OnPropertyChanged(nameof(Cursor));
         NotifyStatus();

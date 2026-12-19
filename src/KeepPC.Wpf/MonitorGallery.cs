@@ -24,6 +24,7 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
     public IReadOnlyList<GalleryCase> Cases { get; } = catalogOnly ? [new("settings", "theme-catalog")] :
     [
         new("monitor", "waiting"), new("monitor", "overview"), new("monitor", "cpu-cards"), new("monitor", "sample-hint"), new("monitor", "leaders"), new("monitor", "network"),
+        new("monitor", "network-leaders"), new("monitor", "network-rates"),
         new("monitor", "total"), new("monitor", "graphics"), new("monitor", "disk"),
         new("processes", "traffic"), new("processes", "traffic-role"), new("processes", "traffic-limited"),
         new("monitor", "leaders-menu"), new("monitor", "cpu-activity"), new("monitor", "cpu-menu"),
@@ -98,6 +99,8 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
                 break;
             case "hover":
             case "network":
+            case "network-leaders":
+            case "network-rates":
                 dashboard.Selected = dashboard.Rows.FirstOrDefault(r => r.Metric.Send != null) ?? dashboard.Selected;
                 dashboard.Seek(dashboard.LastIndex / 2);
                 break;
@@ -231,6 +234,24 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
             }
         }
         await context.SettleAsync();
+        if (item.Name is "network-leaders" or "network-rates" && dashboard.Network != null)
+        {
+            var scroll = (ScrollViewer)(ViewCapture.Find(window, "DashboardScroll") ?? throw new InvalidOperationException("DashboardScroll"));
+            var details = (Expander)(ViewCapture.Find(window, "TrafficDetails") ?? throw new InvalidOperationException("TrafficDetails"));
+            try
+            {
+                details.IsExpanded = item.Name == "network-rates";
+                await context.SettleAsync();
+                scroll.ScrollToEnd();
+                await context.SettleAsync(preserveScroll: true);
+                return context.Save(item.Name);
+            }
+            finally
+            {
+                details.IsExpanded = false;
+                scroll.ScrollToHome();
+            }
+        }
         if (item.Name is "leaders" or "cpu-cards" && dashboard.Selected is { } selected)
         {
             var cards = selected.Fields.Cards.Select(field => (Field: field, Visible: dashboard.Visible(field))).ToArray();

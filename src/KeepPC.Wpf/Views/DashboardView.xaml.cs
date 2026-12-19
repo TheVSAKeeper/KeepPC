@@ -212,7 +212,7 @@ public partial class DashboardView : UserControl, IView<DashboardViewModel>
 
     private void HoldLeaders(object sender, MouseEventArgs args)
     {
-        if (DataContext is DashboardViewModel vm) vm.HoldLeaders(LeaderList.IsMouseOver);
+        if (DataContext is DashboardViewModel vm) vm.HoldLeaders(Rankings.IsMouseOver);
     }
 
     private void FitLeaders(object sender, SizeChangedEventArgs args)
