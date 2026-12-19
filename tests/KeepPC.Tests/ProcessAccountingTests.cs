@@ -1,3 +1,4 @@
+using KeepPC.Core;
 using KeepPC.Windows;
 
 namespace KeepPC.Tests;
@@ -99,6 +100,51 @@ public sealed class ProcessAccountingTests
     {
         var current = new ProcessAccounting(7, 0, 0, 2000000, false);
         await Assert.That(current.PowerSince(current with { Created = created, Cycles = (ulong)cycles }, 2)).IsEqualTo(expected);
+    }
+
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task PublishedProcessesReuseOnlyMatchingMeasurementsAndLifetimes(bool measured)
+    {
+        var creation = DateTime.UnixEpoch.ToFileTimeUtc();
+        var snapshot = new ProcessSnapshot("Editor", 1, 4, 33, 5 << 20, 7 << 20, new(creation, 1, 1, 0, 0), default);
+        double? rate = measured ? 0 : null;
+        ProcessLiveEntry Entry(ProcessLiveEntry? previous, ProcessGpu? gpu = null) =>
+            WindowsSampler.PublishProcess(11, ref snapshot, "Parent", true, (rate, rate, rate), rate, rate, null, gpu, previous);
+
+        var current = Entry(null);
+        await Assert.That(ReferenceEquals(Entry(current), current)).IsTrue();
+        await Assert.That(ReferenceEquals(snapshot.Published, current)).IsTrue();
+        await Assert.That(current.CpuRate).IsEqualTo(rate);
+        await Assert.That(current.IoRate).IsEqualTo(rate);
+        await Assert.That(current.WorkingSetMb).IsEqualTo(5d);
+        await Assert.That(current.PrivateMemoryMb).IsEqualTo(7d);
+        ProcessLiveEntry[] different =
+        [
+            current with { Pid = 12 }, current with { StartedAtUtc = DateTimeOffset.UnixEpoch.AddTicks(1) },
+            current with { Name = "Other" }, current with { ParentPid = 2 }, current with { ParentAlive = false },
+            current with { ParentName = "Other" }, current with { Threads = 7 }, current with { Handles = 35 },
+            current with { WorkingSetMb = 6 }, current with { PrivateMemoryMb = 6 },
+            current with { HasCpuRate = !measured }, current with { HasReadRate = !measured },
+            current with { HasWriteRate = !measured }, current with { HasCpuRate = true, CpuPct = 1 },
+            current with { HasReadRate = true, ReadKbPerSec = 1 }, current with { HasWriteRate = true, WriteKbPerSec = 1 },
+            current with { TotalReadGb = null }, current with { TotalWriteGb = 1 },
+            current with { DiskBytesPerSec = 1 }, current with { NetworkBitsPerSec = 1 },
+            current with { Traffic = new(null, null, NetworkRole.ManualRelay) }, current with { Gpu = new(0, "Copy") }
+        ];
+        foreach (var previous in different)
+            await Assert.That(Entry(previous)).IsEqualTo(current);
+
+        var unverified = snapshot with { Counters = default };
+        var unknown = current with { StartedAtUtc = null, TotalReadGb = null, TotalWriteGb = null };
+        var fresh = WindowsSampler.PublishProcess(11, ref unverified, "Parent", true, (rate, rate, rate), rate, rate, null, null, unknown);
+        await Assert.That(ReferenceEquals(fresh, unknown)).IsFalse();
+        var idle = Entry(current, new(0, "Copy"));
+        await Assert.That(snapshot.Published).IsNull();
+        await Assert.That(idle.Gpu?.Busy).IsEqualTo(0d);
+        var next = Entry(idle, new(0, "Copy"));
+        await Assert.That(ReferenceEquals(idle.Gpu, next.Gpu)).IsFalse();
     }
 
     [Test]

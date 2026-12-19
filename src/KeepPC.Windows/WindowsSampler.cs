@@ -120,31 +120,9 @@ public static class WindowsSampler
             if (power is double cycles)
                 now.Trend = cycles + ((before.Trend ?? cycles) - cycles) * decay;
             activities.Add(pid, new(now.Accounting.Suspended, power, now.Trend));
-            liveProcs.Add(new ProcessLiveEntry(
-                pid,
-                parentPid,
-                now.Name,
-                parentName,
-                parentAlive,
-                Math.Round(rates.CpuPct ?? 0, 1),
-                Math.Round(now.WorkingSetBytes / Mb, 1),
-                Math.Round(now.PrivateBytes / Mb, 1),
-                now.Handles,
-                now.Threads,
-                Math.Round(rates.ReadKbs ?? 0, 1),
-                Math.Round(rates.WriteKbs ?? 0, 1),
-                Diagnostics.Round(now.Counters.ReadBytes / Gb, 2),
-                Diagnostics.Round(now.Counters.WriteBytes / Gb, 2))
-            {
-                DiskBytesPerSec = activity.Disk,
-                NetworkBitsPerSec = source == NetworkSource.Events ? null : activity.Network,
-                Traffic = traffic.Read(pid, before, now),
-                Gpu = gpu.GetValueOrDefault(pid),
-                StartedAtUtc = now.Counters.Creation > 0 ? new DateTimeOffset(DateTime.FromFileTimeUtc(now.Counters.Creation)) : null,
-                HasCpuRate = rates.CpuPct.HasValue,
-                HasReadRate = rates.ReadKbs.HasValue,
-                HasWriteRate = rates.WriteKbs.HasValue
-            });
+            liveProcs.Add(PublishProcess(pid, ref now, parentName, parentAlive, rates, activity.Disk,
+                source == NetworkSource.Events ? null : activity.Network, traffic.Read(pid, before, now),
+                gpu.GetValueOrDefault(pid), before.Published));
         }
 
         var memStatus = Win32.GetMemoryStatus();
@@ -201,6 +179,50 @@ public static class WindowsSampler
             Activity = activities,
             Devices = devices
         };
+    }
+
+    internal static ProcessLiveEntry PublishProcess(int pid, ref ProcessSnapshot now, string parentName, bool parentAlive,
+        (double? CpuPct, double? ReadKbs, double? WriteKbs) rates, double? disk, double? network,
+        NetworkTraffic? traffic, ProcessGpu? gpu, ProcessLiveEntry? previous)
+    {
+        double? cpu = Diagnostics.Round(rates.CpuPct, 1);
+        double? read = Diagnostics.Round(rates.ReadKbs, 1);
+        double? write = Diagnostics.Round(rates.WriteKbs, 1);
+        double workingSet = Math.Round(now.WorkingSetBytes / Mb, 1);
+        double privateMemory = Math.Round(now.PrivateBytes / Mb, 1);
+        double? totalRead = Diagnostics.Round(now.Counters.ReadBytes / Gb, 2);
+        double? totalWrite = Diagnostics.Round(now.Counters.WriteBytes / Gb, 2);
+        DateTimeOffset? started = now.Counters.Creation > 0 ? new(DateTime.FromFileTimeUtc(now.Counters.Creation)) : null;
+
+        // GPU entries expose a mutable per-adapter dictionary. Keep it private to the sample.
+        if (gpu == null && previous is { Gpu: null } && started != null && previous.StartedAtUtc == started &&
+            previous.Pid == pid && previous.Name == now.Name && previous.ParentPid == now.ParentPid &&
+            previous.ParentAlive == parentAlive && previous.ParentName == parentName &&
+            previous.CpuRate == cpu && previous.ReadRate == read && previous.WriteRate == write &&
+            previous.WorkingSetMb == workingSet && previous.PrivateMemoryMb == privateMemory &&
+            previous.Handles == now.Handles && previous.Threads == now.Threads &&
+            previous.TotalReadGb == totalRead && previous.TotalWriteGb == totalWrite &&
+            previous.DiskBytesPerSec == disk && previous.NetworkBitsPerSec == (traffic?.TotalBitsPerSec ?? network) &&
+            previous.Traffic == traffic)
+        {
+            now.Published = previous;
+            return previous;
+        }
+
+        var entry = new ProcessLiveEntry(pid, now.ParentPid, now.Name, parentName, parentAlive, cpu ?? 0, workingSet, privateMemory,
+            now.Handles, now.Threads, read ?? 0, write ?? 0, totalRead, totalWrite)
+        {
+            DiskBytesPerSec = disk,
+            NetworkBitsPerSec = network,
+            Traffic = traffic,
+            Gpu = gpu,
+            StartedAtUtc = started,
+            HasCpuRate = cpu.HasValue,
+            HasReadRate = read.HasValue,
+            HasWriteRate = write.HasValue
+        };
+        now.Published = gpu == null ? entry : null;
+        return entry;
     }
 
     internal static Dictionary<int, ProcessSnapshot> CaptureProcessSnapshot(ref byte[]? buffer,

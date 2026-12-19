@@ -125,4 +125,5 @@ internal record struct ProcessSnapshot(string Name, int ParentPid, int Threads, 
     long WorkingSetBytes, long PrivateBytes, ProcessCounters Counters, ProcessAccounting Accounting)
 {
     internal double? Trend { get; set; }
+    internal ProcessLiveEntry? Published { get; set; }
 }
