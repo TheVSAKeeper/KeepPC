@@ -14,7 +14,7 @@ public sealed class ProcessPageTests
     private static HistoryPoint Point => new(1, DateTimeOffset.UnixEpoch, TimeSpan.FromSeconds(1),
         new(14, null, null, 8), new(32, 16, 16, 40, 15, null, null),
         [new("C", null, null, null, 15), new("D", null, null, null, 27)], 2, [], [], [], [])
-    { Devices = new([new("Ethernet", 400, 600, true), new("Wi-Fi", 2000, 0, false)], []) };
+    { Devices = new([new("Ethernet", 400, 600, true) { External = true }, new("Wi-Fi", 2000, 0, false) { External = true }], []) };
 
     [Test]
     [Arguments("Status")]

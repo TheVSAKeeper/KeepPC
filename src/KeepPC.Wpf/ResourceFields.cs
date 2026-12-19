@@ -127,11 +127,12 @@ internal sealed class ResourceFields
                 Cards.Add(new("bus", "Интерфейс", p => Disk(p)?.BusType));
                 break;
             case ResourceKind.Network:
-                var netName = metric.Key[3..];
-                NetworkActivity? Net(HistoryPoint p) => p.Devices.Network.FirstOrDefault(n => n.Name == netName);
                 Field("receive", "Приём", metric.Read, "", format: Metric.Speed);
                 Field("send", "Отправка", metric.Send!, "", format: Metric.Speed);
                 Field("sum", "Суммарно", p => metric.Read(p) + metric.Send!(p), "", format: Metric.Speed);
+                if (metric.IsExternalNetwork) break;
+                var name = metric.AdapterName;
+                NetworkActivity? Net(HistoryPoint p) => p.Devices.Network.FirstOrDefault(n => n.Name == name);
                 Field("link", "Скорость линии", p => Net(p)?.LinkBps, "", plot: false, format: Metric.Speed);
                 Cards.Add(new("type", "Подключение", p => Net(p)?.ConnectionType));
                 Cards.Add(new("ipv4", "IPv4", p => Net(p)?.LocalAddress));

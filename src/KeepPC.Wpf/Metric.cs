@@ -16,6 +16,8 @@ internal sealed record Metric(string Key, string Title, ResourceKind Kind, Func<
     Func<HistoryPoint, double?>? Send = null, string? Subtitle = null)
 {
     internal string CardGroup => Kind == ResourceKind.Network ? "Receive" : Kind.ToString();
+    internal bool IsExternalNetwork => Key == "external-network";
+    internal string? AdapterName => Send != null && !IsExternalNetwork ? Key[3..] : null;
     internal string BrushKey => Themes.ChartPalette.For(Kind);
 
     internal static string Number(double? value) => value?.ToString("0.0") ?? "–";
@@ -56,10 +58,15 @@ internal sealed record Metric(string Key, string Title, ResourceKind Kind, Func<
                 p => p.PhysicalDisks.FirstOrDefault(d => d.Name == name)?.ActivePct, Subtitle: kind);
         }
 
+        if (latest.Devices.Network.Any(n => n.External == true))
+            yield return new("external-network", "Внешняя сеть", ResourceKind.Network,
+                p => p.Devices.ExternalNetwork.ReceiveBps, p => p.Devices.ExternalNetwork.SendBps,
+                "Физические адаптеры");
         foreach (var net in latest.Devices.Network.Where(n => n.Connected != false))
         {
             string name = net.Name;
-            string title = name.Contains("Ethernet") ? "Ethernet" : name.Contains("Wi-Fi") ? "Wi-Fi" : name;
+            string title = net.External == false ? name :
+                name.Contains("Ethernet") ? "Ethernet" : name.Contains("Wi-Fi") ? "Wi-Fi" : name;
             yield return new("net" + name, title, ResourceKind.Network,
                 p => p.Devices.Network.FirstOrDefault(n => n.Name == name)?.ReceiveBps, p => p.Devices.Network.FirstOrDefault(n => n.Name == name)?.SendBps);
         }

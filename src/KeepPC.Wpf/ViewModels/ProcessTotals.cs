@@ -11,12 +11,10 @@ public sealed record ProcessTotals(string Cpu, string Memory, string Io, string 
         static string Percent(double? value) => value.HasValue ? $"{value:0.0}%" : "–";
         var memory = point.Memory;
         var disk = point.PhysicalDisks.Max(d => d.ActivePct);
-        var rates = point.Devices.Network.Where(n => n.Connected != false)
-            .Select(n => n.ReceiveBps + n.SendBps).OfType<double>().ToArray();
         var io = entries.Select(p => p.IoRate).OfType<double>().ToArray();
         return new(Percent(point.Cpu.ProcessorTimePct),
             Percent(memory.TotalGb > 0 ? 100 * memory.UsedGb / memory.TotalGb : null),
             io.Length == 0 ? "–" : ProcessRate.Bytes(io.Sum() * 1024),
-            Percent(disk), Metric.Speed(rates.Length == 0 ? null : rates.Sum()));
+            Percent(disk), Metric.Speed(point.Devices.ExternalNetwork.TotalBps));
     }
 }

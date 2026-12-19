@@ -1,13 +1,40 @@
 namespace KeepPC.Core;
 
 public sealed record NetworkActivity(string Name, double? ReceiveBps, double? SendBps, bool? Connected = null,
-    long? LinkBps = null, string? ConnectionType = null, string? LocalAddress = null);
+    long? LinkBps = null, string? ConnectionType = null, string? LocalAddress = null)
+{
+    public bool? External { get; init; }
+}
+
+public readonly record struct NetworkTotals(double? ReceiveBps, double? SendBps)
+{
+    public double? TotalBps => ReceiveBps + SendBps;
+}
+
 public sealed record GraphicsActivity(string Id, double? BusyPct, double? DedicatedMb,
     string? Name = null, double? TemperatureC = null, bool? Hardware = null, double? SharedMb = null,
     IReadOnlyDictionary<string, double>? Engines = null, double? MemoryMhz = null, int? FanRpm = null, double? PowerPct = null);
 
 public sealed record DeviceActivity(IReadOnlyList<NetworkActivity> Network, IReadOnlyList<GraphicsActivity> Graphics)
 {
+    public NetworkTotals ExternalNetwork
+    {
+        get
+        {
+            double? received = 0, sent = 0;
+            bool found = false;
+            for (int i = 0; i < Network.Count; i++)
+            {
+                var adapter = Network[i];
+                if (adapter.External != true || adapter.Connected != true) continue;
+                found = true;
+                received += adapter.ReceiveBps;
+                sent += adapter.SendBps;
+            }
+            return found ? new(received, sent) : default;
+        }
+    }
+
     public static DeviceActivity FromCounters(IReadOnlyDictionary<string, double> received,
         IReadOnlyDictionary<string, double> sent, IReadOnlyDictionary<string, double> engines,
         IReadOnlyDictionary<string, double> memory)

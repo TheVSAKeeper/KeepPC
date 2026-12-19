@@ -49,7 +49,8 @@ public sealed partial class ResourceRow : ObservableObject
     [ObservableProperty] private bool _showValue;
     [ObservableProperty] private bool _showSubtitle;
     [ObservableProperty] private ChartSeries? _miniChart;
-    public string? DeviceLabel => Metric.Subtitle ?? (Metric.Send != null ? Metric.Key[3..] : null);
+    public string? DeviceLabel => Metric.IsExternalNetwork ? "Внешняя" : Metric.Subtitle ?? Metric.AdapterName;
+    public string ShortTitle => Metric.IsExternalNetwork ? "Сеть" : Title;
     public string MiniKey => _miniMode.Key;
     internal string Identity { get; }
     partial void OnMiniOverrideChanged(bool? value) => _store?.SetInt(_prefix + ".mini", value == null ? -1 : value.Value ? 1 : 0);
@@ -79,8 +80,8 @@ public sealed partial class ResourceRow : ObservableObject
             Label = i => $"{mode.Title}   {mode.Format(values[i])}"
         };
     }
-    internal string MenuTitle => Metric.Send != null ? Metric.Key[3..] :
-        Subtitle == null ? Title : $"{Title}   ·   {Subtitle}";
+    internal string MenuTitle => Metric.AdapterName ??
+        (Subtitle == null ? Title : $"{Title}   ·   {Subtitle}");
     internal ResourceFields Fields { get; }
     internal void SavePlot() => _store?.SetValue(_prefix + ".plot", Mode.Key);
     internal int ModeIndex { get; set; }

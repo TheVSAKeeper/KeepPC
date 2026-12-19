@@ -102,7 +102,7 @@ internal sealed record CheckpointSample(long Sequence, long Timestamp, Guid Sour
         IReadOnlyList<PhysicalDiskSummary> disks, int processCount, DeviceActivity devices) =>
         new(sequence, timestamp, session, startsCollectorRun, captured, elapsed, cpu, memory, processCount, disks,
             devices.Network.Select(n => new CheckpointNetwork(n.Name, n.ReceiveBps, n.SendBps, n.Connected,
-                n.LinkBps, n.ConnectionType)).ToArray(), devices.Graphics);
+                n.LinkBps, n.ConnectionType) { External = n.External }).ToArray(), devices.Graphics);
 
     internal HistoryPoint ToPoint(TimeSpan sessionElapsed) =>
         new(Sequence, CapturedAtUtc, Elapsed, Cpu, Memory, Disks, ProcessCount, [], [], [], [])
@@ -112,12 +112,15 @@ internal sealed record CheckpointSample(long Sequence, long Timestamp, Guid Sour
             IsRestored = true,
             SessionElapsed = sessionElapsed,
             Devices = new(Network.Select(n => new NetworkActivity(n.Name, n.ReceiveBps, n.SendBps, n.Connected,
-                n.LinkBps, n.ConnectionType)).ToArray(), Graphics)
+                n.LinkBps, n.ConnectionType) { External = n.External }).ToArray(), Graphics)
         };
 }
 
 internal sealed record CheckpointNetwork(string Name, double? ReceiveBps, double? SendBps, bool? Connected,
-    long? LinkBps, string? ConnectionType);
+    long? LinkBps, string? ConnectionType)
+{
+    public bool? External { get; init; }
+}
 
 [JsonSourceGenerationOptions(RespectRequiredConstructorParameters = true,
     UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, Converters = [typeof(FiniteMeasurementConverter)])]

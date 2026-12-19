@@ -1,4 +1,3 @@
-using System.Net.NetworkInformation;
 using System.Runtime.InteropServices;
 using KeepPC.Core;
 using Microsoft.Win32.SafeHandles;
@@ -9,7 +8,7 @@ internal sealed class DeviceInventory : IDisposable
 {
     private readonly Dictionary<string, (string? Media, string? Bus, long? Capacity)> _disks = [];
     private readonly Dictionary<string, GraphicsAdapter> _graphics = [];
-    private Dictionary<string, NetworkActivity>? _connections;
+    internal NetworkAdapters Network { get; } = new();
 
     public CpuTopology? Topology { get; } = NativeCpuTopology.Read();
     public int? NominalMhz { get; } = ReadNominalMhz();
@@ -46,56 +45,20 @@ internal sealed class DeviceInventory : IDisposable
     internal static CpuTopology? ParseTopology(ReadOnlySpan<byte> data, bool x3d) =>
         NativeCpuTopology.Parse(data, IntPtr.Size, x3d ? true : null);
 
-    public DeviceInventory() => NetworkChange.NetworkAddressChanged += OnNetworkChange;
-
-    private void OnNetworkChange(object? sender, EventArgs args) => Interlocked.Exchange(ref _connections, null);
-
     public void Dispose()
     {
-        NetworkChange.NetworkAddressChanged -= OnNetworkChange;
+        Network.Dispose();
         foreach (var adapter in _graphics.Values) adapter.Dispose();
-    }
-
-    private static Dictionary<string, NetworkActivity> Connections()
-    {
-        var result = new Dictionary<string, NetworkActivity>(StringComparer.OrdinalIgnoreCase);
-        try
-        {
-            foreach (var adapter in NetworkInterface.GetAllNetworkInterfaces())
-            {
-                var key = adapter.Description.Replace('(', '[').Replace(')', ']').Replace('/', '_').Replace('\\', '_').Replace('#', '_');
-                if (result.GetValueOrDefault(key)?.Connected == true) continue;
-                bool up = adapter.OperationalStatus == OperationalStatus.Up;
-                result[key] = new(key, null, null, up);
-                try
-                {
-                    string? address = null;
-                    foreach (var unicast in adapter.GetIPProperties().UnicastAddresses)
-                    {
-                        if (unicast.Address.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork) continue;
-                        address = unicast.Address.ToString();
-                        break;
-                    }
-                    result[key] = new(key, null, null, up, adapter.Speed > 0 ? adapter.Speed : null,
-                        adapter.NetworkInterfaceType.ToString(), address);
-                }
-                catch (NetworkInformationException) { }
-            }
-        }
-        catch (NetworkInformationException) { }
-        return result;
     }
 
     public DeviceActivity Describe(DeviceActivity counters)
     {
-        var connections = _connections ??= Connections();
         foreach (var id in _graphics.Keys.Except(counters.Graphics.Select(g => g.Id)).ToArray())
         {
             _graphics[id].Dispose();
             _graphics.Remove(id);
         }
-        return new(counters.Network.Select(n => connections.TryGetValue(n.Name, out var link)
-            ? link with { ReceiveBps = n.ReceiveBps, SendBps = n.SendBps } : n).ToArray(), counters.Graphics.Select(g =>
+        return new(Network.Read(counters.Network), counters.Graphics.Select(g =>
         {
             if (!_graphics.TryGetValue(g.Id, out var adapter))
             {

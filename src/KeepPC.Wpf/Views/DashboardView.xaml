@@ -71,7 +71,7 @@
         </local:TraceGraph.Style>
        </local:TraceGraph>
        <StackPanel ToolTip="{Binding Title}">
-        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Foreground="{DynamicResource Fg.Primary}" FontSize="{DynamicResource Font.Size.Button}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
+        <TextBlock Text="{Binding ShortTitle}" AutomationProperties.Name="{Binding Title}" FontWeight="SemiBold" Foreground="{DynamicResource Fg.Primary}" FontSize="{DynamicResource Font.Size.Button}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
         <TextBlock Text="{Binding DeviceLabel}" ToolTip="{Binding DeviceLabel}" TextWrapping="NoWrap">
          <TextBlock.Style>
           <Style TargetType="TextBlock" BasedOn="{StaticResource Monitor.Sub}">

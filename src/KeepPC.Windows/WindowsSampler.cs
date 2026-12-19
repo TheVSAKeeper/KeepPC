@@ -37,6 +37,7 @@ public static class WindowsSampler
         pdh.Add("search_wait", @"\Search Gatherer Projects(1~SystemIndex)\Waiting Documents");
         pdh.Add("search_inprog", @"\Search Gatherer Projects(1~SystemIndex)\Documents in Progress");
 
+        inventory.Network.Read([]);
         pdh.Collect();
         var previousTime = Stopwatch.GetTimestamp();
         byte[]? buffer = null;
