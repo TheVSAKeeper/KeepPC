@@ -28,7 +28,8 @@ public sealed record DeviceActivity(IReadOnlyList<NetworkActivity> Network, IRea
             for (int i = 0; i < Network.Count; i++)
             {
                 var adapter = Network[i];
-                if (adapter.External != true || adapter.Connected != true) continue;
+                if (adapter.External != true || adapter.Connected == false) continue;
+                if (adapter.Connected == null) return default;
                 found = true;
                 received += adapter.ReceiveBps;
                 sent += adapter.SendBps;
