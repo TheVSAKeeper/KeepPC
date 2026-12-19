@@ -16,7 +16,12 @@ public sealed record ProcessRow(string Name, string? Pid, double? Cpu, double? M
     public double MemoryBar { get; init; }
     public double IoBar { get; init; }
     public string? ExpandLabel => Group == null ? null : $"{(Expanded ? "Свернуть" : "Развернуть")} {(Pid == null ? "группу" : "окна")} {Name}";
-    public bool Heading => Memory == null;
+    public bool Relay { get; init; }
+    public bool Unattributed { get; init; }
+    public bool Heading => Memory == null && !Unattributed;
+    public string AccessibleName => Relay ? $"{Name}, посредник" : Name;
+    public string Hint => Relay ? $"{Name} пересылает данные других приложений. Его скорость показана отдельно и не входит в расчёт долей." :
+        Unattributed ? "Измеренный трафик, для которого не удалось определить процесс." : Name;
     public string? CpuText => Heading ? null : Cpu is null ? Metric.Number(null) : $"{Cpu:0.0} %";
     public ImageSource? Icon { get; init; }
     public IReadOnlyList<ProcessCell> Cells { get; init; } = [];

@@ -114,8 +114,9 @@ public sealed partial class ProcessesViewModel : ObservableObject
         Totals = ProcessTotals.From(point, entries);
         OnPropertyChanged(nameof(Totals));
         _entries = entries;
-        UpdateHeaders();
         _windows = windows;
+        _values = new(point, entries, _details, windows);
+        UpdateHeaders();
         _titles = titles ?? new Dictionary<int, string[]>();
         _time = point.CapturedAtUtc.LocalDateTime.ToString("HH:mm:ss");
         var before = (_selection.PinCount, _selection.Count, _selection.LiveCount);
@@ -161,7 +162,7 @@ public sealed partial class ProcessesViewModel : ObservableObject
     [RelayCommand]
     private void Sort(string key)
     {
-        _descending = key == _sort ? !_descending : key is "Cpu" or "Memory" or "Disk" or "Network" or "Io" or "Gpu" or "Power" or "Trend" or "Handles";
+        _descending = key == _sort ? !_descending : key is "Cpu" or "Memory" or "Disk" or "Network" or "NetworkReceive" or "NetworkSend" or "Io" or "Gpu" or "Power" or "Trend" or "Handles";
         _sort = key;
         SetProperty(ref _grouped, key == "Name", nameof(Grouped));
         SaveSort();
@@ -169,6 +170,13 @@ public sealed partial class ProcessesViewModel : ObservableObject
         UpdateHeaders();
         Refresh();
     }
+
+    private static string GroupName(ProcessLiveEntry entry) =>
+        entry.Traffic?.IsRelay == true ? $"relay:{entry.Name}" : entry.Name;
+
+    private bool ShowsNetwork => VisibleColumns.Any(c => c.Key is "Network" or "NetworkReceive" or "NetworkSend");
+    public string? NetworkNotice => !ShowsNetwork || _point == null ? null : _point.Devices.Traffic == null
+        ? "Для подробного учёта сети обновите и перезапустите сборщик KeepPC." : _point.Devices.Traffic.Limitation;
 
     private void Refresh()
     {
@@ -195,9 +203,10 @@ public sealed partial class ProcessesViewModel : ObservableObject
             if (PinnedOnly) found = pins.Length;
             filtered = PinnedOnly ? [] : filtered.Where(p => !_selection.Pinned(p)).ToArray();
         }
+        int afterPins = rows.Count;
         if (Grouped)
         {
-            foreach (var section in filtered.GroupBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
+            foreach (var section in filtered.GroupBy(GroupName, StringComparer.OrdinalIgnoreCase)
                 .GroupBy(g => g.Any(p => _windows.Contains(p.Pid))).OrderByDescending(g => g.Key))
             {
                 string title = section.Key ? "Приложения" : "Фоновые процессы";
@@ -206,12 +215,13 @@ public sealed partial class ProcessesViewModel : ObservableObject
                 foreach (var group in Ordered(groups))
                 {
                     rows.Add(Row(group));
-                    if (group.Length > 1 && _expanded.Contains(group[0].Name))
+                    if (group.Length > 1 && _expanded.Contains(GroupName(group[0])))
                         rows.AddRange(Ordered(group.Select(p => new[] { p })).Select(g => Row(g) with { Child = true }));
                 }
             }
         }
         else rows.AddRange(Ordered(filtered.Select(p => new[] { p })).Select(Row));
+        if (ShowsNetwork && !PinnedOnly) _values.InsertUnassigned(rows, afterPins, _sort, _descending, Grouped, query);
         double cpu = rows.Max(r => r.Cpu) ?? 0;
         double memory = rows.Max(r => r.Memory) ?? 0;
         double io = rows.Max(r => r.Io) ?? 0;
@@ -230,7 +240,7 @@ public sealed partial class ProcessesViewModel : ObservableObject
             var next = rows[i];
             if (!next.Heading)
             {
-                var cells = VisibleColumns.Select(c => Cell(c, next)).ToArray();
+                var cells = VisibleColumns.Select(c => _values.Cell(c, next)).ToArray();
                 next = next with { Cells = cells, Members = [] };
             }
             if (i == Rows.Count) Rows.Add(next);
@@ -252,7 +262,7 @@ public sealed partial class ProcessesViewModel : ObservableObject
             "Memory" => g.Sum(p => p.WorkingSetMb),
             "Pid" => g[0].Pid,
             "Name" => g[0].Name,
-            _ => Extra(_sort, g)
+            _ => _values.Extra(_sort, g)
         };
         var known = groups.OrderBy(g => Key(g) == null);
         return (_descending ? known.ThenByDescending(Key) : known.ThenBy(Key)).ThenBy(g => g[0].Pid);
@@ -268,7 +278,7 @@ public sealed partial class ProcessesViewModel : ObservableObject
     {
         var first = group[0];
         bool many = group.Length > 1;
-        string? expand = many ? first.Name : _titles.ContainsKey(first.Pid) ? $"window:{first.Pid}:{first.StartedAtUtc?.UtcTicks}" : null;
+        string? expand = many ? GroupName(first) : _titles.ContainsKey(first.Pid) ? $"window:{first.Pid}:{first.StartedAtUtc?.UtcTicks}" : null;
         bool expanded = expand != null && _expanded.Contains(expand);
         return new(many ? $"{first.Name} ({group.Length})" : first.Name, many ? null : first.Pid.ToString(),
             Cpu(group), group.Sum(p => p.WorkingSetMb), Io(group),
@@ -281,6 +291,7 @@ public sealed partial class ProcessesViewModel : ObservableObject
             StartedAtUtc = many ? null : first.StartedAtUtc,
             CanClose = !many && first.StartedAtUtc.HasValue && first.Pid != Environment.ProcessId && _windows.Contains(first.Pid),
             Members = group,
+            Relay = first.Traffic?.IsRelay == true,
             Icon = group.Select(p => Detail(p)?.Icon).FirstOrDefault(i => i != null)
         };
     }
@@ -289,8 +300,7 @@ public sealed partial class ProcessesViewModel : ObservableObject
     private IReadOnlyDictionary<int, ProcessDetail> _details = new Dictionary<int, ProcessDetail>();
     private HistoryPoint? _point;
     private bool _reading;
-    private double _diskTotal;
-    private double _networkTotal;
+    private ProcessValues _values = new(null, [], new Dictionary<int, ProcessDetail>(), new HashSet<int>());
     private readonly ISettingsStore? _settings;
     private readonly ProcessColumn[] _defaults;
     public IReadOnlyList<ProcessColumn> Columns { get; private set; }
@@ -403,6 +413,7 @@ public sealed partial class ProcessesViewModel : ObservableObject
         VisibleColumns = Columns.Where(c => c.Visible).ToArray();
         OnPropertyChanged(nameof(VisibleColumns));
         OnPropertyChanged(nameof(ShowActivityNotice));
+        OnPropertyChanged(nameof(NetworkNotice));
         OnPropertyChanged(nameof(TableWidth));
         OnPropertyChanged(nameof(DeviceSummary));
         if (_sort != "Name" && !VisibleColumns.Any(c => c.Key == _sort)) Sort("Name");
@@ -412,8 +423,7 @@ public sealed partial class ProcessesViewModel : ObservableObject
     private void UpdateHeaders()
     {
         OnPropertyChanged(nameof(DeviceSummary));
-        _diskTotal = _entries.Sum(e => e.DiskBytesPerSec ?? 0);
-        _networkTotal = _entries.Sum(e => e.NetworkBitsPerSec ?? 0);
+        OnPropertyChanged(nameof(NetworkNotice));
         foreach (var column in Columns)
         {
             column.Direction = Direction(column.Key);
@@ -426,65 +436,12 @@ public sealed partial class ProcessesViewModel : ObservableObject
                 "Gpu" => _point?.Devices.Graphics.Max(g => g.BusyPct) is double busy ? $"{busy:0.0}%" : "–",
                 "Disk" => Totals.Disk,
                 "Network" => Totals.Network,
+                "NetworkReceive" => Metric.Speed(_point?.Devices.ExternalNetwork.ReceiveBps),
+                "NetworkSend" => Metric.Speed(_point?.Devices.ExternalNetwork.SendBps),
                 _ => null
             };
         }
     }
 
     private ProcessDetail? Detail(ProcessLiveEntry entry) => _details.GetValueOrDefault(entry.Pid);
-
-    private object? Extra(string key, IReadOnlyList<ProcessLiveEntry> group)
-    {
-        var first = group[0];
-        var info = Detail(first);
-        double? Sum(Func<ProcessLiveEntry, double?> select)
-        {
-            double total = 0;
-            foreach (var entry in group)
-            {
-                if (select(entry) is not double amount) return null;
-                total += amount;
-            }
-            return total;
-        }
-        return key switch
-        {
-            "Handles" => ProcessLiveEntry.CountHandles(group),
-            "Type" => group.Any(p => _windows.Contains(p.Pid)) ? "Приложение" : "Фоновый процесс",
-            "Status" => group.All(p => Detail(p)?.Suspended == true) ? "Приостановлен" :
-                group.Any(p => Detail(p)?.Suspended == false) ? "Работает" : null,
-            "Publisher" => group.All(p => Detail(p)?.Publisher == info?.Publisher) ? info?.Publisher : null,
-            "Command" => group.Count == 1 ? info?.Command : null,
-            "Image" => info?.ImageName ?? first.Name,
-            "Isolation" => group.All(p => Detail(p)?.Isolation == info?.Isolation) ? info?.Isolation : null,
-            "Disk" => Sum(e => e.DiskBytesPerSec),
-            "Network" => Sum(e => e.NetworkBitsPerSec),
-            "Power" => Sum(e => Detail(e)?.Power),
-            "Trend" => Sum(e => Detail(e)?.Trend),
-            "Gpu" => group.Max(p => p.Gpu?.Busy),
-            "Engine" => group.MaxBy(p => p.Gpu?.Busy)?.Gpu?.Engine,
-            _ => null
-        };
-    }
-
-    private ProcessCell Cell(ProcessColumn column, ProcessRow row)
-    {
-        static string Percent(double? value, double total) => value.HasValue && total > 0 ? $"{100 * value / total:0.0}%" : "–";
-        var extra = Extra(column.Key, row.Members);
-        var number = extra as double?;
-        string? text = column.Key switch
-        {
-            "Pid" => row.Pid,
-            "Cpu" => row.CpuText,
-            "Memory" => column.Percent ? Percent(row.Memory, (_point?.Memory.TotalGb ?? 0) * 1024) : $"{row.Memory:N1}",
-            "Io" => ProcessRate.Bytes(row.Io * 1024),
-            "Disk" => column.Percent ? Percent(number, _diskTotal) : ProcessRate.Bytes(number),
-            "Network" => column.Percent ? Percent(number, _networkTotal) : Metric.Speed(number),
-            "Gpu" when number != null => $"{number:0.0}%",
-            "Power" or "Trend" when number != null => $"{number:N1} Мтакт/с",
-            _ => extra?.ToString()
-        };
-        var bar = column.Key switch { "Cpu" => row.CpuBar, "Memory" => row.MemoryBar, "Io" => row.IoBar, _ => 0 };
-        return new(column, text ?? "–", bar, column.Key);
-    }
 }

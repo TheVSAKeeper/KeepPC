@@ -25,6 +25,7 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
     [
         new("monitor", "waiting"), new("monitor", "overview"), new("monitor", "cpu-cards"), new("monitor", "sample-hint"), new("monitor", "leaders"), new("monitor", "network"),
         new("monitor", "total"), new("monitor", "graphics"), new("monitor", "disk"),
+        new("processes", "traffic"), new("processes", "traffic-role"), new("processes", "traffic-limited"),
         new("monitor", "leaders-menu"), new("monitor", "cpu-activity"), new("monitor", "cpu-menu"),
         new("monitor", "resource-list"), new("monitor", "resource-item"), new("monitor", "memory"), new("monitor", "cards"), new("monitor", "hover"), new("monitor", "cpu-hover"),
         new("monitor", "offline"), new("processes", "properties"), new("processes", "properties-paused"), new("processes", "properties-unavailable"), new("processes", "compact"), new("processes", "processes"), new("processes", "expanded"), new("processes", "flat"), new("processes", "columns"), new("processes", "resources"), new("processes", "older-collector"), new("processes", "handles"), new("processes", "pinned"), new("processes", "compare"), new("processes", "comparison-replace"), new("processes", "comparison-waiting"), new("processes", "differences"), new("processes", "comparison-options"), new("comparison", "empty-comparison"), new("settings", "appearance"),
@@ -115,6 +116,21 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
         {
             var point = _report.Samples[^1];
             var entries = point.TopMemory.Concat(point.TopCpu).Concat(point.TopIo).DistinctBy(p => p.Pid).ToArray();
+            if (item.Name.StartsWith("traffic", StringComparison.Ordinal))
+            {
+                foreach (var column in shell.Processes.Columns)
+                    column.Visible = column.Key is "Network" or "NetworkReceive" or "NetworkSend";
+                shell.Processes.SortCommand.Execute("NetworkReceive");
+                if (item.Name == "traffic-limited")
+                {
+                    point = point with { Devices = point.Devices with { Traffic = new(Core.NetworkSource.AdministratorRequired, null) } };
+                    entries = entries.Select(p => p with
+                    {
+                        NetworkBitsPerSec = p.NetworkBitsPerSec,
+                        Traffic = new(null, null, p.Traffic?.Role ?? Core.NetworkRole.None)
+                    }).ToArray();
+                }
+            }
             if (item.Name is "properties" or "properties-paused" or "properties-unavailable")
             {
                 var entry = (entries.FirstOrDefault() ?? new KeepPC.Core.ProcessLiveEntry(40000, 0, "Studio", "", false, 0, 0, 0, null, 0, 0, 0, 0, 0)) with { StartedAtUtc = point.CapturedAtUtc.AddMinutes(-2), ParentName = "Explorer", ParentPid = 100, ParentAlive = true };
@@ -161,6 +177,22 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
             var page = shell.Processes;
             var windows = entries.Take(2).ToDictionary(e => e.Pid, e => new[] { $"Project.txt – {e.Name}", $"Notes.txt – {e.Name}" });
             page.Display(entries, point, windows.Keys.ToHashSet(), details, windows, missingActivity: item.Name == "older-collector");
+            if (item.Name == "traffic-role")
+            {
+                await context.SettleAsync();
+                var view = (Views.ProcessesView)(ViewCapture.Find(window, "ProcessPage") ?? throw new InvalidOperationException("ProcessPage"));
+                var entry = entries.FirstOrDefault(e => e.Traffic?.IsRelay == true) ?? entries.FirstOrDefault()
+                    ?? new Core.ProcessLiveEntry(40000, 0, "Test", "", false, 0, 0, 0, null, 0, 0, 0, 0, 0);
+                var menu = new ContextMenu { PlacementTarget = view };
+                view.FillRoleChoices(menu.Items, entry);
+                menu.IsOpen = true;
+                try
+                {
+                    await context.SettleAsync();
+                    return context.Save(window, menu, new Point(90, 195), item.Name);
+                }
+                finally { menu.IsOpen = false; page.ResetColumns(); }
+            }
             if (item.Name == "expanded" && page.Rows.FirstOrDefault(row => row.Pid != null && row.Group != null)?.Group is { } group)
                 page.ExpandCommand.Execute(group);
             if (item.Name is "pinned" or "compare" or "differences" or "comparison-options" or "comparison-waiting" or "comparison-replace")
@@ -308,7 +340,7 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
             foreach (var row in page.Rows.Where(row => row.Pinned).ToArray()) page.PinCommand.Execute(row);
             page.Grouped = true;
         }
-        if (item.Name == "handles") shell.Processes.ResetColumns();
+        if (item.Name is "handles" or "traffic" or "traffic-limited") shell.Processes.ResetColumns();
         if (item.Name is "resources" or "older-collector")
             foreach (var column in shell.Processes.Columns) column.Visible = column.DefaultVisible;
         if (item.Name == "flat") shell.Processes.SortCommand.Execute("Name");

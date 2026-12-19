@@ -57,6 +57,8 @@ internal sealed record ProcessProfile(string? Path, string? Isolation, ProcessDe
         new("Частная память", $"{entry.PrivateMemoryMb:N1} МБ"),
         new("Диск", entry.DiskBytesPerSec.HasValue ? ProcessRate.Bytes(entry.DiskBytesPerSec) : missing),
         new("Сеть", entry.NetworkBitsPerSec.HasValue ? Metric.Speed(entry.NetworkBitsPerSec) : missing),
+        new("Приём", entry.Traffic?.ReceiveBitsPerSec is double rx ? Metric.Speed(rx) : missing),
+        new("Отправка", entry.Traffic?.SendBitsPerSec is double tx ? Metric.Speed(tx) : missing),
         new("Видеокарта", entry.Gpu is { } gpu ? $"{gpu.Busy:0.0} %" : missing),
         new("Потоки", entry.Threads.ToString("N0")),
         new("Дескрипторы", entry.Handles?.ToString("N0") ?? missing),

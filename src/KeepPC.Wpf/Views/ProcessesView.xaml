@@ -1,4 +1,4 @@
-<UserControl x:Class="KeepPC.Wpf.Views.ProcessesView"
+<UserControl x:Class="KeepPC.Wpf.Views.ProcessesView" x:Name="ProcessPage"
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
  xmlns:component="clr-namespace:System.ComponentModel;assembly=System.ComponentModel.TypeConverter"
  xmlns:ks="https://schemas.keepshell.dev/wpf"
@@ -61,6 +61,16 @@
              Visibility="{Binding ShowActivityNotice, Converter={StaticResource Show}}"
              Foreground="{DynamicResource State.WarningText}" AutomationProperties.LiveSetting="Polite"
              Text="Для столбцов «Состояние», «Активность ЦП» и «Тенденция» нужна новая версия сборщика. Обновите и перезапустите сборщик KeepPC."/>
+  <TextBlock DockPanel.Dock="Top" Margin="0,0,0,8" TextWrapping="Wrap" Text="{Binding NetworkNotice}"
+             Foreground="{DynamicResource State.WarningText}" AutomationProperties.LiveSetting="Polite">
+   <TextBlock.Style>
+    <Style TargetType="TextBlock">
+     <Style.Triggers>
+      <DataTrigger Binding="{Binding NetworkNotice}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+     </Style.Triggers>
+    </Style>
+   </TextBlock.Style>
+  </TextBlock>
   <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
   <DockPanel Width="{Binding TableWidth}">
    <DockPanel.Style>
@@ -163,7 +173,7 @@
     <Style TargetType="ListBoxItem" BasedOn="{StaticResource Monitor.Row}">
      <Setter Property="MinHeight" Value="0"/>
      <Setter Property="Padding" Value="0"/>
-     <Setter Property="AutomationProperties.Name" Value="{Binding Name}"/>
+     <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}"/>
      <Setter Property="AutomationProperties.HelpText" Value="{Binding Pid, TargetNullValue=''}"/>
     </Style>
    </ListBox.ItemContainerStyle>
@@ -211,7 +221,11 @@
         <Path x:Name="Fallback" Stroke="{DynamicResource Fg.Secondary}" Stretch="Uniform" Data="M1,3 H17 V15 H1 Z M1,6 H17" StrokeThickness="1.5" Visibility="Collapsed"/>
         <Image Source="{Binding Icon}" RenderOptions.BitmapScalingMode="HighQuality"/>
        </Grid>
-       <TextBlock x:Name="NameText" FontWeight="Medium" Text="{Binding Name}" ToolTip="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Fg.Primary}" Margin="5,0"/>
+       <StackPanel VerticalAlignment="Center" ToolTip="{Binding Hint}">
+        <TextBlock x:Name="NameText" FontWeight="Medium" Text="{Binding Name}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Fg.Primary}" Margin="5,0"/>
+        <TextBlock Text="Посредник" Visibility="{Binding Relay, Converter={StaticResource Show}}" Margin="5,0,0,2"
+                   FontSize="{DynamicResource Font.Size.XS}" FontWeight="SemiBold" Foreground="{DynamicResource Accent.Text}"/>
+       </StackPanel>
       </DockPanel>
      </Grid>
      <DataTemplate.Triggers>
@@ -236,6 +250,11 @@
        <Setter TargetName="NameText" Property="FontWeight" Value="Bold"/>
       </DataTrigger>
       <DataTrigger Binding="{Binding Child}" Value="True"><Setter TargetName="Identity" Property="Margin" Value="38,0,0,0"/></DataTrigger>
+      <DataTrigger Binding="{Binding Unattributed}" Value="True">
+       <Setter TargetName="IconBox" Property="Visibility" Value="Collapsed"/>
+       <Setter TargetName="NameText" Property="TextWrapping" Value="Wrap"/>
+       <Setter TargetName="NameText" Property="Foreground" Value="{DynamicResource Fg.Secondary}"/>
+      </DataTrigger>
       <DataTrigger Binding="{Binding DataContext.Preferences.CompactProcesses, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
        <Setter TargetName="RowGrid" Property="MinHeight" Value="21"/>
        <Setter TargetName="Expand" Property="MinHeight" Value="18"/>

@@ -6,7 +6,10 @@ using System.Windows;
 using System.Windows.Controls;
 using static KeepPC.Wpf.Views.MenuChoices;
 using KeepPC.Wpf.ViewModels;
+using KeepPC.Core;
+using KeepPC.Windows;
 using KeepShell.Bootstrap;
+using KeepShell.ViewModels;
 
 namespace KeepPC.Wpf.Views;
 
@@ -116,11 +119,41 @@ public partial class ProcessesView : UserControl, IView<ProcessesViewModel>
             Command = page.MarkCommand,
             CommandParameter = row
         });
+        if (sample.Entry.Pid > 4 && sample.Entry.StartedAtUtc.HasValue)
+        {
+            var role = new MenuItem { Header = "Роль в сети", ToolTip = "Выбор сохранится для всех запусков этого файла." };
+            FillRoleChoices(role.Items, sample.Entry);
+            menu.Items.Add(role);
+        }
         if (!row.CanClose) return;
         menu.Items.Add(new Separator());
         var close = new MenuItem { Header = "Закрыть окно…", ToolTip = "Как нажатие крестика в главном окне приложения" };
         close.Click += (_, _) => RequestClose(row);
         menu.Items.Add(close);
+    }
+
+    internal void FillRoleChoices(ItemCollection choices, ProcessLiveEntry entry)
+    {
+        var current = entry.Traffic?.Role is NetworkRole.ManualRelay or NetworkRole.ManualApplication
+            ? entry.Traffic.Role : NetworkRole.None;
+        void Option(string title, NetworkRole role) => choices.Add(Choice(title, current == role, selected =>
+        {
+            if (selected && role != current) _ = SaveRoleAsync(entry, role);
+        }));
+        Option("Определять автоматически", NetworkRole.None);
+        Option("Посредник", NetworkRole.ManualRelay);
+        Option("Приложение", NetworkRole.ManualApplication);
+    }
+
+    private async Task SaveRoleAsync(ProcessLiveEntry entry, NetworkRole role)
+    {
+        if (entry.StartedAtUtc is not { } started || Window.GetWindow(this)?.DataContext is not MonitorShellViewModel shell) return;
+        try
+        {
+            await Task.Run(() => NetworkRules.Set(entry.Pid, started, role));
+            shell.Toasts.Show($"Роль {entry.Name} сохранена. Изменение появится в следующем замере.");
+        }
+        catch (InvalidOperationException ex) { shell.Toasts.Show(ex.Message, StatusSeverity.Error); }
     }
 
     private void RequestClose(ProcessRow row)
