@@ -170,7 +170,7 @@ public sealed partial class ProcessComparison : ObservableObject
         }
         if (_frames.Count > 0 && point.Sequence == _frames[^1].Sequence) _frames.RemoveAt(_frames.Count - 1);
         _frames.RemoveAll(f => point.CapturedAtUtc - f.Time > TimeSpan.FromMinutes(1));
-        _networkLimitation = NetworkBreakdown.Limitation(point);
+        _networkLimitation = point.NetworkNotice;
         _frames.Add(new(point.Sequence, point.CapturedAtUtc, Measures.Select(m => entries.Select(m.Read).ToArray()).ToArray()));
         Render();
     }

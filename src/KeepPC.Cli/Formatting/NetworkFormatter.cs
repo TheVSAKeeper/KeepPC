@@ -7,10 +7,10 @@ internal static class NetworkFormatter
 {
     internal static string Format(HistoryPoint point)
     {
-        if (point.Devices.Traffic == null && point.NetworkProcesses.Count == 0 && point.TopNetwork.Count != 0)
-            return $"  В этом замере доступен только рейтинг сети без разбивки по направлениям.{Environment.NewLine}" +
-                Format(NetworkProcess.Measured(point.TopNetwork), point.Devices);
-        return Format(point.NetworkProcesses, point.Devices);
+        var rows = point.NetworkProcesses;
+        if (point.Devices.Traffic == null && rows.Count == 0 && point.TopNetwork.Count != 0)
+            rows = NetworkProcess.Measured(point.TopNetwork);
+        return Format(rows, point.Devices, notice: point.NetworkNotice);
     }
 
     private static string Value(double? bps) => bps?.ToString("0.#") ?? "н/д";
@@ -18,7 +18,8 @@ internal static class NetworkFormatter
     private static string Rates(double? rx, double? tx, double? total) =>
         $"RX={Value(rx)} TX={Value(tx)} Σ={Value(total)} bit/s";
 
-    internal static string Format(IReadOnlyList<NetworkProcess> rows, DeviceActivity? devices = null, NetworkAccounting? traffic = null)
+    internal static string Format(IReadOnlyList<NetworkProcess> rows, DeviceActivity? devices = null,
+        NetworkAccounting? traffic = null, string? notice = null)
     {
         var text = new StringBuilder();
         if (devices is { Network.Count: > 0 })
@@ -26,10 +27,11 @@ internal static class NetworkFormatter
             var external = devices.ExternalNetwork;
             text.AppendLine($"  Внешняя сеть {Rates(external.ReceiveBps, external.SendBps, external.TotalBps)}");
             foreach (var net in devices.Network)
-                text.AppendLine($"  {net.Name} {Rates(net.ReceiveBps, net.SendBps, net.ReceiveBps + net.SendBps)}");
+                if (net.Connected != false)
+                    text.AppendLine($"  {net.Name} {Rates(net.ReceiveBps, net.SendBps, net.ReceiveBps + net.SendBps)}");
         }
         traffic ??= devices?.Traffic;
-        if (traffic?.Limitation is { } note) text.AppendLine($"  {note}");
+        if ((notice ?? traffic?.Limitation) is { } note) text.AppendLine($"  {note}");
         void WriteProcess(string kind, NetworkProcess process)
         {
             var rate = Rates(process.Traffic?.ReceiveBitsPerSec, process.Traffic?.SendBitsPerSec, process.NetworkBitsPerSec);

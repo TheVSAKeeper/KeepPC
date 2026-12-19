@@ -351,7 +351,8 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
             _ => point.TopCpu
         };
         if (entries.Count > _leaderCount) entries = entries.Take(_leaderCount).ToArray();
-        EmptyLeaders = entries.Count == 0 ? "Нет данных за этот замер" : "Нет активности";
+        EmptyLeaders = entries.Count > 0 ? "Нет активности" :
+            Network?.HasDetails == true ? "Нет данных о приложениях" : "Нет данных за этот замер";
         _leaders.Update(metric.Kind switch
         {
             ResourceKind.Memory => entries.Where(p => p.PrivateMemoryMb > 0).Select(p => new Leader(p, $"{p.PrivateMemoryMb:N1} МБ")),

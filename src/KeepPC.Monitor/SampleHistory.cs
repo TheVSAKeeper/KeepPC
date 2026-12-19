@@ -17,6 +17,12 @@ public sealed record HistoryPoint(long Sequence, DateTimeOffset CapturedAtUtc, T
     public IReadOnlyDictionary<string, ProcessLiveEntry[]> TopGraphics { get; init; } = new Dictionary<string, ProcessLiveEntry[]>();
     public DeviceActivity Devices { get; init; } = new([], []);
     public IReadOnlyList<string> PeakMetrics { get; init; } = [];
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? NetworkNotice => IsRestored ? "После обновления сохранены только общие показатели." :
+        Devices.Traffic != null ? Devices.Traffic.Limitation :
+        TopNetwork.Count > 0 ? "Доступен только рейтинг сети без разбивки по направлениям. Обновите и перезапустите сборщик KeepPC." :
+        "Для подробного учёта сети обновите и перезапустите сборщик KeepPC.";
 }
 
 public sealed record HistoryReport(int Version, Guid SessionId, long LastSequence,

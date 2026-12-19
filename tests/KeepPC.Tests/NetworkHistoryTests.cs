@@ -79,6 +79,31 @@ public sealed class NetworkHistoryTests
     }
 
     [Test]
+    public async Task HistoryTextExplainsRestoredSamplesAndHidesOnlyDisconnectedAdapters()
+    {
+        var point = ShellTests.Report(Guid.NewGuid(), 1).Samples.Single() with
+        {
+            IsRestored = true,
+            Devices = new([
+                new("LAN", 24, 0, true) { External = true },
+                new("Unknown", null, null),
+                new("Disconnected", null, null, false) { External = true }
+            ], []) { Traffic = new(NetworkSource.Events, NetworkTraffic.Idle) }
+        };
+        var text = NetworkFormatter.Format(point);
+        await Assert.That(text).Contains("только общие показатели");
+        await Assert.That(text).Contains("LAN RX=24 TX=0");
+        await Assert.That(text).Contains("Unknown RX=н/д");
+        await Assert.That(text).DoesNotContain("Disconnected");
+        await Assert.That(text).Contains(point.NetworkNotice!);
+        var report = ShellTests.Report(Guid.NewGuid(), 1) with { Samples = [point] };
+        using var json = JsonDocument.Parse(ConsoleFormatter.ToJson(report));
+        var record = json.RootElement.GetProperty("Samples")[0];
+        await Assert.That(record.GetProperty("Devices").GetProperty("Network").GetArrayLength()).IsEqualTo(3);
+        await Assert.That(record.TryGetProperty("NetworkNotice", out _)).IsFalse();
+    }
+
+    [Test]
     public async Task AllActiveApplicationsRemainAvailableBeyondRankingAndAcrossPipe()
     {
         var history = new SampleHistory(TimeSpan.FromSeconds(1), TimeSpan.FromMinutes(5), TimeProvider.System);

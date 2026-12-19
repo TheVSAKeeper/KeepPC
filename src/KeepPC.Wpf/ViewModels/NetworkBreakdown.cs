@@ -37,18 +37,13 @@ public sealed class NetworkBreakdown : ObservableObject
     public bool HasRelays => Relays.Count > 0;
     public bool HasDetails => _processes.Count > 0 || Unattributed != null;
 
-    internal static string? Limitation(HistoryPoint point) =>
-        point.IsRestored ? "После обновления сохранены только общие показатели." :
-        point.Devices.Traffic == null ? "Для подробного учёта сети обновите и перезапустите сборщик KeepPC." :
-        point.Devices.Traffic.Limitation;
-
     internal NetworkBreakdown(HistoryPoint point) => Update(point);
 
     internal void Update(HistoryPoint point)
     {
         bool hadRelays = HasRelays, hadDetails = HasDetails;
         _processes = point.NetworkProcesses;
-        SetProperty(ref _notice, Limitation(point), nameof(Notice));
+        SetProperty(ref _notice, point.NetworkNotice, nameof(Notice));
         SetProperty(ref _unattributed, point.Devices.Traffic?.Unattributed is { TotalBitsPerSec: > 0 } unknown
             ? new NetworkReading("Не распределено", null, unknown.TotalBitsPerSec, unknown) : null, nameof(Unattributed));
         _relays.Update(_processes.Where(p => p.Traffic?.IsRelay == true).Select(NetworkReading.From));

@@ -105,6 +105,7 @@ public sealed class NetworkDashboardTests
         };
         page.Display(report with { Samples = [first, next] });
         await Assert.That(page.Network!.HasRelays).IsTrue();
+        await Assert.That(page.EmptyLeaders).IsEqualTo("Нет данных о приложениях");
         await Assert.That(page.Network.Notice).IsNull();
         page.HoldLeaders(false);
         await Assert.That(page.Network!.HasDetails).IsFalse();
