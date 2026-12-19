@@ -22,7 +22,6 @@
     <AssemblyMetadata Include="KeepShellThreePartReleaseVersions" Value="true" />
     <AssemblyMetadata Include="KeepShellUpdateKind" Value="Directory" Condition="'$(PublishSingleFile)' == 'true'" />
     <AssemblyMetadata Include="KeepShellSelfContained" Value="$(SelfContained)" />
-    <PackageReference Include="Microsoft.Diagnostics.Tracing.TraceEvent" PrivateAssets="compile" />
     <PackageReference Include="KeepShell.Updates" />
     <PackageReference Include="KeepShell.Updates.Wpf" />
     <InternalsVisibleTo Include="KeepPC.Tests" />

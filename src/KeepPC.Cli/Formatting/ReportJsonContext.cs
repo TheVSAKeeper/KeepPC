@@ -21,4 +21,5 @@ internal sealed record MonitorSummary(long Samples, TimeSpan Elapsed, TimeSpan C
 [JsonSerializable(typeof(ServicesReport))]
 [JsonSerializable(typeof(MonitorSummary))]
 [JsonSerializable(typeof(HistoryReport))]
+[JsonSerializable(typeof(KeepPC.Windows.ProcessorMeasurement))]
 internal sealed partial class ReportJsonContext : JsonSerializerContext;

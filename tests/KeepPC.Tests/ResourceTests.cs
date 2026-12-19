@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using KeepPC.Core;
+using KeepPC.Windows;
 using KeepPC.Wpf;
 using KeepPC.Wpf.ViewModels;
 using static KeepPC.Tests.ShellTests;
@@ -63,11 +64,11 @@ public sealed class ResourceTests
     public async Task ProcessorProbeOnlyReclaimsReleasedSessionNames()
     {
         string name = $"KeepPC-tests-{Guid.NewGuid():N}";
-        static Task<ProcessorActivity> MeasureAsync() => Task.FromResult(new ProcessorActivity("ok"));
-        var competing = await ProcessorProbe.RunExclusiveAsync(name, () => ProcessorProbe.RunExclusiveAsync(name, MeasureAsync));
-        await Assert.That(competing.Caption).IsNotEqualTo("ok");
-        var next = await ProcessorProbe.RunExclusiveAsync(name, MeasureAsync);
-        await Assert.That(next.Caption).IsEqualTo("ok");
+        static Task<ProcessorMeasurement> MeasureAsync() => Task.FromResult(new ProcessorMeasurement(0, 0, null, null, []));
+        var competing = await ProcessorTrace.RunExclusiveAsync(name, 0, () => ProcessorTrace.RunExclusiveAsync(name, 0, MeasureAsync));
+        await Assert.That(competing.Unavailable).IsNotNull();
+        var next = await ProcessorTrace.RunExclusiveAsync(name, 0, MeasureAsync);
+        await Assert.That(next.Unavailable).IsNull();
     }
 
     [Test]

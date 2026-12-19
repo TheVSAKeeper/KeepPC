@@ -67,15 +67,6 @@
         "resolved": "5.6.0",
         "contentHash": "Kcobt3pnOdO0A+6CKiMHZdTEluJpsfxiV20axtZdmfBQnDmiWTKPJADlgAfdTuKNAnVarrkJa0UEGwuOo91muw=="
       },
-      "Microsoft.Diagnostics.Tracing.TraceEvent": {
-        "type": "Direct",
-        "requested": "[3.1.21, )",
-        "resolved": "3.1.21",
-        "contentHash": "/OrJFKaojSR6TkUKtwh8/qA9XWNtxLrXMqvEb89dBSKCWjaGVTbKMYodIUgF5deCEtmd6GXuRerciXGl5bhZ7Q==",
-        "dependencies": {
-          "Microsoft.Diagnostics.NETCore.Client": "0.2.510501"
-        }
-      },
       "Microsoft.Extensions.DependencyInjection": {
         "type": "Direct",
         "requested": "[11.0.1, )",
@@ -115,14 +106,6 @@
         "contentHash": "xehG2J/Ljfa6NxlKCqvDxnxUMrApR0xSLGaoaFSVN531jF+WNZNAaUvE9qkxOHKZ+jpH4gUnb2sC3qNcpAGVkA==",
         "dependencies": {
           "MahApps.Metro.IconPacks.Core": "6.2.1"
-        }
-      },
-      "Microsoft.Diagnostics.NETCore.Client": {
-        "type": "Transitive",
-        "resolved": "0.2.510501",
-        "contentHash": "juoqJYMDs+lRrrZyOkXXMImJHneCF23cuvO4waFRd2Ds7j+ZuGIPbJm0Y/zz34BdeaGiiwGWraMUlln05W1PCQ==",
-        "dependencies": {
-          "Microsoft.Extensions.Logging": "6.0.0"
         }
       },
       "Microsoft.Extensions.Configuration": {
@@ -213,8 +196,8 @@
       "keeppc.monitor": {
         "type": "Project",
         "dependencies": {
-          "KeepPC.Core": "[1.2.1, )",
-          "KeepPC.Windows": "[1.2.1, )"
+          "KeepPC.Core": "[1.3.1, )",
+          "KeepPC.Windows": "[1.3.1, )"
         }
       },
       "keeppc.updates": {
@@ -226,7 +209,7 @@
       "keeppc.windows": {
         "type": "Project",
         "dependencies": {
-          "KeepPC.Core": "[1.2.1, )"
+          "KeepPC.Core": "[1.3.1, )"
         }
       }
     },

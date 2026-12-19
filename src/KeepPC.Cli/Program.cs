@@ -25,6 +25,8 @@ public static class Program
             {
                 case "update":
                     return await UpdateCommand.RunAsync(args, asJson).ConfigureAwait(false);
+                case "cpu":
+                    return await ProcessorCommand.RunAsync(args, asJson).ConfigureAwait(false);
                 case "monitor":
                 case "history":
                 case "explain":
@@ -152,6 +154,7 @@ public static class Program
               update status|check|install [--json]             Inspect, check or install KeepPC updates
               boot-check [--after <timestamp> --save <path>]    Post-logon diagnostics, JSON; saves first qualifying full boot
               monitor [--seconds 5] [--minutes 15] [--samples N] [--json]    Collect in memory until Ctrl+C or N samples
+              cpu --number N [--json]                           Top processes on logical CPU N (zero-based), one second
               history [--last 5m] [--sample session/number] [--pid N] [--top 3] [--json]      Read intervals from the current session
               explain [--last 5m] [--pid N] [--top 3] [--json]      Inspect CPU, physical disk and process I/O peaks
               snapshot [--seconds 3] [--json] [--save <file>]   Full system snapshot + anomaly list
