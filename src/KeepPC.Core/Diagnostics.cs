@@ -48,8 +48,9 @@ public static class Diagnostics
             }
         }
 
-        foreach (var d in disks.Where(d => d.WriteMbPerSec >= 30.0 || d.QueueLength >= 4.0))
+        foreach (var d in disks)
         {
+            if (d.WriteMbPerSec is not >= 30.0 && d.QueueLength is not >= 4.0) continue;
             items.Add(new AnomalyItem(
                 d.WriteMbPerSec >= 80.0 ? AnomalySeverity.Critical : AnomalySeverity.Warning,
                 "DiskIO",
@@ -57,8 +58,25 @@ public static class Diagnostics
             { Subject = d.Name });
         }
 
-        foreach (var p in processes.Where(p => p.TotalWriteGb >= 50.0 || p.WriteRate >= 10_240.0).OrderByDescending(p => p.WriteRate).Take(5))
+        Span<int> writers = stackalloc int[5];
+        Span<int> memoryOutliers = stackalloc int[3];
+        int writerCount = 0, memoryCount = 0;
+        List<string>? heavySpinners = null;
+        double spinnerThreshold = 100.0 / Math.Max(1, cpu.LogicalProcessors) * 0.9;
+        for (int i = 0; i < processes.Count; i++)
         {
+            var p = processes[i];
+            if (p.TotalWriteGb >= 50.0 || p.WriteRate >= 10_240.0)
+                writerCount = RankWriter(processes, writers, writerCount, i);
+            if (memoryCount < memoryOutliers.Length && p.PrivateMemoryMb >= 2048.0 && p.PrivateMemoryMb >= p.WorkingSetMb * 2.0)
+                memoryOutliers[memoryCount++] = i;
+            if (p.CpuRate >= spinnerThreshold && p.Threads <= 8 && p.PrivateMemoryMb >= 512.0)
+                (heavySpinners ??= []).Add($"{p.Name}({p.Pid})");
+        }
+
+        foreach (int index in writers[..writerCount])
+        {
+            var p = processes[index];
             items.Add(new AnomalyItem(
                 p.TotalWriteGb >= 200.0 || p.WriteRate >= 25_600.0 ? AnomalySeverity.Critical : AnomalySeverity.Warning,
                 "ProcessWrite",
@@ -75,8 +93,9 @@ public static class Diagnostics
             { Subject = "machine" });
         }
 
-        foreach (var p in processes.Where(p => p.PrivateMemoryMb >= 2048.0 && p.PrivateMemoryMb >= p.WorkingSetMb * 2.0).Take(3))
+        foreach (int index in memoryOutliers[..memoryCount])
         {
+            var p = processes[index];
             items.Add(new AnomalyItem(
                 AnomalySeverity.Warning,
                 "Memory",
@@ -84,14 +103,12 @@ public static class Diagnostics
             { Subject = $"{p.Name}/{p.Pid}/{p.StartedAtUtc?.UtcTicks}" });
         }
 
-        var oneCore = 100.0 / Math.Max(1, cpu.LogicalProcessors);
-        var heavySpinners = processes.Where(p => p.CpuRate >= oneCore * 0.9 && p.Threads <= 8 && p.PrivateMemoryMb >= 512.0).ToList();
-        if (heavySpinners.Count > 0)
+        if (heavySpinners != null)
         {
             items.Add(new AnomalyItem(
                 AnomalySeverity.Warning,
                 "CpuSpinner",
-                $"Процессы с загрузкой ~1 ядра и >512 МБ RAM: {string.Join(", ", heavySpinners.Select(p => $"{p.Name}({p.Pid})"))}")
+                $"Процессы с загрузкой ~1 ядра и >512 МБ RAM: {string.Join(", ", heavySpinners)}")
             { Subject = "machine" });
         }
 
@@ -101,5 +118,19 @@ public static class Diagnostics
         }
 
         return items;
+    }
+
+    private static int RankWriter<T>(IReadOnlyList<T> processes, Span<int> writers, int count, int index)
+        where T : IProcessDiagnostics
+    {
+        double? rate = processes[index].WriteRate;
+        int position = count;
+        while (position > 0 && Nullable.Compare(rate, processes[writers[position - 1]].WriteRate) > 0)
+        {
+            if (position < writers.Length) writers[position] = writers[position - 1];
+            position--;
+        }
+        if (position < writers.Length) writers[position] = index;
+        return Math.Min(count + 1, writers.Length);
     }
 }

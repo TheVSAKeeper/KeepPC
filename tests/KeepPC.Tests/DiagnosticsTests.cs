@@ -59,6 +59,31 @@ public sealed class DiagnosticsTests
     }
 
     [Test]
+    [Arguments(2, "2,3,1,4,5")]
+    [Arguments(6, "6,2,3,4,5")]
+    public async Task ProcessWarningsKeepPriorityAndInputOrderForTies(int measured, string expectedWriters)
+    {
+        var rows = Enumerable.Range(1, 7).Select(pid =>
+            new ProcessLiveEntry(pid, 0, "app", "", true, 12, 1024, 2048, 1, pid == 4 ? 9 : 8,
+                0, pid == 6 ? 26_000 : 10_240, null, 50)
+            {
+                HasWriteRate = pid >= 2 && pid <= measured + 1,
+                HasCpuRate = pid >= 4
+            }).ToArray();
+        var warnings = Diagnostics.EvaluateSnapshotAnomalies(new(0, 40, null, 8), new(16, 13, 3, 0, 0, null, null),
+            [], [new("disk", null, null, 4, null), new("idle", null, double.NaN, null, null)], rows);
+
+        await Assert.That(warnings.Select(a => a.Category).SequenceEqual(
+            ["DiskIO", "ProcessWrite", "ProcessWrite", "ProcessWrite", "ProcessWrite", "ProcessWrite",
+                "CpuCounter", "Memory", "Memory", "Memory", "CpuSpinner", "Memory"])).IsTrue();
+        await Assert.That(warnings.Skip(1).Take(5).Select(a => a.Subject)
+            .SequenceEqual(expectedWriters.Split(',').Select(pid => $"app/{pid}/"))).IsTrue();
+        await Assert.That(warnings[1].Severity).IsEqualTo(measured == 6 ? AnomalySeverity.Critical : AnomalySeverity.Warning);
+        await Assert.That(warnings.Skip(7).Take(3).Select(a => a.Subject).SequenceEqual(["app/1/", "app/2/", "app/3/"])).IsTrue();
+        await Assert.That(warnings[10].Summary.EndsWith("app(5), app(6), app(7)", StringComparison.Ordinal)).IsTrue();
+    }
+
+    [Test]
     public async Task SnapshotAndDiff()
     {
         var cpu = new CpuSummary(16, 91, 4201, 32);
