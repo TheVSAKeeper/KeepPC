@@ -112,7 +112,47 @@ public sealed class HistoryContinuityTests
     }
 
     [Test]
-    public async Task OlderCollectorReceivesOriginalQueryAfterRejectingTheExtension()
+    [Arguments(0, 0)]
+    [Arguments(2, 10)]
+    [Arguments(1, 99)]
+    public async Task CollectorPeaksMatchTheFilteredHistory(int seconds, int pid)
+    {
+        var clock = new Clock();
+        var history = new SampleHistory(Period, Retention, clock);
+        for (int i = 0; i < 4; i++)
+        {
+            clock.Seconds = i;
+            var sample = Sample(DateTimeOffset.UnixEpoch.AddSeconds(i), 1);
+            var row = sample.Processes[0] with { CpuPct = i, HasCpuRate = true };
+            history.Append(sample with { Processes = [row, row with { Pid = 20, CpuPct = 5 - i }] });
+        }
+        var query = new HistoryQuery(seconds, 1, pid);
+        var host = new MonitorSession($"KeepPC-tests-{Guid.NewGuid():N}");
+        using var stop = new CancellationTokenSource();
+        var server = host.ServeAsync(history, stop.Token);
+        try
+        {
+            var expected = (await host.ReadAsync(query, stop.Token)).Peaks();
+            var actual = await host.ReadPeaksAsync(query, stop.Token);
+            var format = HistoryJsonContext.Default.HistoryReport;
+            await Assert.That(JsonSerializer.Serialize(actual, format)).IsEqualTo(JsonSerializer.Serialize(expected, format));
+            await Assert.That(actual.LatestProcesses).IsNull();
+            await Assert.That(actual.WindowActivity).IsNull();
+            clock.Seconds += 10;
+            await Assert.That((await host.ReadPeaksAsync(query, stop.Token)).Samples).IsEmpty();
+        }
+        finally
+        {
+            await stop.CancelAsync();
+            try { await server; }
+            catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
+        }
+    }
+
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task OlderCollectorReceivesOriginalQueryAfterRejectingTheExtension(bool peaks)
     {
         string name = $"KeepPC-tests-{Guid.NewGuid():N}";
         using var owner = new Mutex(false, name);
@@ -143,9 +183,11 @@ public sealed class HistoryContinuityTests
         try
         {
             var server = ServeOlderCollectorAsync();
-            var client = host.ReadSampleAsync(query, full.SampleKey(1), stop.Token);
+            var client = peaks ? host.ReadPeaksAsync(query, stop.Token) : host.ReadSampleAsync(query, full.SampleKey(1), stop.Token);
             await server;
-            await Assert.That((await client).Samples.Single().Sequence).IsEqualTo(1L);
+            var expected = peaks ? full.Peaks() : full.SelectSample(full.SampleKey(1));
+            var format = HistoryJsonContext.Default.HistoryReport;
+            await Assert.That(JsonSerializer.Serialize(await client, format)).IsEqualTo(JsonSerializer.Serialize(expected, format));
         }
         finally { await stop.CancelAsync(); }
     }

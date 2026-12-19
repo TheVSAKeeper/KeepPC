@@ -14,7 +14,8 @@ public sealed class MonitorSession
     // Negotiated via SupportsWindowQuery. Normal requests always use a nonnegative PID.
     private const int WindowPid = -1;
     private const int SamplePid = -2;
-    private const byte SampleProtocol = 1;
+    private const int PeaksPid = -3;
+    private const byte QueryProtocol = 1;
     private const int SampleRequestSize = 4 + 16 + 8;
     private readonly string _name;
     private readonly Func<TimeSpan, CancellationToken, IEnumerable<LiveSample>> _observe;
@@ -192,19 +193,21 @@ public sealed class MonitorSession
                     BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(4)),
                     BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(8)));
                 bool window = query.Pid == WindowPid;
+                bool peaks = query.Pid == PeaksPid;
                 if (window) query = query with { Pid = 0 };
-                else if (query.Pid == SamplePid)
+                else if (query.Pid == SamplePid || peaks)
                 {
-                    await pipe.WriteAsync(new byte[] { SampleProtocol }, token).ConfigureAwait(false);
-                    var request = new byte[SampleRequestSize];
+                    await pipe.WriteAsync(new byte[] { QueryProtocol }, token).ConfigureAwait(false);
+                    var request = new byte[peaks ? sizeof(int) : SampleRequestSize];
                     await pipe.ReadExactlyAsync(request, token).ConfigureAwait(false);
                     query = query with
                     {
                         Pid = BinaryPrimitives.ReadInt32LittleEndian(request),
-                        Sample = new(new Guid(request.AsSpan(4, 16)), BinaryPrimitives.ReadInt64LittleEndian(request.AsSpan(20)))
+                        Sample = peaks ? null : new(new Guid(request.AsSpan(4, 16)), BinaryPrimitives.ReadInt64LittleEndian(request.AsSpan(20)))
                     };
                 }
                 var report = history.Read(query, fullLatestMemory: window);
+                if (peaks) report = report.Peaks();
                 await JsonSerializer.SerializeAsync(pipe, report, HistoryJsonContext.Default.HistoryReport, token).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { }
@@ -224,6 +227,12 @@ public sealed class MonitorSession
         var id = SampleId.Parse(key);
         var report = await ReadAsync(query with { Sample = id }, token, onWaiting).ConfigureAwait(false);
         return report.SelectSample(id);
+    }
+
+    public Task<HistoryReport> ReadPeaksAsync(HistoryQuery query, CancellationToken token, Action? onWaiting = null)
+    {
+        query.Validate();
+        return RequestAsync(query, token, onWaiting, peaks: true);
     }
 
     public async Task<HistoryReport> ReadForWindowAsync(int seconds, bool compact, CancellationToken token, int top = 3)
@@ -248,7 +257,7 @@ public sealed class MonitorSession
         return report with { Samples = samples, LatestProcesses = entries };
     }
 
-    private async Task<HistoryReport> RequestAsync(HistoryQuery query, CancellationToken token, Action? onWaiting = null)
+    private async Task<HistoryReport> RequestAsync(HistoryQuery query, CancellationToken token, Action? onWaiting = null, bool peaks = false)
     {
         using var pipe = new NamedPipeClientStream(".", _name, PipeDirection.InOut,
             PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly, TokenImpersonationLevel.Identification);
@@ -275,18 +284,24 @@ public sealed class MonitorSession
         var bytes = new byte[12];
         BinaryPrimitives.WriteInt32LittleEndian(bytes, query.Seconds);
         BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(4), query.Top);
-        BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(8), query.Sample.HasValue ? SamplePid : query.Pid);
+        BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(8), peaks ? PeaksPid : query.Sample.HasValue ? SamplePid : query.Pid);
         await pipe.WriteAsync(bytes, token).ConfigureAwait(false);
-        if (query.Sample is { } sample)
+        if (query.Sample.HasValue || peaks)
         {
             // Older collectors reject an unknown negative PID by closing the pipe without a response.
-            var request = new byte[SampleRequestSize];
+            var request = new byte[peaks ? sizeof(int) : SampleRequestSize];
             if (await pipe.ReadAsync(request.AsMemory(0, 1), token).ConfigureAwait(false) == 0)
-                return await RequestAsync(query with { Sample = null }, token, onWaiting).ConfigureAwait(false);
-            if (request[0] != SampleProtocol) throw new InvalidDataException("Неизвестный формат запроса замера.");
+            {
+                var full = await RequestAsync(query with { Sample = null }, token, onWaiting).ConfigureAwait(false);
+                return peaks ? full.Peaks() : full;
+            }
+            if (request[0] != QueryProtocol) throw new InvalidDataException("Неизвестный формат запроса истории.");
             BinaryPrimitives.WriteInt32LittleEndian(request, query.Pid);
-            sample.Session.TryWriteBytes(request.AsSpan(4, 16));
-            BinaryPrimitives.WriteInt64LittleEndian(request.AsSpan(20), sample.Sequence);
+            if (query.Sample is { } sample)
+            {
+                sample.Session.TryWriteBytes(request.AsSpan(4, 16));
+                BinaryPrimitives.WriteInt64LittleEndian(request.AsSpan(20), sample.Sequence);
+            }
             await pipe.WriteAsync(request, token).ConfigureAwait(false);
         }
         return await JsonSerializer.DeserializeAsync(pipe, HistoryJsonContext.Default.HistoryReport, token).ConfigureAwait(false)

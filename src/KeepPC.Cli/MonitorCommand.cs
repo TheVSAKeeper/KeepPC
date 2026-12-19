@@ -80,10 +80,18 @@ internal static class MonitorCommand
 
             static void Waiting() => Console.Error.WriteLine("Ожидание подключения к сборщику. Для отмены нажмите Ctrl+C.");
             var query = new HistoryQuery(last, top, pid);
-            var report = sampleKey == null
-                ? await session.ReadAsync(query, stop.Token, Waiting).ConfigureAwait(false)
-                : await session.ReadSampleAsync(query, sampleKey, stop.Token, Waiting).ConfigureAwait(false);
-            var view = command == "explain" ? report.Peaks() : report;
+            HistoryReport view;
+            if (sampleKey != null)
+            {
+                view = await session.ReadSampleAsync(query, sampleKey, stop.Token, Waiting).ConfigureAwait(false);
+                if (command == "explain") view = view.Peaks();
+            }
+            else
+            {
+                view = command == "explain"
+                    ? await session.ReadPeaksAsync(query, stop.Token, Waiting).ConfigureAwait(false)
+                    : await session.ReadAsync(query, stop.Token, Waiting).ConfigureAwait(false);
+            }
             if (json)
             {
                 using var output = Console.OpenStandardOutput();
