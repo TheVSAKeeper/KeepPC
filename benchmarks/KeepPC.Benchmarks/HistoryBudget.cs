@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using KeepPC.Core;
 using KeepPC.Monitor;
 
@@ -83,20 +84,44 @@ internal static class HistoryBudget
         AppendBatch(new SampleHistory(Period, TimeSpan.FromHours(1), clock));
         clock.Seconds = 0;
         var times = new double[Batches];
-        long baseline = GC.GetTotalMemory(true);
+        Action<SampleHistory> append = AppendBatch;
+        var (allocated, withHistory) = Measure(clock, append, times, processes.Length, changingCpu);
+        long retained = withHistory - GC.GetTotalMemory(true);
+        GC.KeepAlive(append);
+        Array.Sort(times);
+        return Within("Median batch time per sample (us)", times[Batches / 2], MaxMicroseconds)
+            & Within("Allocated per sample (bytes)", (double)allocated / (Batches * BatchSize), MaxAllocatedBytes)
+            & Within("Retained per hour (MiB)", retained / 1048576d, MaxRetainedBytes / 1048576d);
+    }
+
+    // The history must lose its last root between the two heap readings. Only the input and clock stay alive.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static (long Allocated, long WithHistory) Measure(HistoryClock clock, Action<SampleHistory> appendBatch,
+        double[] times, int processCount, bool changingCpu)
+    {
+        GC.Collect();
         var history = new SampleHistory(Period, TimeSpan.FromHours(1), clock);
         long startBytes = GC.GetAllocatedBytesForCurrentThread();
         for (int batch = 0; batch < Batches; batch++)
         {
             long start = Stopwatch.GetTimestamp();
-            AppendBatch(history);
+            appendBatch(history);
             times[batch] = Stopwatch.GetElapsedTime(start).TotalMicroseconds / BatchSize;
         }
         long allocated = GC.GetAllocatedBytesForCurrentThread() - startBytes;
-        long retained = GC.GetTotalMemory(true) - baseline;
         clock.Seconds--;
+        Validate(history, processCount, changingCpu);
+        long withHistory = GC.GetTotalMemory(true);
+        GC.KeepAlive(history);
+        return (allocated, withHistory);
+    }
+
+    // Keep temporary rankings out of the memory measurement.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void Validate(SampleHistory history, int processCount, bool changingCpu)
+    {
         var report = history.Read(new HistoryQuery(0, 3, 0));
-        if (report.Samples.Count != Batches * BatchSize || report.Samples.Any(s => s.ProcessCount != processes.Length))
+        if (report.Samples.Count != Batches * BatchSize || report.Samples.Any(s => s.ProcessCount != processCount))
             throw new InvalidOperationException("Incomplete history.");
         if (report.Samples.Any(s => s.TopGraphics["card"].Length != 3 ||
             s.TopGraphics["card"].Any(p => p.Gpu?.Busy != 45 || (p.Pid - 1 + s.Sequence - 1) % 12 != 0)))
@@ -106,11 +131,6 @@ internal static class HistoryBudget
             throw new InvalidOperationException("Incorrect network history.");
         if (changingCpu && report.Samples.Any(p => !HasExpectedCpuLeaders(p)))
             throw new InvalidOperationException("Incorrect CPU history.");
-        Array.Sort(times);
-        bool passed = Within("Median batch time per sample (us)", times[Batches / 2], MaxMicroseconds)
-            & Within("Allocated per sample (bytes)", (double)allocated / (Batches * BatchSize), MaxAllocatedBytes)
-            & Within("Retained per hour (MiB)", retained / 1048576d, MaxRetainedBytes / 1048576d);
-        return passed;
     }
 
     private static bool HasExpectedCpuLeaders(HistoryPoint point)
