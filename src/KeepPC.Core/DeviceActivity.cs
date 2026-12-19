@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 namespace KeepPC.Core;
 
 public sealed record NetworkActivity(string Name, double? ReceiveBps, double? SendBps, bool? Connected = null,
@@ -47,25 +49,38 @@ public sealed record DeviceActivity(IReadOnlyList<NetworkActivity> Network, IRea
             sent.TryGetValue(name, out var tx) ? tx * 8 : null)).ToArray();
 
         // PDH splits each engine by process. Concurrent engines can work in parallel.
-        var totals = new Dictionary<(string Adapter, string Engine), double>();
+        var totals = new Dictionary<string, Dictionary<string, double>>(StringComparer.Ordinal);
+        var adapters = totals.GetAlternateLookup<ReadOnlySpan<char>>();
         foreach (var (key, value) in engines)
         {
             int start = key.IndexOf("luid_", StringComparison.Ordinal);
             int end = key.IndexOf("_eng_", StringComparison.Ordinal);
             if (start < 0 || end <= start) continue;
-            var id = (key[start..end], key[end..]);
-            totals[id] = totals.GetValueOrDefault(id) + value;
+            var adapter = CollectionsMarshal.GetValueRefOrAddDefault(adapters, key.AsSpan(start, end - start), out _)
+                ??= new(StringComparer.Ordinal);
+            CollectionsMarshal.GetValueRefOrAddDefault(adapter.GetAlternateLookup<ReadOnlySpan<char>>(), key.AsSpan(end), out _) += value;
         }
 
-        var engineTypes = totals.Where(x => x.Key.Engine.Contains("_engtype_", StringComparison.Ordinal))
-            .GroupBy(x => x.Key.Adapter).ToDictionary(adapter => adapter.Key, adapter =>
-                adapter.GroupBy(x => x.Key.Engine[(x.Key.Engine.IndexOf("_engtype_", StringComparison.Ordinal) + 9)..])
-                    .ToDictionary(g => g.Key, g => Math.Round(Math.Clamp(g.Max(x => x.Value), 0, 100), 1)));
-        var busiest = totals.GroupBy(x => x.Key.Adapter).ToDictionary(g => g.Key, g => g.Max(x => x.Value));
-        var graphics = memory.Keys.Union(busiest.Keys).Order().Select(id => new GraphicsActivity(id,
-            busiest.TryGetValue(id, out var busy) ? Math.Round(Math.Clamp(busy, 0, 100), 1) : null,
-            memory.TryGetValue(id, out var bytes) ? Math.Round(bytes / 1048576d, 1) : null,
-            Engines: engineTypes.GetValueOrDefault(id))).ToArray();
+        var graphics = memory.Keys.Union(totals.Keys).Order().Select(id =>
+        {
+            double? busiest = null;
+            Dictionary<string, double>? types = null;
+            if (totals.TryGetValue(id, out var adapter))
+            {
+                foreach (var (engine, value) in adapter)
+                {
+                    var busy = Math.Round(Math.Clamp(value, 0, 100), 1);
+                    if (busiest == null || busy.CompareTo(busiest.Value) > 0) busiest = busy;
+                    int type = engine.IndexOf("_engtype_", StringComparison.Ordinal);
+                    if (type < 0) continue;
+                    types ??= new(StringComparer.Ordinal);
+                    var name = engine[(type + 9)..];
+                    if (!types.TryGetValue(name, out var peak) || busy.CompareTo(peak) > 0) types[name] = busy;
+                }
+            }
+            return new GraphicsActivity(id, busiest,
+                memory.TryGetValue(id, out var bytes) ? Math.Round(bytes / 1048576d, 1) : null, Engines: types);
+        }).ToArray();
         return new DeviceActivity(network, graphics);
     }
 }

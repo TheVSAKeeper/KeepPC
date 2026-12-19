@@ -43,11 +43,11 @@ public sealed record CpuSummary(double? ProcessorTimePct, double? ProcessorUtili
 
     public static ProcessorLoad[] ReadProcessors(IReadOnlyDictionary<string, double> counters)
     {
-        var loads = new List<ProcessorLoad>();
+        var loads = new List<ProcessorLoad>(counters.Count);
         foreach (var (key, value) in counters)
         {
-            var parts = key.Split(',');
-            if (parts.Length == 2 && int.TryParse(parts[0], out int group) && int.TryParse(parts[1], out int number)
+            int comma = key.IndexOf(',');
+            if (comma > 0 && int.TryParse(key.AsSpan(0, comma), out int group) && int.TryParse(key.AsSpan(comma + 1), out int number)
                 && group >= 0 && number >= 0 && double.IsFinite(value))
                 loads.Add(new(group, number, Math.Round(Math.Clamp(value, 0, 100), 1)));
         }
@@ -138,15 +138,17 @@ public sealed record ProcessGpu(double Busy, string Engine)
             int type = key.IndexOf("_engtype_", StringComparison.Ordinal);
             if (start <= 4 || end <= start || type <= end || !key.StartsWith("pid_", StringComparison.Ordinal)
                 || !int.TryParse(key.AsSpan(4, start - 4), out int pid) || !double.IsFinite(value)) continue;
-            int adapter = Array.IndexOf(adapters, key[(start + 1)..end]);
-            if (adapter < 0) continue;
+            var adapterId = key.AsSpan(start + 1, end - start - 1);
+            int adapter = 0;
+            while (adapter < adapters.Length && !adapterId.SequenceEqual(adapters[adapter])) adapter++;
+            if (adapter == adapters.Length) continue;
             double busy = Math.Clamp(value, 0, 100);
             result.TryGetValue(pid, out var previous);
             var readings = previous?.Adapters ?? [];
             string id = adapters[adapter];
             if (!readings.TryGetValue(id, out double peak) || busy > peak) readings[id] = busy;
             if (previous == null || busy > previous.Busy)
-                result[pid] = new(busy, $"GPU {adapter} · {key[(type + 9)..]}") { Adapters = readings };
+                result[pid] = new(busy, $"GPU {adapter} · {key.AsSpan(type + 9)}") { Adapters = readings };
         }
         return result;
     }
