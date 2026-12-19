@@ -12,9 +12,10 @@
     <SelfContained Condition="'$(KeepPCEmbeddedCli)' != ''">false</SelfContained>
     <AssemblyTitle Condition="'$(KeepPCEmbeddedCli)' != ''">KeepPC Desktop (.NET 11)</AssemblyTitle>
     <EnableCompressionInSingleFile Condition="'$(SelfContained)' == 'true'">true</EnableCompressionInSingleFile>
-    <!-- WPF loads the mixed-mode DirectWriteForwarder.dll from disk. -->
-    <NoWarn>$(NoWarn);NETSDK1244</NoWarn>
-    <IncludeAllContentForSelfExtract>true</IncludeAllContentForSelfExtract>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <!-- Only the self-contained bundle ships WPF's mixed-mode DirectWriteForwarder.dll. -->
+    <NoWarn Condition="'$(SelfContained)' == 'true'">$(NoWarn);NETSDK1244</NoWarn>
+    <IncludeAllContentForSelfExtract>$(SelfContained)</IncludeAllContentForSelfExtract>
     <NuGetLockFilePath>packages.desktop.lock.json</NuGetLockFilePath>
   </PropertyGroup>
   <ItemGroup>
