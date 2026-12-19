@@ -67,41 +67,19 @@ internal static class NetworkCommand
         {
             var sample = WindowsSampler.Sample(TimeSpan.FromSeconds(seconds), stop.Token);
             var devices = sample.Devices;
-            var rows = sample.Processes.Where(p => pid != 0 ? pid == p.Pid : p.NetworkBitsPerSec > 0 || p.Traffic?.IsRelay == true)
-                .OrderByDescending(p => p.NetworkBitsPerSec)
-                .Select(p => new NetworkProcess(p.Pid, p.Name, p.StartedAtUtc, p.NetworkBitsPerSec, p.Traffic)).ToArray();
+            var rows = NetworkProcess.Measured(sample.Processes, pid);
             if (json)
                 Console.WriteLine(ConsoleFormatter.ToJson(new NetworkReport(sample.CapturedAtUtc, sample.Elapsed,
                     devices.ExternalNetwork, devices.Network, devices.Traffic, rows)));
             else
             {
                 Console.WriteLine($"{sample.CapturedAtUtc:O} · {sample.Elapsed.TotalSeconds:F2} с");
-                Print(devices, rows);
+                Console.Write(NetworkFormatter.Format(rows, devices));
                 if (pid != 0 && rows.Length == 0) Console.WriteLine($"Процесс с PID {pid} отсутствует в замере.");
             }
             return 0;
         }
         catch (OperationCanceledException) when (stop.IsCancellationRequested) { return 130; }
         finally { Console.CancelKeyPress -= Cancel; }
-    }
-
-    internal static void Print(DeviceActivity devices, IReadOnlyList<NetworkProcess> rows)
-    {
-        static string Value(double? bps) => bps?.ToString("F0") ?? "н/д";
-        static string Rates(double? rx, double? tx, double? total) =>
-            $"RX={Value(rx)} TX={Value(tx)} Σ={Value(total)} bit/s";
-        var external = devices.ExternalNetwork;
-        if (devices.Network.Count > 0)
-            Console.WriteLine($"  Внешняя сеть {Rates(external.ReceiveBps, external.SendBps, external.TotalBps)}");
-        foreach (var net in devices.Network)
-            Console.WriteLine($"  {net.Name} {Rates(net.ReceiveBps, net.SendBps, net.ReceiveBps + net.SendBps)}");
-        if (devices.Traffic?.Limitation is { } note) Console.WriteLine($"  {note}");
-        foreach (var app in rows)
-        {
-            string kind = app.Traffic?.IsRelay == true ? "Посредник" : "Приложение";
-            Console.WriteLine($"  {kind} {app.Name} ({app.Pid}) {Rates(app.Traffic?.ReceiveBitsPerSec, app.Traffic?.SendBitsPerSec, app.NetworkBitsPerSec)}");
-        }
-        if (devices.Traffic?.Unattributed is { TotalBitsPerSec: > 0 } missing)
-            Console.WriteLine($"  Не распределено {Rates(missing.ReceiveBitsPerSec, missing.SendBitsPerSec, missing.TotalBitsPerSec)}");
     }
 }

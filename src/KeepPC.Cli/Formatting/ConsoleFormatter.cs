@@ -38,6 +38,7 @@ public static class ConsoleFormatter
         AppendProcessSection(sb, "Top CPU", r.TopCpu.Take(5), p => $"{p.Name}({p.Pid}) CPU={CpuLoad(p)} WS={p.WorkingSetMb:F0}MB PM={p.PrivateMemoryMb:F0}MB");
         AppendProcessSection(sb, "Top I/O", r.TopIo.Take(5), p => $"{p.Name}({p.Pid}) R={Transfer(p.ReadRate)} W={Transfer(p.WriteRate)} TotW={Total(p.TotalWriteGb)}");
         AppendProcessSection(sb, "Top Cumulative Write", r.TopCumulativeWrite.Take(5), p => $"{p.Name}({p.Pid}) Write={Total(p.TotalWriteGb)} Read={Total(p.TotalReadGb)}");
+        sb.Append(NetworkFormatter.Format(r.NetworkProcesses, r.Devices));
         return sb.ToString().TrimEnd();
     }
 
@@ -82,6 +83,7 @@ public static class ConsoleFormatter
         AppendProcessSection(sb, "High Handles/Threads", r.HighHandlesOrThreads, p => $"{p.Name}({p.Pid}) Handles={p.Handles?.ToString() ?? "–"} Threads={p.Threads} PM={p.PrivateMemoryMb:F0}MB");
         AppendProcessSection(sb, "PrivateMemory >> WorkingSet", r.PrivateMemoryOutliers, p => $"{p.Name}({p.Pid}) PM={p.PrivateMemoryMb:F0}MB WS={p.WorkingSetMb:F0}MB");
         AppendProcessSection(sb, "Orphaned (Parent <DEAD>)", r.OrphanedInteresting, p => $"{p.Name}({p.Pid}) Parent={p.ParentName} PM={p.PrivateMemoryMb:F0}MB CPU={CpuLoad(p)}");
+        sb.Append(NetworkFormatter.Format(r.NetworkProcesses, traffic: r.Traffic));
         return sb.ToString().TrimEnd();
     }
 

@@ -160,12 +160,12 @@ public static class Program
               network [--seconds 3] [--pid N] [--json]          Network rates, applications, relays and unassigned traffic
                                                                 Use --pid N --role auto|relay|app to save a rule for a program
               history [--last 5m] [--sample session/number] [--pid N] [--top 3] [--json]      Read intervals from the current session
-              explain [--last 5m] [--pid N] [--top 3] [--json]      Inspect CPU, physical disk and process I/O peaks
+              explain [--last 5m] [--pid N] [--top 3] [--json]      Inspect CPU, physical disk, process I/O and network peaks
               snapshot [--seconds 3] [--json] [--save <file>]   Full system snapshot + anomaly list
               disk     [--seconds 3] [--json]                   Disks, I/O, SearchIndexer, nvlog, .evtx sizes
               space    [path] [--top 12] [--json]               Parallel folder size breakdown (default C:\)
               storage  [--json]                                 Physical disks, SMART health/wear, unallocated, VSS
-              procs    [--seconds 3] [--json]                   Process groups, spinners, leaks, orphans
+              procs    [--seconds 3] [--json]                   Process groups, network rates, spinners, leaks, orphans
               hardware [--json]                                 Power scheme, CPU counters, MSR drivers, GPU
               startup  [--json]                                 Run keys, Startup folders, tasks, auto drivers
               services [--json]                                 KeepGuard invariants, broken/duplicate service paths

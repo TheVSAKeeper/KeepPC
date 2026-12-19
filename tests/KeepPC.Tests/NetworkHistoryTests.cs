@@ -1,6 +1,7 @@
 using System.Text.Json;
 using KeepPC.Cli;
 using KeepPC.Cli.Formatting;
+using KeepPC.Cli.Models;
 using KeepPC.Core;
 using KeepPC.Monitor;
 
@@ -20,6 +21,62 @@ public sealed class NetworkHistoryTests
         Devices = new([new("Ethernet", 210, 40, true) { External = true }, new("TUN", 130, 20, true) { External = false }], [])
         { Traffic = new(NetworkSource.Events, new(15, 5)) }
     };
+
+    [Test]
+    public async Task DiagnosticReportsIncludeNetworkEvenOutsideOtherRankings()
+    {
+        var sample = Sample();
+        var active = NetworkProcess.Measured(sample.Processes);
+        var snapshot = new SnapshotReport(sample.CapturedAtUtc, 1, 5, sample.Cpu, sample.Memory,
+            [], [], null, [], [], [], [], [])
+        { Devices = sample.Devices, NetworkProcesses = active };
+        var procs = new ProcsReport(sample.CapturedAtUtc, 5, [], [], [], [], [])
+        { Traffic = sample.Devices.Traffic, NetworkProcesses = active };
+        foreach (var text in new[] { ConsoleFormatter.FormatSnapshot(snapshot), ConsoleFormatter.FormatProcs(procs) })
+        {
+            await Assert.That(text).Contains("Приложение test (11) RX=50 TX=0 Σ=50 bit/s");
+            await Assert.That(text).Contains("Посредник test (12) RX=200 TX=30 Σ=230 bit/s");
+            await Assert.That(text).Contains("Не распределено RX=15 TX=5 Σ=20 bit/s");
+        }
+        foreach (string json in new[] { ConsoleFormatter.ToJson(snapshot), ConsoleFormatter.ToJson(procs) })
+        {
+            using var document = JsonDocument.Parse(json);
+            var rows = document.RootElement.GetProperty("NetworkProcesses");
+            await Assert.That(rows.GetArrayLength()).IsEqualTo(3);
+            await Assert.That(rows[0].GetProperty("Traffic").GetProperty("Role").GetString()).IsEqualTo("ManualRelay");
+        }
+        await Assert.That(NetworkProcess.Measured(sample.Processes, 13).Single().NetworkBitsPerSec).IsEqualTo(0d);
+        await Assert.That(NetworkProcess.Measured(sample.Processes, 14).Single().NetworkBitsPerSec).IsNull();
+    }
+
+    [Test]
+    public async Task DirectionPeaksCanFallOutsideTheTotalRanking()
+    {
+        var history = new SampleHistory(TimeSpan.FromSeconds(1), TimeSpan.FromMinutes(5), TimeProvider.System);
+        history.Append(Sample());
+        history.Append(Sample() with { Processes = [Entry(10, new(40, 55)), Entry(11, new(90, 0))] });
+        var peaks = history.Read(new(0, 1, 0)).Peaks();
+        var first = peaks.Samples.Single(p => p.Sequence == 1);
+        var second = peaks.Samples.Single(p => p.Sequence == 2);
+        await Assert.That(first.PeakMetrics.Contains("ProcessNetwork")).IsTrue();
+        await Assert.That(first.PeakMetrics.Contains("RelayNetwork")).IsTrue();
+        await Assert.That(second.PeakMetrics.Contains("ProcessNetworkReceive")).IsTrue();
+        await Assert.That(second.PeakMetrics.Contains("ProcessNetworkSend")).IsTrue();
+        await Assert.That(second.TopNetwork.Single().Pid).IsEqualTo(10);
+        await Assert.That(second.NetworkProcesses.Single(n => n.Pid == 11).Traffic?.ReceiveBitsPerSec).IsEqualTo(90d);
+    }
+
+    [Test]
+    public async Task OlderCollectorStillShowsItsMeasuredTotals()
+    {
+        var point = ShellTests.Report(Guid.NewGuid(), 1).Samples.Single() with
+        {
+            TopNetwork = [Entry(11, null) with { NetworkBitsPerSec = 80 }]
+        };
+        var text = NetworkFormatter.Format(point);
+        await Assert.That(text).Contains("только рейтинг");
+        await Assert.That(text).Contains("Процесс test (11) RX=н/д TX=н/д Σ=80 bit/s");
+    }
 
     [Test]
     public async Task AllActiveApplicationsRemainAvailableBeyondRankingAndAcrossPipe()

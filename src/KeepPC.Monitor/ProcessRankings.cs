@@ -62,7 +62,8 @@ internal sealed class ProcessRankings(HistoryQuery query)
             (active ??= []).Add(new(row.Pid, row.Name, row.StartedAtUtc, row.Network, row.Traffic));
         }
         if (active == null) return [];
-        active.Sort(static (a, b) => Nullable.Compare(b.NetworkBitsPerSec, a.NetworkBitsPerSec));
+        active.Sort(static (a, b) => a.NetworkBitsPerSec == b.NetworkBitsPerSec
+            ? a.Pid.CompareTo(b.Pid) : Nullable.Compare(b.NetworkBitsPerSec, a.NetworkBitsPerSec));
         return active.ToArray();
     }
 }

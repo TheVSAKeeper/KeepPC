@@ -105,7 +105,7 @@ internal static class MonitorCommand
                     if (gpu.FanRpm is int rpm) Console.WriteLine($"    Fan {rpm} RPM");
                     if (gpu.PowerPct is double power) Console.WriteLine($"    Power {power:F1}%");
                 }
-                NetworkCommand.Print(point.Devices, point.NetworkProcesses);
+                Console.Write(NetworkFormatter.Format(point));
                 foreach (var disk in point.PhysicalDisks)
                 {
                     if (disk.TemperatureC is double c) Console.WriteLine($"  {disk.Name} {c:F1} °C");

@@ -31,7 +31,14 @@ public sealed record NetworkTraffic(double? ReceiveBitsPerSec, double? SendBitsP
 }
 
 public readonly record struct NetworkProcess(int Pid, string Name, DateTimeOffset? StartedAtUtc,
-    double? NetworkBitsPerSec, NetworkTraffic? Traffic);
+    double? NetworkBitsPerSec, NetworkTraffic? Traffic)
+{
+    public static NetworkProcess[] Measured(IReadOnlyList<ProcessLiveEntry> processes, int pid = 0) =>
+        processes.Where(p => pid != 0 ? pid == p.Pid : p.NetworkBitsPerSec > 0 || p.Traffic?.IsRelay == true)
+            .OrderByDescending(p => p.NetworkBitsPerSec)
+            .ThenBy(p => p.Pid)
+            .Select(p => new NetworkProcess(p.Pid, p.Name, p.StartedAtUtc, p.NetworkBitsPerSec, p.Traffic)).ToArray();
+}
 
 public sealed record NetworkAccounting(NetworkSource Source, NetworkTraffic? Unattributed)
 {

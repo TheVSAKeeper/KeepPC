@@ -56,7 +56,10 @@ public static partial class SystemCollector
             topMem,
             topCumWrite,
             anomalies)
-        { Devices = sample.Devices };
+        {
+            Devices = sample.Devices,
+            NetworkProcesses = NetworkProcess.Measured(sample.Processes)
+        };
     }
 
     public static DiskReport CollectDisk(int sampleSeconds = 3)
@@ -159,7 +162,11 @@ public static partial class SystemCollector
             spinners,
             highHandles,
             pmOutliers,
-            orphans);
+            orphans)
+        {
+            Traffic = sample.Devices.Traffic,
+            NetworkProcesses = NetworkProcess.Measured(sample.Processes)
+        };
     }
 
     public static HardwareReport CollectHardware()

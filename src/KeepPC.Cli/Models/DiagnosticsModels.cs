@@ -36,6 +36,7 @@ public sealed record SnapshotReport(
     IReadOnlyList<AnomalyItem> Anomalies)
 {
     public DeviceActivity Devices { get; init; } = new([], []);
+    public IReadOnlyList<NetworkProcess> NetworkProcesses { get; init; } = [];
 }
 
 public sealed record DiskReport(
@@ -60,7 +61,11 @@ public sealed record ProcsReport(
     IReadOnlyList<ProcessLiveEntry> SingleCoreSpinners,
     IReadOnlyList<ProcessLiveEntry> HighHandlesOrThreads,
     IReadOnlyList<ProcessLiveEntry> PrivateMemoryOutliers,
-    IReadOnlyList<ProcessLiveEntry> OrphanedInteresting);
+    IReadOnlyList<ProcessLiveEntry> OrphanedInteresting)
+{
+    public NetworkAccounting? Traffic { get; init; }
+    public IReadOnlyList<NetworkProcess> NetworkProcesses { get; init; } = [];
+}
 
 public sealed record DriverStatus(string Name, string DisplayName, string State, string StartMode, string Path);
 
