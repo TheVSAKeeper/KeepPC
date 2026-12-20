@@ -72,6 +72,8 @@ $after = ./tools/run-probes.ps1 -Probe table
 
 В `Results.trace` счётчики `Managed` и `External` показывают, где находились потоки в моменты опроса. Внешний код включает ожидание вызовов Windows. `Allocations` и `Types` описывают выборку событий выделения памяти. `Entries` группирует стеки по ближайшему методу KeepPC или KeepShell. Проверь `EventsLost` и долю `WithStack` в `Total`. После разбора проба удаляет исходную трассу и её индекс.
 
+В `Results.trace.Collections` видны причины и режимы сборок мусора, число завершённых сборок по поколениям и последний отчёт о размере кучи. `PeakHeapBytes` показывает наибольший объём в полученных отчётах о куче. Если отчётов нет, значение отсутствует. Начало или конец сборки может выйти за границу записи. Проверяй `Started`, `Ended` и `HeapReports` по отдельности.
+
 Профилирование само потребляет ресурсы. Для измерения процессорного времени и объёма выделенной памяти повтори ту же команду без `-Trace` и сравни `CpuMsPerSecond` и `AllocatedBytesPerSecond`.
 
 ## Где искать прежние проверки
@@ -86,6 +88,7 @@ $after = ./tools/run-probes.ps1 -Probe table
 | `wide-copy`, `wide-head`, `wide-weak`, `stream-check`, `export-query`, `sample-query` | `pipe`, `HistoryReadBenchmarks`, `ProcessStatisticsTests` и `ProcessHistoryTests` |
 | `demo`, `private-gallery`, `gallery-startup`, `feature-guide-visual`, карточки и сетка ЦП | `gallery`, `startup`, `replay`, `FeatureGuideNavigationTests` и `CpuGridTests` |
 | `window-probe`, `monitor-desktop`, `coverage`, `ownership`, `window-allocations` | `desktop`, `reader`, `launch`, по необходимости добавь `-Trace` |
+| `heap`, `runtime`, `summarize-runtime`, анализ сборок мусора | `-Trace` и раздел `Results.trace.Collections` |
 | `selection`, `process-replay`, `sorted-live`, `sensor`, свойства и пауза | `table`, `launch`, `ProcessRefreshTests`, `ProcessReadingsTests` и `ResourceTests` |
 | `phases`, `disk-status`, `pdh-compare`, `gpu-real`, `gpu-caps`, разметка x64 | `windows`, `pdh`, `sdk`, `core`, `GraphicsBenchmarks` и `DeviceActivityTests` |
 | `network`, `loopback-exercise`, `proxy-check`, обработка событий, адаптеры и права | `loopback`, `sdk`, `NetworkEventTests`, `NetworkAdapterTests` и `ProcessTrafficTests` |
