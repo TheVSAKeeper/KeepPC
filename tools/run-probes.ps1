@@ -7,6 +7,8 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+# Inspect each native exit code so a failed probe cannot interrupt the rest of the batch.
+$PSNativeCommandUseErrorActionPreference = $false
 $root = Split-Path -LiteralPath $PSScriptRoot
 $dotnet = Join-Path $env:ProgramFiles 'dotnet/dotnet.exe'
 if (!(Test-Path -LiteralPath $dotnet)) { $dotnet = (Get-Command dotnet.exe).Source }
@@ -53,9 +55,10 @@ try {
     }
     catch { Add-Content -LiteralPath $log -Value $_.Exception.Message }
     if ($status -eq 'failed') { Write-Warning "Проверка $($case.Name) не пройдена. Подробности в $log" }
-    [pscustomobject]@{ Name = $case.Name; Status = $status; DurationSeconds = $start.Elapsed.TotalSeconds }
+    [pscustomobject]@{ Name = $case.Name; Status = $status; DurationSeconds = $start.Elapsed.TotalSeconds; ResultFile = $file }
   }
-  ConvertTo-Json -InputObject @($results) | Set-Content -LiteralPath (Join-Path $destination 'summary.json') -Encoding utf8
+  ConvertTo-Json -InputObject @($results | Select-Object Name,Status,DurationSeconds) |
+    Set-Content -LiteralPath (Join-Path $destination 'summary.json') -Encoding utf8
   $results
   if ($results.Status -contains 'failed') { throw 'Часть проверок не пройдена.' }
 }

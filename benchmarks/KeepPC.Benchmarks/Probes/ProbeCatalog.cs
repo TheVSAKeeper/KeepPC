@@ -47,7 +47,7 @@ internal static class ProbeCatalog
             return 2;
         }
 
-        var run = new ProbeRun(directory, seconds);
+        var run = new ProbeRun(directory, seconds, extra.Length != 0);
         try
         {
             // Child profiles and extraction directories belong to this invocation.
@@ -58,8 +58,8 @@ internal static class ProbeCatalog
             if (scenario.Window && !SmokeProcess.IsIsolated)
                 return await ProbeProcess.RunIsolatedAsync(Path.Combine(AppContext.BaseDirectory, "KeepPC.Benchmarks.exe"),
                     directory, args);
-            if (extra.Length == 0) await scenario.Check(run);
-            else await ProbeTrace.RecordAsync(run, scenario.Check);
+            if (run.Trace) await ProbeTrace.RecordAsync(run, scenario.Check);
+            else await scenario.Check(run);
             run.Save(name, null);
             return 0;
         }

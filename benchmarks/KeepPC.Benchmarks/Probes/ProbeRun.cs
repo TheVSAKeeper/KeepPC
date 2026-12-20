@@ -1,15 +1,18 @@
 using System.Diagnostics;
+using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 
 namespace KeepPC.Benchmarks.Probes;
 
-internal sealed class ProbeRun(string directory, int seconds)
+internal sealed class ProbeRun(string directory, int seconds, bool trace)
 {
     private static readonly JsonSerializerOptions ReportFormat = new() { WriteIndented = true };
     private readonly Dictionary<string, object> _results = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<string> _unavailable = [];
 
     internal int Seconds { get; } = seconds;
+    internal bool Trace { get; } = trace;
     internal string Folder { get; } = directory;
     internal string FileName(string name) => Path.Combine(Folder, name);
     internal void Record(string name, object value) => _results.Add(name, value);
@@ -84,6 +87,14 @@ internal sealed class ProbeRun(string directory, int seconds)
         JsonSerializer.Serialize(output, new
         {
             Scenario = scenario,
+            Context = new
+            {
+                Build = typeof(ProbeRun).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion,
+                Runtime = RuntimeInformation.FrameworkDescription,
+                Architecture = RuntimeInformation.ProcessArchitecture.ToString(),
+                Seconds,
+                Trace
+            },
             Status = failure != null ? "failed" : _unavailable.Count == 0 ? "passed" : "partial",
             Unavailable = _unavailable,
             Error = failure?.Message,
