@@ -8,6 +8,14 @@ try {
   & (Join-Path $PSScriptRoot 'tools/test-release-plan.ps1')
   & $dotnet restore KeepPC.slnx --locked-mode
   if ($LASTEXITCODE) { exit $LASTEXITCODE }
+  & {
+    $PSNativeCommandUseErrorActionPreference = $false
+    $fixture = Join-Path $PSScriptRoot 'tools/forbidden-reference.targets'
+    $diagnostic = & $dotnet msbuild src/KeepPC.Core/KeepPC.Core.csproj -nologo -t:CheckKeepPCDependencies "-p:CustomAfterMicrosoftCommonTargets=$fixture" 2>&1
+    if (!$LASTEXITCODE -or !($diagnostic -match 'KeepPC\.Core cannot reference .*KeepPC\.Wpf\.csproj')) {
+      throw "Ожидался запрет зависимости KeepPC.Core от KeepPC.Wpf. Получено $diagnostic"
+    }
+  }
   & $dotnet build KeepPC.slnx -c Release -warnaserror --no-restore
   if ($LASTEXITCODE) { exit $LASTEXITCODE }
   & $dotnet test --solution KeepPC.slnx -c Release --no-build --minimum-expected-tests 1 --no-progress

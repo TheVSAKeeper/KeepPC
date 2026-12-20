@@ -1,0 +1,5 @@
+<Project>
+  <ItemGroup>
+    <ProjectReference Include="../KeepPC.Wpf/KeepPC.Wpf.csproj" />
+  </ItemGroup>
+</Project>
