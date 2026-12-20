@@ -36,7 +36,8 @@ internal static class ProbeCatalog
             return 0;
         }
 
-        if (args is not ["--probe", var name, var directory, var duration] ||
+        if (args is not ["--probe", var name, var directory, var duration, .. var extra] ||
+            extra is not ([] or ["--trace"]) ||
             Cases.FirstOrDefault(c => c.Name == name) is not { } scenario ||
             !int.TryParse(duration, out int seconds) || seconds <= 0)
         {
@@ -55,7 +56,8 @@ internal static class ProbeCatalog
             if (scenario.Window && !SmokeProcess.IsIsolated)
                 return await ProbeProcess.RunIsolatedAsync(Path.Combine(AppContext.BaseDirectory, "KeepPC.Benchmarks.exe"),
                     directory, args);
-            await scenario.Check(run);
+            if (extra.Length == 0) await scenario.Check(run);
+            else await ProbeTrace.RecordAsync(run, scenario.Check);
             run.Save(name, null);
             return 0;
         }

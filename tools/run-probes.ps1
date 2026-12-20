@@ -2,6 +2,7 @@
 param(
   [ValidateNotNullOrEmpty()][string[]]$Probe = @('history'),
   [ValidateRange(1, [int]::MaxValue)][int]$Seconds = 30,
+  [switch]$Trace,
   [switch]$List
 )
 
@@ -26,6 +27,7 @@ try {
     if ($name -ne 'all' -and $cases.Name -notcontains $name) { throw "Нет проверки «$name». Список доступен по ключу -List." }
   }
   if ($requested -contains 'all') { $requested = @($cases.Name) }
+  $extra = @(if ($Trace) { '--trace' })
 
   $id = (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + [guid]::NewGuid().ToString('N').Substring(0, 8)
   $destination = Join-Path $root "bin/probes/$id"
@@ -38,7 +40,7 @@ try {
     Write-Host $case.Description
     $log = Join-Path $folder 'run.log'
     $start = [Diagnostics.Stopwatch]::StartNew()
-    & $runner --probe $case.Name $folder $Seconds *> $log
+    & $runner --probe $case.Name $folder $Seconds @extra *> $log
     $code = $LASTEXITCODE
     $file = Join-Path $folder 'result.json'
     $status = 'failed'

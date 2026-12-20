@@ -5,6 +5,8 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="BenchmarkDotNet" />
+    <PackageReference Include="Microsoft.Diagnostics.NETCore.Client" />
+    <PackageReference Include="Microsoft.Diagnostics.Tracing.TraceEvent" />
     <None Update="Probes/windows-layout.cpp" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../../src/KeepPC.Cli/KeepPC.Cli.csproj" />
     <ProjectReference Include="../../src/KeepPC.Wpf/KeepPC.Wpf.csproj" />
