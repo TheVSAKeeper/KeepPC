@@ -68,6 +68,25 @@ public sealed class PdhSamplerTests
     }
 
     [Test]
+    public async Task SamplerKeepsIndependentBuffersAndForgetsMissingCounters()
+    {
+        using var sampler = new PdhSampler();
+        IReadOnlyDictionary<string, double> Read(string key, double value) =>
+            sampler.Decode(new(key, Buffer(("instance", value, 0)), Address, 1));
+
+        var first = Read("gpu", 1);
+        var disk = Read("disk", 2);
+        var prior = Read("gpu", 3);
+        var next = Read("gpu", 4);
+        await Assert.That(ReferenceEquals(first, next)).IsTrue();
+        await Assert.That(prior["instance"]).IsEqualTo(3d);
+        await Assert.That(sampler.Decode(new("gpu", [], 0, 0))).IsEmpty();
+        await Assert.That(ReferenceEquals(prior, Read("gpu", 5))).IsFalse();
+        await Assert.That(next["instance"]).IsEqualTo(4d);
+        await Assert.That(disk["instance"]).IsEqualTo(2d);
+    }
+
+    [Test]
     [Arguments(-2)]
     [Arguments(0)]
     [Arguments(25)]

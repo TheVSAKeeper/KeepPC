@@ -396,30 +396,47 @@ internal sealed class PdhSampler : IDisposable
         return status == 0 && value.CStatus is 0 or 1 ? value.DoubleValue : null;
     }
 
-    // The returned buffer is for building this sample only. The other buffer supplies reusable names.
-    internal unsafe IReadOnlyDictionary<string, double> ReadArray(string key)
+    // The span expires on the next read. The original base is for offsets only, never dereference it.
+    internal readonly ref struct CounterBuffer(string key, ReadOnlySpan<byte> bytes, nint address, uint count)
     {
-        _arrays.Remove(key, out var previous);
+        private readonly ReadOnlySpan<byte> _bytes = bytes;
+        internal string Key => key;
+        internal bool IsEmpty => _bytes.IsEmpty;
+        internal Dictionary<string, double> Parse(Dictionary<string, double>? previous = null,
+            Dictionary<string, double>? destination = null) => ParseArray(_bytes, address, count, previous, destination);
+    }
+
+    // The returned dictionary is for building this sample only. The other buffer supplies reusable names.
+    internal IReadOnlyDictionary<string, double> ReadArray(string key) => Decode(ReadBuffer(key));
+
+    internal IReadOnlyDictionary<string, double> Decode(CounterBuffer buffer)
+    {
+        _arrays.Remove(buffer.Key, out var previous);
+        if (buffer.IsEmpty) return ReadOnlyDictionary<string, double>.Empty;
+        var result = buffer.Parse(previous.Values, previous.Spare);
+        _arrays[buffer.Key] = (result, previous.Values);
+        return result;
+    }
+
+    internal unsafe CounterBuffer ReadBuffer(string key)
+    {
+        var empty = new CounterBuffer(key, [], 0, 0);
         if (!_collected || !_counters.TryGetValue(key, out var handle))
-            return ReadOnlyDictionary<string, double>.Empty;
+            return empty;
 
         uint size = 0;
         var status = Win32.PdhGetFormattedCounterArrayW(handle, Win32.PdhFmtDouble, ref size, out _, nint.Zero);
         if (status != Win32.PdhMoreData || size == 0 || size > Array.MaxLength)
-            return ReadOnlyDictionary<string, double>.Empty;
+            return empty;
 
         if (_buffer.Length < size) _buffer = new byte[size];
-        nint address;
-        uint count;
         fixed (byte* buffer = _buffer)
         {
-            address = (nint)buffer;
-            status = Win32.PdhGetFormattedCounterArrayW(handle, Win32.PdhFmtDouble, ref size, out count, address);
+            nint address = (nint)buffer;
+            status = Win32.PdhGetFormattedCounterArrayW(handle, Win32.PdhFmtDouble, ref size, out uint count, address);
+            return status == 0 && size <= _buffer.Length
+                ? new(key, _buffer.AsSpan(0, (int)size), address, count) : empty;
         }
-        if (status != 0 || size > _buffer.Length) return ReadOnlyDictionary<string, double>.Empty;
-        var result = ParseArray(_buffer.AsSpan(0, (int)size), address, count, previous.Values, previous.Spare);
-        _arrays[key] = (result, previous.Values);
-        return result;
     }
 
     // pdh.h: PDH_FMT_COUNTERVALUE_ITEM_W followed by the UTF-16 instance names.

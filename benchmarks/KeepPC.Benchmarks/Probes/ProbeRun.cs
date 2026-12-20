@@ -36,16 +36,22 @@ internal sealed class ProbeRun(string directory, int seconds)
     internal void Measure(string name, Action operation) =>
         Measure(name, () => { operation(); return true; });
 
+    internal readonly record struct ThreadCost(double ElapsedMs, long ThreadBytes);
+
+    internal readonly struct ThreadTimer()
+    {
+        private readonly long _allocated = GC.GetAllocatedBytesForCurrentThread();
+        private readonly long _start = Stopwatch.GetTimestamp();
+
+        internal ThreadCost Read() => new(Stopwatch.GetElapsedTime(_start).TotalMilliseconds,
+            GC.GetAllocatedBytesForCurrentThread() - _allocated);
+    }
+
     internal T Measure<T>(string name, Func<T> operation)
     {
-        long allocated = GC.GetAllocatedBytesForCurrentThread();
-        long start = Stopwatch.GetTimestamp();
+        var timer = new ThreadTimer();
         T value = operation();
-        Record(name, new
-        {
-            ElapsedMs = Stopwatch.GetElapsedTime(start).TotalMilliseconds,
-            ThreadBytes = GC.GetAllocatedBytesForCurrentThread() - allocated
-        });
+        Record(name, timer.Read());
         return value;
     }
 

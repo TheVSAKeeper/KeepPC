@@ -16,6 +16,7 @@ internal static class ProbeCatalog
         new("rolling", "Сутки с часовым окном и сменой процессов", RollingProbe.RunAsync),
         new("pipe", "Запросы окна и потоковый экспорт CLI через отдельный канал", PipeProbe.RunAsync),
         new("windows", "Этапы сбора Windows и точность истории реальных процессов", WindowsProbe.RunAsync),
+        new("pdh", "Совпадение показаний Windows при повторном использовании памяти", PdhProbe.RunAsync),
         new("sdk", "Сверка объявлений x64 и пределов графики с Windows SDK", WindowsLayoutProbe.RunAsync),
         new("native", "Запуск CLI через .NET и NativeAOT с проверкой вывода", NativeProbe.RunAsync),
         new("loopback", "Учёт TCP и UDP через локального посредника по IPv4 и IPv6", LoopbackProbe.RunAsync),

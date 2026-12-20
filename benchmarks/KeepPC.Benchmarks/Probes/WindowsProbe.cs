@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using KeepPC.Core;
 using KeepPC.Monitor;
 using KeepPC.Windows;
@@ -17,30 +16,28 @@ internal static class WindowsProbe
         var history = new ProcessHistory();
         long rows = 0, gpuRows = 0, stageBytes = 0, packBytes = 0;
         var current = SamplerStage.None;
-        long started = 0, allocated = 0;
+        ThreadTimer stageTimer = default;
         void Begin(SamplerStage stage)
         {
             if (current != SamplerStage.None)
             {
-                double elapsed = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
-                stageBytes += GC.GetAllocatedBytesForCurrentThread() - allocated;
-                stages[current].Add(elapsed);
+                var cost = stageTimer.Read();
+                stageBytes += cost.ThreadBytes;
+                stages[current].Add(cost.ElapsedMs);
             }
             current = stage;
-            allocated = GC.GetAllocatedBytesForCurrentThread();
-            started = Stopwatch.GetTimestamp();
+            stageTimer = new();
         }
 
         await run.ObserveAsync("capture", () =>
         {
             foreach (var sample in ProbeMonitor.Observe(MonitorFixture.Period, CancellationToken.None, Begin).Take(run.Seconds))
             {
-                long before = GC.GetAllocatedBytesForCurrentThread();
-                long start = Stopwatch.GetTimestamp();
+                var timer = new ThreadTimer();
                 var batch = history.Pack(sample.Processes);
-                double elapsed = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
-                packBytes += GC.GetAllocatedBytesForCurrentThread() - before;
-                packed.Add(elapsed);
+                var cost = timer.Read();
+                packBytes += cost.ThreadBytes;
+                packed.Add(cost.ElapsedMs);
                 CheckRows(sample.Processes, batch);
                 rows += batch.Count;
                 gpuRows += sample.Processes.Count(p => p.Gpu != null);

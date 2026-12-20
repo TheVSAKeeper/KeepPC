@@ -19,14 +19,8 @@ public static class WindowsSampler
         throw new OperationCanceledException(token);
     }
 
-    internal static IEnumerable<LiveSample> Observe(TimeSpan period, CancellationToken token, string kind,
-        Action<SamplerStage>? begin = null)
+    internal static void AddCounters(PdhSampler pdh)
     {
-        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(period, TimeSpan.Zero);
-        token.ThrowIfCancellationRequested();
-        var cores = Environment.ProcessorCount;
-        using var inventory = new DeviceInventory();
-        using var pdh = new PdhSampler();
         pdh.Add("cpu_time", @"\Processor Information(_Total)\% Processor Time");
         pdh.Add("processors", @"\Processor Information(*)\% Processor Time");
         pdh.Add("cpu_util", @"\Processor Information(_Total)\% Processor Utility");
@@ -48,6 +42,17 @@ public static class WindowsSampler
         pdh.Add("gpu_memory", @"\GPU Adapter Memory(*)\Dedicated Usage");
         pdh.Add("search_wait", @"\Search Gatherer Projects(1~SystemIndex)\Waiting Documents");
         pdh.Add("search_inprog", @"\Search Gatherer Projects(1~SystemIndex)\Documents in Progress");
+    }
+
+    internal static IEnumerable<LiveSample> Observe(TimeSpan period, CancellationToken token, string kind,
+        Action<SamplerStage>? begin = null)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(period, TimeSpan.Zero);
+        token.ThrowIfCancellationRequested();
+        var cores = Environment.ProcessorCount;
+        using var inventory = new DeviceInventory();
+        using var pdh = new PdhSampler();
+        AddCounters(pdh);
 
         using var capture = new NetworkCapture(kind);
         var traffic = new ProcessTraffic();
