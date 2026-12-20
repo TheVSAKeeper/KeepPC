@@ -1,0 +1,63 @@
+using System.Diagnostics;
+using System.Text.Json;
+
+namespace KeepPC.Benchmarks.Probes;
+
+internal sealed class ProbeRun(string directory, int seconds)
+{
+    private static readonly JsonSerializerOptions ReportFormat = new() { WriteIndented = true };
+    private readonly Dictionary<string, object> _results = new(StringComparer.Ordinal);
+
+    internal int Seconds { get; } = seconds;
+    internal string FileName(string name) => Path.Combine(directory, name);
+    internal void Record(string name, object value) => _results.Add(name, value);
+
+    internal static void Require(bool condition, string message)
+    {
+        if (!condition) throw new InvalidOperationException(message);
+    }
+
+    internal T Measure<T>(string name, Func<T> operation)
+    {
+        long allocated = GC.GetAllocatedBytesForCurrentThread();
+        long start = Stopwatch.GetTimestamp();
+        T value = operation();
+        Record(name, new
+        {
+            ElapsedMs = Stopwatch.GetElapsedTime(start).TotalMilliseconds,
+            ThreadBytes = GC.GetAllocatedBytesForCurrentThread() - allocated
+        });
+        return value;
+    }
+
+    internal async Task ObserveAsync(string name, Func<Task> operation)
+    {
+        using var process = Process.GetCurrentProcess();
+        var cpu = process.TotalProcessorTime;
+        long allocated = GC.GetTotalAllocatedBytes(precise: true);
+        long start = Stopwatch.GetTimestamp();
+        await operation();
+        double elapsed = Stopwatch.GetElapsedTime(start).TotalSeconds;
+        long bytes = GC.GetTotalAllocatedBytes(precise: true) - allocated;
+        process.Refresh();
+        Record(name, new
+        {
+            ElapsedSeconds = elapsed,
+            CpuMsPerSecond = (process.TotalProcessorTime - cpu).TotalMilliseconds / elapsed,
+            AllocatedBytesPerSecond = bytes / elapsed,
+            PrivateBytes = process.PrivateMemorySize64
+        });
+    }
+
+    internal void Save(string scenario, Exception? failure)
+    {
+        using var output = File.Create(FileName("result.json"));
+        JsonSerializer.Serialize(output, new
+        {
+            Scenario = scenario,
+            Success = failure == null,
+            Error = failure?.Message,
+            Results = _results
+        }, ReportFormat);
+    }
+}

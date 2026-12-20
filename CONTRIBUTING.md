@@ -66,6 +66,12 @@ dotnet msbuild tools/quality.proj -t:NativeAot
 - Для владельца туннеля используй `cfgmgr32.h` и свойства `DEVPKEY_Device_CreatorProcessId` и `DEVPKEY_Device_LastArrivalDate` из `devpkey.h`. Сверяй время запуска процесса с моментом подключения устройства, чтобы исключить повторное использование PID.
 - Явные адреса прокси читают [WinHttpGetIEProxyConfigForCurrentUser](https://learn.microsoft.com/en-us/windows/win32/api/winhttp/nf-winhttp-winhttpgetieproxyconfigforcurrentuser) и [WinHttpGetDefaultProxyConfiguration](https://learn.microsoft.com/en-us/windows/win32/api/winhttp/nf-winhttp-winhttpgetdefaultproxyconfiguration). Структуры описаны в `winhttp.h`. Освобождай возвращённые строки через `GlobalFree`. KeepPC не исполняет скрипты автоматической настройки прокси.
 
+## Воспроизводимые пробы
+
+Список сценариев доступен по команде `./tools/run-probes.ps1 -List`. Для проверки истории за рабочий день выполни `./tools/run-probes.ps1 -Probe history`. Набор данных создаётся в памяти, работающий сборщик для этого не нужен.
+
+В [руководстве по пробам](benchmarks/README.md) описаны сценарии и устройство проверок. Добавляй новые пробы в проект вместе с проверяемым изменением. Общие данные, измерения и запуск окна используй повторно. Локальные результаты остаются в `bin/probes/`.
+
 ## Зависимости и анализаторы
 
 Версии пакетов хранятся в `Directory.Packages.props`, локальные пакеты KeepShell – в `packages/`.
