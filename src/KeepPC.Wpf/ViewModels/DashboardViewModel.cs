@@ -410,7 +410,7 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
         }
         OnPropertyChanged(nameof(ModeLabel));
         foreach (var plot in plots) plot.Update(Selected, _shown, Cursor);
-        Scale = MultiGraph ? "" : mode.Format(Chart.Maximum);
+        Scale = MultiGraph ? "" : (Chart.Limit == null ? "Авто · " : "") + mode.Format(Chart.Maximum);
         Description = metric.AdapterName ?? metric.Subtitle ?? "";
         UpdateCards();
         Hover(null);

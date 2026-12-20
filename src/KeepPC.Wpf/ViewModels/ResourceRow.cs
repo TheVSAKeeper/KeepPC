@@ -72,9 +72,11 @@ public sealed partial class ResourceRow : ObservableObject
     internal ChartSeries Plot(HistoryPoint[] points, PlotMode mode, int cursor, ChartSeries? previous)
     {
         var values = ChartValues.Project(points, mode.Read, previous?.Values);
+        var limit = points.Length > 0 ? mode.Limit?.Invoke(points[cursor >= 0 ? cursor : points.Length - 1]) : null;
         return new(Metric.Send != null && mode.Read == Metric.Send ? Themes.ChartPalette.Send : Metric.BrushKey,
-            values, [], values.Max() is > 0 and double peak ? peak : 1, cursor)
+            values, [], ChartSeries.UpperBound(values.Max(), limit), cursor)
         {
+            Limit = limit is > 0 and < double.PositiveInfinity ? limit : null,
             Timestamp = i => points[i].CapturedAtUtc.LocalDateTime.ToString("HH:mm:ss"),
             BreakBefore = i => points[i].StartsCollectorRun || (i > 0 && points[i - 1].SourceSessionId != points[i].SourceSessionId),
             Label = i => $"{mode.Title}   {mode.Format(values[i])}"
@@ -103,9 +105,10 @@ public sealed partial class ResourceRow : ObservableObject
         }
         var values = ChartValues.Project(points, Metric.Read, Chart?.Values);
         var sent = Metric.Send == null ? null : ChartValues.Project(points, Metric.Send, Chart?.Secondary);
-        double maximum = sent == null ? 100 : Math.Max(1, Math.Max(values.Max() ?? 0, sent.Max() ?? 0));
+        double maximum = sent == null ? 100 : ChartSeries.UpperBound(Math.Max(values.Max() ?? 0, sent.Max() ?? 0), null);
         Chart = new(Metric.BrushKey, values, sent is null ? [] : sent, maximum, -1)
         {
+            Limit = sent == null ? 100 : null,
             Timestamp = i => points[i].CapturedAtUtc.LocalDateTime.ToString("HH:mm:ss"),
             BreakBefore = i => points[i].StartsCollectorRun || (i > 0 && points[i - 1].SourceSessionId != points[i].SourceSessionId),
             Label = i => sent == null

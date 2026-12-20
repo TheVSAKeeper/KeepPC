@@ -5,7 +5,7 @@ using KeepPC.Wpf.ViewModels;
 namespace KeepPC.Wpf;
 
 internal sealed record PlotMode(string Title, Func<HistoryPoint, double?> Read, Func<double?, string> Format,
-    bool Split = false, bool Overview = false, string Key = "overview");
+    bool Split = false, bool Overview = false, string Key = "overview", Func<HistoryPoint, double?>? Limit = null);
 
 internal sealed record ResourceField(string Key, string Title, Func<HistoryPoint, string?> Value, bool DefaultVisible = true)
 {
@@ -48,7 +48,7 @@ internal sealed class ResourceFields
         static string Percent(double? value) => value.HasValue ? $"{value:0.0} %" : "–";
         static string Rate(double? value) => ProcessRate.Bytes(value * 1048576);
         void Field(string key, string title, Func<HistoryPoint, double?> read, string unit, bool visible = true,
-            bool plot = true, Func<double?, string>? format = null)
+            bool plot = true, Func<double?, string>? format = null, Func<HistoryPoint, double?>? limit = null)
         {
             format ??= v => v == null ? Metric.Number(null) : key switch
             {
@@ -58,7 +58,8 @@ internal sealed class ResourceFields
                 _ => $"{Metric.Number(v)} {unit}".TrimEnd()
             };
             Cards.Add(new(key, title, p => format(read(p)), visible) { ReadMb = unit == "МБ" ? read : null });
-            if (plot) Modes.Add(new(title, read, format, Key: key));
+            if (unit == "%") limit = _ => 100;
+            if (plot) Modes.Add(new(title, read, format, Key: key, Limit: limit));
         }
 
         if (metric.Kind == ResourceKind.Cpu) Modes.Add(new("По ЦП", metric.Read, Percent, Split: true, Key: "processors"));
@@ -69,7 +70,7 @@ internal sealed class ResourceFields
                 Field("load", "Загрузка", metric.Read, "%", true, false);
                 Field("frequency", "Частота", p => p.Cpu.FrequencyMhz / 1000, "ГГц",
                     format: v => v.HasValue ? $"≈ {v:0.00} ГГц" : "–");
-                Field("temperature", "Макс. температура (Core Temp)", p => p.Cpu.CoreTempMaxC, "°C");
+                Field("temperature", "Макс. температура (Core Temp)", p => p.Cpu.CoreTempMaxC, "°C", limit: p => p.Cpu.CoreTempLimitC);
                 Field("utility", "ProcUtil", p => p.Cpu.ProcessorUtilityPct, "%", false);
                 Field("processes", "Процессы", p => p.ProcessCount, "");
                 Field("threads", "Потоки", p => p.Cpu.Threads, "");
@@ -84,27 +85,30 @@ internal sealed class ResourceFields
                 break;
             case ResourceKind.Memory:
                 Field("load", "Использовано", metric.Read, "%", true, false);
-                Field("used", "Занято", p => p.Memory.UsedGb, "ГБ");
-                Field("free", "Доступно", p => p.Memory.FreeGb, "ГБ");
-                Field("commit", "Выделено", p => p.Memory.CommitUsedGb, "ГБ");
+                Field("used", "Занято", p => p.Memory.UsedGb, "ГБ", limit: p => p.Memory.TotalGb);
+                Field("free", "Доступно", p => p.Memory.FreeGb, "ГБ", limit: p => p.Memory.TotalGb);
+                Field("commit", "Выделено", p => p.Memory.CommitUsedGb, "ГБ", limit: p => p.Memory.CommitTotalGb);
                 Field("limit", "Лимит", p => p.Memory.CommitTotalGb, "ГБ", false, false);
                 Field("total", "Всего", p => p.Memory.TotalGb, "ГБ", false, false);
-                Field("cache", "Кеш системы", p => p.Memory.CacheMb, "МБ");
+                static double? PhysicalMb(HistoryPoint p) => p.Memory.TotalGb * 1024;
+                Field("cache", "Кеш системы", p => p.Memory.CacheMb, "МБ", limit: PhysicalMb);
                 Field("paged", "Выгружаемый пул", p => p.Memory.PagedPoolMb, "МБ");
-                Field("nonpaged", "Невыгружаемый пул", p => p.Memory.NonpagedPoolMb, "МБ");
-                Field("modified", "Изменено", p => p.Memory.ModifiedPageListMb, "МБ", false);
+                Field("nonpaged", "Невыгружаемый пул", p => p.Memory.NonpagedPoolMb, "МБ", limit: PhysicalMb);
+                Field("modified", "Изменено", p => p.Memory.ModifiedPageListMb, "МБ", false, limit: PhysicalMb);
                 Field("writes", "Запись страниц", p => p.Memory.PageWritesPerSec, "оп/с", false);
                 break;
             case ResourceKind.Graphics:
                 GraphicsActivity? Gpu(HistoryPoint p) => p.Devices.Graphics.FirstOrDefault(g => g.Id == metric.Key);
                 Field("busy", "Загрузка", metric.Read, "%", true, false);
-                Field("temperature", "Температура", p => Gpu(p)?.TemperatureC, "°C");
-                Field("dedicated", "Выделенная память", p => Gpu(p)?.DedicatedMb, "МБ");
-                Field("shared", "Общая память", p => Gpu(p)?.SharedMb, "МБ");
+                Field("temperature", "Температура", p => Gpu(p)?.TemperatureC, "°C", limit: p => Gpu(p)?.Limits?.TemperatureC);
+                Field("dedicated", "Выделенная память", p => Gpu(p)?.DedicatedMb, "МБ", limit: p => Gpu(p)?.Limits?.DedicatedMb);
+                Field("shared", "Общая память", p => Gpu(p)?.SharedMb, "МБ", limit: p => Gpu(p)?.Limits?.SharedMb);
                 Field("vramClock", "Частота видеопамяти", p => Gpu(p)?.MemoryMhz, "МГц", false);
-                Field("fan", "Вентилятор", p => Gpu(p)?.FanRpm, "об/мин", false, format: v => v == null ? Metric.Number(null) : $"{v:0} об/мин");
+                Field("fan", "Вентилятор", p => Gpu(p)?.FanRpm, "об/мин", false,
+                    format: v => v == null ? Metric.Number(null) : $"{v:0} об/мин", limit: p => Gpu(p)?.Limits?.FanRpm);
                 Field("power", "Мощность", p => Gpu(p)?.PowerPct, "%", false);
-                Field("combined", "Всего занято", p => Gpu(p)?.DedicatedMb + Gpu(p)?.SharedMb, "МБ", false);
+                Field("combined", "Всего занято", p => Gpu(p)?.DedicatedMb + Gpu(p)?.SharedMb, "МБ", false,
+                    limit: p => Gpu(p)?.Limits is { } limits ? limits.DedicatedMb + limits.SharedMb : null);
                 foreach (var engine in new[] { "3D", "Copy", "VideoEncode", "VideoDecode" })
                 {
                     var title = engine switch { "Copy" => "Копирование", "VideoDecode" => "Декодирование", "VideoEncode" => "Кодирование", _ => engine };
@@ -119,7 +123,7 @@ internal sealed class ResourceFields
                 Field("read", "Чтение", p => Disk(p)?.ReadMbPerSec, "", format: Rate);
                 Field("write", "Запись", p => Disk(p)?.WriteMbPerSec, "", format: Rate);
                 Field("transfer", "Суммарно", p => Disk(p)?.ReadMbPerSec + Disk(p)?.WriteMbPerSec, "", false, format: Rate);
-                Field("temperature", "Температура", p => Disk(p)?.TemperatureC, "°C");
+                Field("temperature", "Температура", p => Disk(p)?.TemperatureC, "°C", limit: p => Disk(p)?.TemperatureLimitC);
                 Field("response", "Время отклика", p => Disk(p)?.ResponseMs, "мс");
                 Field("queue", "Очередь", p => Disk(p)?.QueueLength, "");
                 Field("capacity", "Ёмкость", p => Disk(p)?.CapacityBytes / 1073741824d, "ГБ", false, false);

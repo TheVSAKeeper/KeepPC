@@ -15,7 +15,11 @@ public sealed partial class GraphicsPlot : ObservableObject
     internal void Update(ResourceRow row, HistoryPoint[] points, int cursor)
     {
         var chart = row.Plot(points, Mode, cursor, Chart);
-        Chart = Memory ? chart : chart with { Maximum = 100 };
-        Value = chart.Values[cursor] == null ? "Нет данных" : Mode.Format(chart.Values[cursor]);
+        Chart = chart;
+        Value = chart.Values[cursor] is not double current ? "Нет данных" :
+            !Memory ? Mode.Format(current) :
+            chart.Limit is not double capacity ? $"{Mode.Format(current)} · авто" :
+            current >= 1024 && capacity >= 1024 ? $"{current / 1024:0.##} / {capacity / 1024:0.##} ГБ" :
+            $"{current:0.#} / {capacity:0.#} МБ";
     }
 }

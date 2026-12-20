@@ -23,7 +23,7 @@ public sealed partial class ComparisonColumn(string name, int pid) : ObservableO
 
 public sealed partial class ProcessComparison : ObservableObject
 {
-    private sealed record Frame(long Sequence, DateTimeOffset Time, double?[][] Values);
+    private sealed record Frame(long Sequence, DateTimeOffset Time, MemorySummary Memory, double?[][] Values);
     private sealed record Measure(string Key, string Title, string Brush, Func<ProcessLiveEntry, double?> Read,
         Func<double, string> Format, bool Percent = false)
     {
@@ -171,7 +171,7 @@ public sealed partial class ProcessComparison : ObservableObject
         if (_frames.Count > 0 && point.Sequence == _frames[^1].Sequence) _frames.RemoveAt(_frames.Count - 1);
         _frames.RemoveAll(f => point.CapturedAtUtc - f.Time > TimeSpan.FromMinutes(1));
         _networkLimitation = point.NetworkNotice;
-        _frames.Add(new(point.Sequence, point.CapturedAtUtc, Measures.Select(m => entries.Select(m.Read).ToArray()).ToArray()));
+        _frames.Add(new(point.Sequence, point.CapturedAtUtc, point.Memory, Measures.Select(m => entries.Select(m.Read).ToArray()).ToArray()));
         Render();
     }
 
@@ -191,8 +191,15 @@ public sealed partial class ProcessComparison : ObservableObject
             if (slots.LastOrDefault() is { } previous && frame.Sequence > previous.Sequence + 1) slots.Add(null);
             slots.Add(frame);
         }
-        var maximum = frames.Max(f => f.Values[_metric].Max());
-        Scale = maximum.HasValue ? $"до {metric.Text(maximum)}" : "Нет данных";
+        var highest = frames.Max(f => f.Values[_metric].Max());
+        double? limit = metric.Key switch
+        {
+            "memory" => last.Memory.TotalGb * 1024,
+            "private" => last.Memory.CommitTotalGb * 1024,
+            _ => metric.Percent ? 100 : null
+        };
+        var maximum = ChartSeries.UpperBound(highest, limit);
+        Scale = highest.HasValue ? $"до {metric.Text(maximum)}" : "Нет данных";
         Window = $"{frames[0].Time.LocalDateTime:HH:mm:ss} – {last.Time.LocalDateTime:HH:mm:ss}   ·   Замеров: {frames.Length}";
         var rows = _keys.Select(_ => new List<ComparisonValue>()).ToArray();
         for (int i = 0; i < Measures.Length; i++)
@@ -216,8 +223,9 @@ public sealed partial class ProcessComparison : ObservableObject
         for (int index = 0; index < Columns.Count; index++)
         {
             var samples = slots.Select(f => f?.Values[_metric][index]).ToArray();
-            var plot = new ChartSeries(metric.Brush, samples, [], maximum > 0 ? maximum.Value : 1, -1)
+            var plot = new ChartSeries(metric.Brush, samples, [], maximum, -1)
             {
+                Limit = limit,
                 Timestamp = i => slots[i]?.Time.LocalDateTime.ToString("HH:mm:ss") ?? "Пропуск",
                 Label = i => metric.Text(samples[i])
             };

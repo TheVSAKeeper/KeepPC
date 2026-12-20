@@ -5,6 +5,14 @@ namespace KeepPC.Wpf.ViewModels;
 public sealed record ChartSeries(string BrushKey, IReadOnlyList<double?> Values,
     IReadOnlyList<double?> Secondary, double Maximum, int Cursor)
 {
+    internal double? Limit { get; init; }
+    internal static double UpperBound(double? peak, double? limit)
+    {
+        double high = peak is > 0 and < double.PositiveInfinity ? peak.Value : 0;
+        if (limit is > 0 and < double.PositiveInfinity) return Math.Max(high, limit.Value);
+        return high > 0 ? high : 1;
+    }
+
     internal Func<int, string>? Timestamp { get; init; }
     internal Func<int, bool>? BreakBefore { get; init; }
     internal Func<int, string>? Label { get; init; }
