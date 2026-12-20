@@ -5,6 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="BenchmarkDotNet" />
+    <None Update="Probes/windows-layout.cpp" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../../src/KeepPC.Cli/KeepPC.Cli.csproj" />
     <ProjectReference Include="../../src/KeepPC.Wpf/KeepPC.Wpf.csproj" />
   </ItemGroup>
