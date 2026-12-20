@@ -1,4 +1,5 @@
 using System.Text.Json;
+using KeepShell.Services.Platform;
 
 namespace KeepPC.Benchmarks.Probes;
 
@@ -51,8 +52,9 @@ internal static class ProbeCatalog
             Environment.SetEnvironmentVariable("TEMP", scratch);
             Environment.SetEnvironmentVariable("TMP", scratch);
             Environment.SetEnvironmentVariable("DOTNET_BUNDLE_EXTRACT_BASE_DIR", scratch);
-            if (scenario.Window && !PrivateDesktop.IsCurrent)
-                return PrivateDesktop.Run("KeepPC.Benchmarks.exe", directory, args);
+            if (scenario.Window && !SmokeProcess.IsIsolated)
+                return await ProbeProcess.RunIsolatedAsync(Path.Combine(AppContext.BaseDirectory, "KeepPC.Benchmarks.exe"),
+                    directory, args);
             await scenario.Check(run);
             run.Save(name, null);
             return 0;
@@ -60,7 +62,6 @@ internal static class ProbeCatalog
         catch (Exception ex)
         {
             run.Save(name, ex);
-            if (scenario.Window) File.WriteAllText(run.FileName("failure.log"), ex.ToString());
             Console.Error.WriteLine(ex);
             return 1;
         }

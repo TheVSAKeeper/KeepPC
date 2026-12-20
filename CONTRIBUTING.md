@@ -50,7 +50,9 @@ dotnet msbuild tools/quality.proj -t:NativeAot
 ./tools/run-probes.ps1 -Probe gallery,startup
 ```
 
-Проверь `gallery.html`, `smoke-checks.json` и `binding-errors.json`. Для выборочной съёмки передай приложению `--gallery <demo.json> <каталог> --pages network,history`. Используй имена из [перечня состояний](src/KeepPC.Wpf/GalleryPages.cs). Неизвестные имена попадут в `unopenedPages`. Каталог тем открывается только по явному запросу `theme-catalog`.
+Проверь `gallery.html`, `smoke-report.json` и `binding-errors.json`. В отчёт пробы входят результаты из `smoke-checks.json` и проверка завершения процесса.
+
+Для выборочной съёмки передай приложению `--gallery <demo.json> <каталог> --pages network,history`. Используй имена из [перечня состояний](src/KeepPC.Wpf/GalleryPages.cs). Неизвестные имена попадут в `unopenedPages`. Каталог тем открывается только по явному запросу `theme-catalog`.
 Для замера нагрузки доступен режим `--measure <секунды> <новый-файл.json>`.
 Убедись, что номер замера увеличивается, и укажи, какое приложение владело сборщиком.
 

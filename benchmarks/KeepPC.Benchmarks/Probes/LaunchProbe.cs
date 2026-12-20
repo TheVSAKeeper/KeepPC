@@ -16,7 +16,7 @@ internal static class LaunchProbe
 {
     internal static async Task RunAsync(WindowHost host)
     {
-        CheckLongPath(host.Run);
+        await CheckLongPathAsync(host.Run);
         await host.StartAsync(owner: true);
         var page = host.Shell.Dashboard;
         var labels = new LaunchLabels();
@@ -41,7 +41,7 @@ internal static class LaunchProbe
         await CheckMenuAsync(host);
     }
 
-    private static void CheckLongPath(ProbeRun run)
+    private static async Task CheckLongPathAsync(ProbeRun run)
     {
         // The first pooled buffer for a MAX_PATH request is normally 512 characters.
         var root = Directory.CreateDirectory(run.FileName(Guid.NewGuid().ToString("N")));
@@ -56,7 +56,7 @@ internal static class LaunchProbe
                 File.Copy(part, Path.Combine(directory, Path.GetFileName(part)));
             string file = Path.Combine(directory, Path.GetFileName(app) + ".exe");
             string extended = file.StartsWith(@"\\", StringComparison.Ordinal) ? @"\\?\UNC\" + file[2..] : @"\\?\" + file;
-            int code = PrivateDesktop.Run(extended, run.Folder, "--probe-worker", "path");
+            int code = await ProbeProcess.RunIsolatedAsync(extended, run.Folder, "--probe-worker", "path");
             Require(code == 0, $"Не пройдена проверка длинного пути процесса. Код {code}.");
             run.Record("pathLength", file.Length);
         }
