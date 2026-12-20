@@ -22,7 +22,7 @@ internal sealed class ProbeRun(string directory, int seconds)
         Record(name, new
         {
             Count = count,
-            MedianMs = milliseconds[count / 2],
+            MedianMs = (milliseconds[(count - 1) / 2] + milliseconds[count / 2]) / 2,
             P95Ms = milliseconds[(int)Math.Ceiling(count * 0.95) - 1],
             MaximumMs = milliseconds[^1]
         });

@@ -1,5 +1,5 @@
 using System.Diagnostics;
-using System.Runtime.InteropServices;
+using static KeepPC.Benchmarks.Probes.ProbeProcess;
 
 namespace KeepPC.Benchmarks.Probes;
 
@@ -15,15 +15,8 @@ internal sealed class ProbeWorker : IAsyncDisposable
 
     internal ProbeWorker(string mode)
     {
-        var dotnet = Path.GetFullPath("../../../dotnet.exe", RuntimeEnvironment.GetRuntimeDirectory());
-        var start = new ProcessStartInfo(dotnet)
-        {
-            CreateNoWindow = true,
-            UseShellExecute = false,
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            ArgumentList = { typeof(ProbeWorker).Assembly.Location, "--probe-worker", mode }
-        };
+        var start = Command(Dotnet, typeof(ProbeWorker).Assembly.Location, "--probe-worker", mode);
+        start.RedirectStandardInput = true;
         _worker = Process.Start(start) ?? throw new InvalidOperationException("Не запущен процесс пробы.");
     }
 

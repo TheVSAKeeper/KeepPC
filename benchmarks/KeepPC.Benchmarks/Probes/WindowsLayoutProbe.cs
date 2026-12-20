@@ -1,8 +1,7 @@
-using System.Diagnostics;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using KeepPC.Windows;
-using Microsoft.Win32;
+using static KeepPC.Benchmarks.Probes.ProbeProcess;
 using static KeepPC.Benchmarks.Probes.ProbeRun;
 
 namespace KeepPC.Benchmarks.Probes;
@@ -11,13 +10,10 @@ internal static class WindowsLayoutProbe
 {
     internal static Task RunAsync(ProbeRun run)
     {
-        if (RuntimeInformation.ProcessArchitecture != Architecture.X64 || !Compile(run))
-        {
-            run.Unavailable("Для сверки нужны x64, MSVC и Windows SDK с заголовками Direct3D.");
-            return Task.CompletedTask;
-        }
-
-        string output = Execute(new ProcessStartInfo(run.FileName("windows-layout.exe")));
+        if (WindowsToolchain.Find(run, graphicsHeaders: true) is not { } tools) return Task.CompletedTask;
+        tools.Build(run.Folder, tools.Compiler, "/nologo", "/std:c++17", "/EHsc", "/W4", "/WX",
+            "/external:anglebrackets", "/external:W0", Path.Combine(AppContext.BaseDirectory, "Probes/windows-layout.cpp"), "gdi32.lib");
+        string output = Execute(Command(run.FileName("windows-layout.exe")));
         int types = 0, offsets = 0, adapters = 0;
         foreach (string line in output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
@@ -55,53 +51,5 @@ internal static class WindowsLayoutProbe
             int.Parse(parts[5]), int.Parse(parts[6]));
         Require(adapter.Describe(new(parts[1], null, null)).Limits == expected,
             "Пределы адаптера не совпали с прямым запросом к драйверу.");
-    }
-
-    private static bool Compile(ProbeRun run)
-    {
-        string locator = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
-            "Microsoft Visual Studio", "Installer", "vswhere.exe");
-        if (!File.Exists(locator) || Registry.GetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows Kits\Installed Roots",
-            "KitsRoot10", null) is not string kits) return false;
-        string vs = Execute(new ProcessStartInfo(locator)
-        {
-            ArgumentList = { "-latest", "-products", "*", "-requires", "Microsoft.VisualStudio.Component.VC.Tools.x86.x64",
-                "-property", "installationPath", "-utf8" }
-        }).Trim();
-        if (vs.Length == 0 || !Directory.Exists(Path.Combine(kits, "Include"))) return false;
-        string version = File.ReadAllText(Path.Combine(vs, "VC/Auxiliary/Build/Microsoft.VCToolsVersion.default.txt")).Trim();
-        string vc = Path.Combine(vs, "VC/Tools/MSVC", version);
-        var sdk = new DirectoryInfo(Path.Combine(kits, "Include")).EnumerateDirectories()
-            .Where(d => Version.TryParse(d.Name, out _) && File.Exists(Path.Combine(d.FullName, "shared/d3dkmthk.h"))
-                && File.Exists(Path.Combine(d.FullName, "um/windows.h")) && File.Exists(Path.Combine(d.FullName, "ucrt/stdio.h")))
-            .MaxBy(d => Version.Parse(d.Name));
-        if (sdk == null) return false;
-        string bin = Path.Combine(vc, "bin/Hostx64/x64");
-        string lib = Path.Combine(kits, "Lib", sdk.Name);
-        var compiler = new ProcessStartInfo(Path.Combine(bin, "cl.exe"))
-        {
-            WorkingDirectory = run.Folder,
-            ArgumentList = { "/nologo", "/std:c++17", "/EHsc", "/W4", "/WX", "/external:anglebrackets", "/external:W0",
-                Path.Combine(AppContext.BaseDirectory, "Probes/windows-layout.cpp"), "gdi32.lib" }
-        };
-        compiler.Environment["PATH"] = bin + ";" + compiler.Environment["PATH"];
-        compiler.Environment["LIB"] = $@"{vc}\lib\x64;{lib}\ucrt\x64;{lib}\um\x64";
-        compiler.Environment["INCLUDE"] = $@"{vc}\include;{sdk}\ucrt;{sdk}\um;{sdk}\shared";
-        run.Record("toolchain", new { Msvc = version, Sdk = sdk.Name });
-        Console.WriteLine(Execute(compiler));
-        return true;
-    }
-
-    private static string Execute(ProcessStartInfo start)
-    {
-        start.CreateNoWindow = true;
-        start.UseShellExecute = false;
-        start.RedirectStandardOutput = true;
-        using var process = Process.Start(start) ?? throw new InvalidOperationException("Не запущена проверка SDK.");
-        string output = process.StandardOutput.ReadToEnd();
-        process.WaitForExit();
-        if (process.ExitCode == 0) return output;
-        Console.Error.WriteLine(output);
-        throw new InvalidOperationException($"Не выполнено действие {Path.GetFileName(start.FileName)}.");
     }
 }

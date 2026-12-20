@@ -23,10 +23,12 @@
     <Exec WorkingDirectory="$(Root)" IgnoreStandardErrorWarningFormat="true"
           Command="dotnet benchmarks/KeepPC.Benchmarks/bin/Release/net11.0-windows/KeepPC.Benchmarks.dll --filter &quot;*&quot; --artifacts bin/benchmarks" />
   </Target>
-  <Target Name="NativeAot">
-    <Exec WorkingDirectory="$(Root)" Command="dotnet publish src/KeepPC.Cli -c Release -r win-x64 -p:KeepPCNative=true -p:DebugType=none -p:RestoreLockedMode=true --artifacts-path $(Native) -o $(Native)/publish -warnaserror" />
-    <Exec WorkingDirectory="$(Root)" Command="bin\native\publish\keeppc.exe snapshot --seconds 1 --json --save $(Native)/snapshot.json &gt; NUL" />
-    <Exec WorkingDirectory="$(Root)" Command="bin\native\publish\keeppc.exe diff $(Native)/snapshot.json $(Native)/snapshot.json --json" />
+  <Target Name="BuildNative">
+    <Exec WorkingDirectory="$(Root)" Command="dotnet publish src/KeepPC.Cli -c Release -r win-x64 -p:KeepPCNative=true -p:DebugType=none -p:RestoreLockedMode=true --artifacts-path &quot;$(Native)&quot; -o &quot;$(Native)/publish&quot; -warnaserror" />
+  </Target>
+  <Target Name="NativeAot" DependsOnTargets="BuildNative">
+    <Exec WorkingDirectory="$(Root)" Command="&quot;$(Native)/publish/keeppc.exe&quot; snapshot --seconds 1 --json --save &quot;$(Native)/snapshot.json&quot; &gt; NUL" />
+    <Exec WorkingDirectory="$(Root)" Command="&quot;$(Native)/publish/keeppc.exe&quot; diff &quot;$(Native)/snapshot.json&quot; &quot;$(Native)/snapshot.json&quot; --json" />
     <Delete Files="$(Root)/$(Native)/snapshot.json" />
   </Target>
 </Project>
