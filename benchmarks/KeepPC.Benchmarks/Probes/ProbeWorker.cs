@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
-using KeepPC.Monitor;
 
 namespace KeepPC.Benchmarks.Probes;
 
@@ -8,8 +7,6 @@ namespace KeepPC.Benchmarks.Probes;
 internal sealed class ProbeWorker : IAsyncDisposable
 {
     private readonly Process _worker;
-
-    internal static string Name(Guid id) => "KeepPC-Probe-" + id.ToString("N");
 
     internal int Pid => _worker.Id;
     internal DateTimeOffset Started => new DateTimeOffset(_worker.StartTime).ToUniversalTime();
@@ -50,7 +47,7 @@ internal sealed class ProbeWorker : IAsyncDisposable
             return 0;
         }
         var id = Guid.ParseExact(mode, "N");
-        var session = new MonitorSession(Name(id));
+        var session = ProbeMonitor.Session(id);
         using var stop = new CancellationTokenSource();
         var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var collect = session.RunAsync(MonitorFixture.Period, TimeSpan.FromMinutes(15), null, stop.Token,

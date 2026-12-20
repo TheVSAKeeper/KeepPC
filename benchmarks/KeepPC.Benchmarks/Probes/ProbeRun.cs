@@ -6,7 +6,7 @@ namespace KeepPC.Benchmarks.Probes;
 internal sealed class ProbeRun(string directory, int seconds)
 {
     private static readonly JsonSerializerOptions ReportFormat = new() { WriteIndented = true };
-    private readonly Dictionary<string, object> _results = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, object> _results = new(StringComparer.OrdinalIgnoreCase);
 
     internal int Seconds { get; } = seconds;
     internal string Folder { get; } = directory;

@@ -3,7 +3,6 @@ using System.Diagnostics;
 using System.Windows;
 using System.Windows.Threading;
 using KeepPC.Monitor;
-using KeepPC.Windows;
 using KeepPC.Wpf;
 using KeepPC.Wpf.ViewModels;
 using KeepShell.Bootstrap;
@@ -26,11 +25,7 @@ internal sealed class WindowHost
     private WindowHost(ProbeRun run, IServiceProvider services)
     {
         Run = run;
-        Session = new MonitorSession(ProbeWorker.Name(Id), (period, token) =>
-        {
-            _collecting = true;
-            return WindowsSampler.Observe(period, token);
-        });
+        Session = ProbeMonitor.Session(Id, () => _collecting = true);
         Shell = services.GetRequiredService<MonitorShellViewModel>();
         var feed = ActivatorUtilities.CreateInstance<MonitorFeed>(services, Session);
         Window = ActivatorUtilities.CreateInstance<MainWindow>(services, feed);

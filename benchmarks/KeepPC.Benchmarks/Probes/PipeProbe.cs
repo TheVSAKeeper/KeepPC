@@ -13,7 +13,7 @@ internal static class PipeProbe
     internal static async Task RunAsync(ProbeRun run)
     {
         var history = MonitorFixture.Capture(Samples, null, DemoHistory.Workload(Count));
-        string name = ProbeWorker.Name(Guid.NewGuid());
+        string name = ProbeMonitor.Channel(Guid.NewGuid());
         using var owner = new Mutex(false, name, out bool created);
         Require(created, "Имя канала уже занято.");
         var session = new MonitorSession(name);

@@ -14,6 +14,7 @@ internal static class ProbeCatalog
         new("history", "Десять часов, утренний пик и повторное использование PID", HistoryProbe.RunAsync),
         new("rolling", "Сутки с часовым окном и сменой процессов", RollingProbe.RunAsync),
         new("pipe", "Запросы окна и потоковый экспорт CLI через отдельный канал", PipeProbe.RunAsync),
+        new("windows", "Этапы сбора Windows и точность истории реальных процессов", WindowsProbe.RunAsync),
         new("gallery", "Интерфейс в двух темах и двух размерах окна", GalleryProbe.RunAsync),
         Window("replay", "Обновление монитора с десятью часами показаний", ReplayProbe.RunAsync),
         Window("table", "Обновление таблицы, прокрутка и выбор процесса", TableProbe.RunAsync),
