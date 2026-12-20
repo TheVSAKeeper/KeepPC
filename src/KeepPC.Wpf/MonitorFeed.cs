@@ -20,6 +20,9 @@ public sealed class MonitorFeed(MonitorSession session, ProcessesViewModel proce
     internal Func<int, int, CancellationToken, Task<ProcessorActivity?>>? Probe { get; private set; }
     internal ProcessReadings? Readings { get; set; }
 
+    internal Task<ProcessReport> ReadProcessesAsync(ProcessQuery query, CancellationToken token) =>
+        session.ReadProcessesAsync(query, token);
+
     internal void ArmUpdateShutdown()
     {
         _readerAtShutdown = _reading;

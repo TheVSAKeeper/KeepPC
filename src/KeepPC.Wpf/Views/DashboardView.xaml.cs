@@ -156,6 +156,12 @@ public partial class DashboardView : UserControl, IView<DashboardViewModel>
             menu.Items.Insert(2, new MenuItem { Header = "Перезапустить от имени администратора", Command = preferences.RestartAsAdministratorCommand });
     }
 
+    private void HistoryAtPoint(object sender, RoutedEventArgs args)
+    {
+        if (DataContext is DashboardViewModel { ProcessSample: { } at } vm)
+            ProcessHistoryWindow.Open(this, metric: vm.ProcessMeasure, at: at);
+    }
+
     private void OpenLeaders(object sender, RoutedEventArgs args)
     {
         if (sender is not ContextMenu menu || Window.GetWindow(this)?.DataContext is not MonitorShellViewModel shell) return;
@@ -197,6 +203,9 @@ public partial class DashboardView : UserControl, IView<DashboardViewModel>
         var items = menu.Items;
         if (menu.PlacementTarget is TraceGraph)
         {
+            var history = new MenuItem { Header = "Все процессы в этом замере…", IsEnabled = vm.CanCopy };
+            history.Click += HistoryAtPoint;
+            menu.Items.Insert(0, history);
             var cards = new MenuItem { Header = "Карточки показателей" };
             menu.Items.Add(cards);
             items = cards.Items;

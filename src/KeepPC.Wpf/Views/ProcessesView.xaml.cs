@@ -94,6 +94,8 @@ public partial class ProcessesView : UserControl, IView<ProcessesViewModel>
         page.MarkCommand.Execute(row);
     }
 
+    private void OpenHistory(object sender, RoutedEventArgs args) => ProcessHistoryWindow.Open(this);
+
     private void OpenProcess(object sender, ContextMenuEventArgs args)
     {
         if (sender is not Grid { DataContext: ProcessRow row, ContextMenu: { } menu } ||
@@ -107,6 +109,9 @@ public partial class ProcessesView : UserControl, IView<ProcessesViewModel>
         properties.Click += (_, _) => _ = ProcessPropertiesWindow.OpenAsync(this, sample.Entry, sample.Time, sample.PreferOriginal);
         menu.Items.Add(properties);
         if (row.Instance == null) return;
+        var history = new MenuItem { Header = "История запуска…" };
+        history.Click += (_, _) => ProcessHistoryWindow.Open(this, row.Instance);
+        menu.Items.Add(history);
         menu.Items.Add(new MenuItem
         {
             Header = row.Pinned ? "Открепить" : "Закрепить",

@@ -85,7 +85,7 @@ public partial class ProcessPropertiesWindow : Window
     {
         if (Window.GetWindow(source) is not { } owner) return;
         var profile = await Task.Run(() => ProcessProfile.Read(entry));
-        if (owner is not MainWindow { IsVisible: true, IsEnabled: true } main) return;
+        if (!owner.IsVisible || !owner.IsEnabled || (owner as MainWindow ?? owner.Owner as MainWindow) is not { } main) return;
         var dialog = new ProcessPropertiesWindow(owner, entry, profile, sampleTime, preferOriginal);
         if (!profile.Live) dialog.Readings.CheckForExit();
         main.Feed.Readings = dialog.Readings;

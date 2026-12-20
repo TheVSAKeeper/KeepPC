@@ -1,6 +1,7 @@
 <UserControl x:Class="KeepPC.Wpf.Views.DashboardView"
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:ks="https://schemas.keepshell.dev/wpf"
  xmlns:local="clr-namespace:KeepPC.Wpf"
  xmlns:views="clr-namespace:KeepPC.Wpf.Views"
  Foreground="{DynamicResource Fg.Primary}">
@@ -314,6 +315,10 @@
         </ToolTip>
        </WrapPanel.ToolTip>
        <TextBlock Text="{Binding LeaderTitle}" Margin="0,0,10,0" VerticalAlignment="Center" FontSize="{DynamicResource Font.Size.L}" FontWeight="SemiBold"/>
+       <Button Style="{StaticResource Monitor.Button}" Margin="0,0,8,0" Padding="6,2" Click="HistoryAtPoint" IsEnabled="{Binding CanCopy}"
+               ToolTip="Все процессы в этом замере" AutomationProperties.Name="Все процессы в этом замере">
+        <ks:VectorIcon Kind="History" Width="15" Height="15" VerticalAlignment="Center"/>
+       </Button>
        <TextBlock Text="{Binding LeaderLabel}" Style="{StaticResource Monitor.Sub}" TextWrapping="Wrap"/>
       </WrapPanel>
      </Border>
