@@ -17,6 +17,7 @@
     <ProjectReference Include="../KeepPC.Windows/KeepPC.Windows.csproj" />
     <ProjectReference Include="../KeepPC.Monitor/KeepPC.Monitor.csproj" />
     <InternalsVisibleTo Include="KeepPC.Tests" />
+    <InternalsVisibleTo Include="KeepPC.Benchmarks" />
     <Using Include="KeepPC.Core" />
   </ItemGroup>
   <ItemGroup>

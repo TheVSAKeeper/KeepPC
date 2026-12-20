@@ -70,6 +70,16 @@ internal static class DemoHistory
         };
     }
 
+    internal static Func<int, LiveSample> Workload(int count)
+    {
+        var background = MonitorFixture.Processes(count - Names.Length);
+        return second =>
+        {
+            var sample = Frame(second);
+            return sample with { Processes = [.. sample.Processes, .. background] };
+        };
+    }
+
     internal static HistoryReport Report()
     {
         var history = MonitorFixture.Capture(Length, TimeSpan.FromMinutes(15), Frame);

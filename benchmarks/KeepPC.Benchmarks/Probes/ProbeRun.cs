@@ -34,13 +34,16 @@ internal sealed class ProbeRun(string directory, int seconds)
         return value;
     }
 
-    internal async Task ObserveAsync(string name, Func<Task> operation)
+    internal Task ObserveAsync(string name, Func<Task> operation) =>
+        ObserveAsync(name, async () => { await operation(); return true; });
+
+    internal async Task<T> ObserveAsync<T>(string name, Func<Task<T>> operation)
     {
         using var process = Process.GetCurrentProcess();
         var cpu = process.TotalProcessorTime;
         long allocated = GC.GetTotalAllocatedBytes(precise: true);
         long start = Stopwatch.GetTimestamp();
-        await operation();
+        T value = await operation();
         double elapsed = Stopwatch.GetElapsedTime(start).TotalSeconds;
         long bytes = GC.GetTotalAllocatedBytes(precise: true) - allocated;
         process.Refresh();
@@ -51,6 +54,7 @@ internal sealed class ProbeRun(string directory, int seconds)
             AllocatedBytesPerSecond = bytes / elapsed,
             PrivateBytes = process.PrivateMemorySize64
         });
+        return value;
     }
 
     internal void Save(string scenario, Exception? failure)
