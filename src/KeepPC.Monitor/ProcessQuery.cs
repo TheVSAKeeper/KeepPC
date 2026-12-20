@@ -54,7 +54,10 @@ public readonly record struct ProcessMoment(long Sequence, DateTimeOffset Captur
 
 public sealed record ProcessStatistic(string Name, int? Pid, DateTimeOffset? StartedAtUtc, int? ParentPid,
     string? ParentName, long FirstSequence, long LastSequence, int Observed, int Measured, double? Average,
-    double? Peak, long? PeakSequence, DateTimeOffset? PeakAtUtc, double? Total, ProcessAnchor Anchor);
+    double? Peak, long? PeakSequence, DateTimeOffset? PeakAtUtc, double? Total, ProcessAnchor Anchor)
+{
+    public DateTimeOffset? ParentStartedAtUtc { get; init; }
+}
 
 public sealed record ProcessReport(Guid SessionId, ProcessMetric Metric, bool ByName, double? UpperBound,
     ProcessMoment[] Samples, ProcessStatistic[] Rows)

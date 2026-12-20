@@ -226,6 +226,8 @@
        </Grid>
        <StackPanel VerticalAlignment="Center" ToolTip="{Binding Hint}">
         <TextBlock x:Name="NameText" FontWeight="Medium" Text="{Binding Name}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Fg.Primary}" Margin="5,0"/>
+        <TextBlock Text="{Binding Origin}" Visibility="{Binding ShowOrigin, Converter={StaticResource Show}}" Margin="5,0,4,1"
+                   FontSize="{DynamicResource Font.Size.XS}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Fg.Secondary}"/>
         <TextBlock Text="Посредник" Visibility="{Binding Relay, Converter={StaticResource Show}}" Margin="5,0,0,2"
                    FontSize="{DynamicResource Font.Size.XS}" FontWeight="SemiBold" Foreground="{DynamicResource Accent.Text}"/>
        </StackPanel>

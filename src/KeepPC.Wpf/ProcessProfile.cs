@@ -9,11 +9,13 @@ namespace KeepPC.Wpf;
 internal sealed record ProcessProfile(string? Path, string? Isolation, ProcessDetails.FileInfoEntry? File,
     IReadOnlyList<string> Parents, IReadOnlyList<string> Children, bool Live)
 {
-    internal static ProcessProfile Read(ProcessLiveEntry entry)
+    internal static ProcessProfile Read(ProcessLiveEntry entry, ProcessFamily? family = null)
     {
         var location = ProcessDetails.Location(entry);
         var file = location.Path is { } path && !path.StartsWith(@"\\", StringComparison.Ordinal)
             ? ProcessDetails.Load(path) : null;
+        if (family != null)
+            return new(location.Path, location.Isolation, file, family.Parents, family.Children, ProcessDetails.Matches(entry));
         var map = Win32.GetProcessParentMap();
         if (entry.StartedAtUtc is not { } started || !ProcessDetails.Matches(entry))
             return new(location.Path, location.Isolation, file, [], [], false);

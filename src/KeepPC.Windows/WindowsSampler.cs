@@ -114,7 +114,9 @@ public static class WindowsSampler
             bool foundParent = t2.TryGetValue(parentPid, out var parent);
             var parentAlive = parentPid == 0 || (foundParent
                 && (now.Counters.Creation == 0 || parent.Counters.Creation <= now.Counters.Creation));
-            var parentName = parentPid == 0 ? string.Empty : parentAlive ? parent.Name : $"<DEAD:{parentPid}>";
+            var parentName = parentPid == 0 || parentAlive && (parent.Counters.Creation <= 0 ||
+                now.Counters.Creation <= 0 || pid == parentPid)
+                ? string.Empty : parentAlive ? parent.Name : $"<DEAD:{parentPid}>";
 
             var power = now.Accounting.PowerSince(before.Accounting, elapsed.TotalSeconds);
             if (power is double cycles)

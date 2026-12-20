@@ -23,7 +23,7 @@ public sealed class ProcessHistoryRow
                 ? "HH:mm:ss" : "dd.MM HH:mm:ss");
         string first = Time(statistic.FirstSequence), last = Time(statistic.LastSequence);
         bool ended = statistic.LastSequence != samples[^1].Sequence;
-        string? origin = caption ?? statistic.ParentName;
+        string? origin = caption ?? (statistic.ParentName != null ? $"От {statistic.ParentName}" : null);
         Detail = ended && snapshot == null ? $"До {last}" :
             origin ?? (statistic.Pid == null ? "По имени" : statistic.StartedAtUtc == null ? "Время запуска неизвестно" : $"С {first}");
         if (ended && snapshot == null && origin != null) Detail += $"  ·  {origin}";

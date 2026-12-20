@@ -88,7 +88,7 @@ public partial class ProcessHistoryWindow : Window
             return;
         }
         if (!IsVisible || await _view.InspectAsync(row) is not { } sample || !IsVisible) return;
-        await ProcessPropertiesWindow.OpenAsync(this, sample.Entry, sample.Time, preferOriginal: true);
+        await ProcessPropertiesWindow.OpenAsync(this, sample.Entry, sample.Time, preferOriginal: true, family: sample.Family);
     }
 
     private void WindowClosed(object? sender, EventArgs args) => _view.Close();

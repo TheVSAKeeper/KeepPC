@@ -28,6 +28,7 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
         new("monitor", "total"), new("monitor", "graphics"), new("monitor", "disk"),
         new("processes", "traffic"), new("processes", "traffic-role"), new("processes", "traffic-limited"),
         new("processes", "history"), new("processes", "history-moment"), new("processes", "history-group"),
+        new("processes", "history-family"), new("processes", "origins"),
         new("monitor", "leaders-menu"), new("monitor", "cpu-activity"), new("monitor", "cpu-menu"),
         new("monitor", "resource-list"), new("monitor", "resource-item"), new("monitor", "memory"), new("monitor", "cards"), new("monitor", "hover"), new("monitor", "cpu-hover"),
         new("monitor", "offline"), new("processes", "properties"), new("processes", "properties-paused"), new("processes", "properties-unavailable"), new("processes", "compact"), new("processes", "processes"), new("processes", "expanded"), new("processes", "flat"), new("processes", "columns"), new("processes", "resources"), new("processes", "older-collector"), new("processes", "handles"), new("processes", "pinned"), new("processes", "compare"), new("processes", "comparison-network"), new("processes", "comparison-replace"), new("processes", "comparison-waiting"), new("processes", "differences"), new("processes", "comparison-options"), new("comparison", "empty-comparison"), new("settings", "appearance"),
@@ -131,6 +132,8 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
                 return await ProcessHistoryGallery.CaptureAsync(window, context, item.Name, _report);
             var point = _report.Samples[^1];
             var entries = point.TopMemory.Concat(point.TopCpu).Concat(point.TopIo).DistinctBy(p => p.Pid).ToArray();
+            if (item.Name == "origins")
+                entries = ProcessHistoryGallery.Origins(entries, point.CapturedAtUtc);
             if (item.Name.StartsWith("traffic", StringComparison.Ordinal))
             {
                 foreach (var column in shell.Processes.Columns)

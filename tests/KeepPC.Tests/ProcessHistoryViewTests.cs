@@ -39,6 +39,8 @@ public sealed class ProcessHistoryViewTests
         await _page.OpenAsync(ProcessInstance.From(_editor));
         await Assert.That(_page.Rows.Length).IsEqualTo(4);
         await Assert.That(_page.Selected!.Statistic.PeakSequence).IsEqualTo(2L);
+        var properties = await _page.InspectAsync(_page.Selected);
+        await Assert.That(properties?.Entry.CpuRate).IsEqualTo(24d);
         await Assert.That(_page.Chart!.Maximum).IsEqualTo(100d);
         await Assert.That(_page.Chart.Values.ToArray()).IsEquivalentTo(new double?[] { 4, 24, null });
         _page.Search = "8";
@@ -51,7 +53,7 @@ public sealed class ProcessHistoryViewTests
         await Assert.That(_page.Selected!.AtSample).IsEqualTo(24d);
         var original = await _page.InspectAsync(_page.Selected);
         await Assert.That(original?.Entry.StartedAtUtc).IsEqualTo(_editor.StartedAtUtc);
-        await Assert.That(original?.All.Length).IsEqualTo(2);
+        await Assert.That(original?.Family.Children.Length).IsEqualTo(0);
         _page.Seek(2);
         await Assert.That(_page.Selected).IsNull();
         await Assert.That(_page.Rows.Single().AtSample).IsEqualTo(3d);

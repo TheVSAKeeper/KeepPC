@@ -26,7 +26,7 @@ internal sealed class ProcessStatistics(ProcessQuery query, ProcessIdentity? sel
                 if (query.Snapshot) _snapshot.Add(row.Restore());
 
                 var counter = CounterFor(row, point.Sequence);
-                if (counter.Begin(row.Identity, point.Sequence)) _touched.Add(counter);
+                if (counter.Begin(row.Identity, point.Sequence, batch, query.ByName)) _touched.Add(counter);
                 counter.Include(Read(row), query.Metric);
             }
             foreach (var counter in _touched)
@@ -97,7 +97,7 @@ internal sealed class ProcessStatistics(ProcessQuery query, ProcessIdentity? sel
 
     private sealed class Counter(ProcessIdentity first, long firstSequence)
     {
-        private string? _parent;
+        private ProcessIdentity? _parent;
         private int _observed, _measured;
         private double _weighted, _duration;
         private double? _peak, _total;
@@ -107,12 +107,15 @@ internal sealed class ProcessStatistics(ProcessQuery query, ProcessIdentity? sel
 
         public double? Value { get; private set; }
 
-        internal bool Begin(ProcessIdentity identity, long sequence)
+        internal bool Begin(ProcessIdentity identity, long sequence, ProcessBatch batch, bool grouped)
         {
             if (_last.Sequence == sequence) return false;
             _last = new(identity.Pid, sequence);
-            if (identity is { ParentAlive: true, ParentPid: > 0, ParentName.Length: > 0 })
-                _parent ??= identity.ParentName;
+            if (!grouped && _parent == null && identity is { ParentAlive: true, ParentPid: > 0, StartedAtUtc: { } child }
+                && identity.ParentPid != identity.Pid && batch.ForPid(identity.ParentPid) is { Count: 1 } match
+                && match[0].Identity is { StartedAtUtc: { } created } parent && created <= child
+                && parent.Name == identity.ParentName)
+                _parent = parent;
             _observed++;
             Value = 0;
             return true;
@@ -155,8 +158,8 @@ internal sealed class ProcessStatistics(ProcessQuery query, ProcessIdentity? sel
         }
 
         internal ProcessStatistic Summary(bool group) => new(first.Name, group ? null : first.Pid,
-            group ? null : first.StartedAtUtc, group ? null : first.ParentPid, group ? null : _parent,
+            group ? null : first.StartedAtUtc, group ? null : first.ParentPid, _parent?.Name,
             firstSequence, _last.Sequence, _observed, _measured, _duration > 0 ? _weighted / _duration : null,
-            _peak, _peakSequence, _peakAt, _total, _last);
+            _peak, _peakSequence, _peakAt, _total, _last) { ParentStartedAtUtc = _parent?.StartedAtUtc };
     }
 }

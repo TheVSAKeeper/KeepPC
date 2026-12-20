@@ -323,18 +323,18 @@ internal sealed partial class ProcessHistoryViewModel(
         Selected = Rows.FirstOrDefault(row => row.Id == _tracked?.Id);
     }
 
-    internal async Task<(ProcessLiveEntry Entry, DateTimeOffset Time, ProcessLiveEntry[] All)?> InspectAsync(ProcessHistoryRow row)
+    internal async Task<(ProcessLiveEntry Entry, DateTimeOffset Time, ProcessFamily Family)?> InspectAsync(ProcessHistoryRow row)
     {
         if (row.Statistic.Pid == null || _period == null || !Rows.Contains(row)) return null;
-        (ProcessLiveEntry, DateTimeOffset, ProcessLiveEntry[])? result = null;
+        (ProcessLiveEntry, DateTimeOffset, ProcessFamily)? result = null;
         await RequestAsync(async token =>
         {
             if (Chart == null || _tracked?.Id != row.Id) await PlotAsync(row, token);
             var data = _snapshot ?? await FetchAsync(new ProcessQuery(Measure.Key)
-                .At(_period.SampleKey(row.Statistic.LastSequence)), token);
+                .At(_period.SampleKey(row.Statistic.PeakSequence ?? row.Statistic.LastSequence)), token);
             var entry = data.Snapshot?.FirstOrDefault(p => p.Pid == row.Statistic.Pid && p.StartedAtUtc == row.Statistic.StartedAtUtc);
             if (entry == null) throw Missing();
-            result = (entry, data.Samples[0].CapturedAtUtc, data.Snapshot!);
+            result = (entry, data.Samples[0].CapturedAtUtc, ProcessFamily.From(entry, data.Snapshot!, _period));
         });
         return result;
     }

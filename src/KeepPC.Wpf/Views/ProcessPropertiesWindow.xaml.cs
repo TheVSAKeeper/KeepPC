@@ -9,7 +9,7 @@ namespace KeepPC.Wpf.Views;
 public partial class ProcessPropertiesWindow : Window
 {
     internal ProcessPropertiesWindow(Window owner, ProcessLiveEntry entry, ProcessProfile profile,
-        DateTimeOffset? sampleTime = null, bool preferOriginal = false)
+        DateTimeOffset? sampleTime = null, bool preferOriginal = false, ProcessFamily? family = null)
     {
         InitializeComponent();
         WindowChromeTheming.Attach(this);
@@ -27,13 +27,16 @@ public partial class ProcessPropertiesWindow : Window
             .Where(s => !string.IsNullOrWhiteSpace(s)));
         if (Product.Text.Length == 0) Product.Visibility = Visibility.Collapsed;
         ImagePath.Text = profile.Path ?? "Путь недоступен. Процесс мог завершиться или доступ ограничен.";
+        string? parent = family == null && entry.ParentAlive && entry.StartedAtUtc.HasValue
+            ? entry.ParentName : family?.ParentName;
         ParentAtSample.Text = entry.ParentPid <= 0 ? "Родитель в замере неизвестен" :
-            entry.ParentAlive ? $"Запущен процессом {entry.ParentName} (PID {entry.ParentPid})" :
-            $"Родительский процесс PID {entry.ParentPid} завершился до замера";
+            !string.IsNullOrEmpty(parent) ? $"Запущен процессом {parent} (PID {entry.ParentPid})" +
+                (entry.ParentAlive ? "" : ". К этому замеру родитель завершился") :
+            $"Родительский процесс PID {entry.ParentPid}. Имя не подтверждено";
         var branch = Tree;
-        foreach (string parent in profile.Parents) branch = AddBranch(branch, parent);
-        if (profile.Parents.Count == 0 && entry.ParentPid > 0 && entry.ParentAlive)
-            branch = AddBranch(branch, $"{entry.ParentName}  ·  PID {entry.ParentPid}  ·  на момент замера");
+        foreach (string ancestor in profile.Parents) branch = AddBranch(branch, ancestor);
+        if (profile.Parents.Count == 0 && entry.ParentPid > 0 && !string.IsNullOrEmpty(parent))
+            branch = AddBranch(branch, $"{parent}  ·  PID {entry.ParentPid}  ·  на момент замера");
         var selected = $"{entry.Name}  ·  PID {entry.Pid}";
         if (profile.Children.Count > 0)
         {
@@ -41,7 +44,9 @@ public partial class ProcessPropertiesWindow : Window
             foreach (string child in profile.Children) children.Children.Add(Label(child, leaf: true));
         }
         else branch.Children.Add(Label(selected, true, leaf: true));
-        Status.Text = profile.Live
+        Status.Text = family != null
+            ? $"Цепочка запуска за период   ·   Дочерних процессов в замере {profile.Children.Count}"
+            : profile.Live
             ? $"Дочерние процессы при открытии · {profile.Children.Count}   ·   Изоляция {profile.Isolation ?? "неизвестна"}"
             : "Текущая иерархия недоступна. Показаны сведения из замера.";
     }
@@ -81,12 +86,12 @@ public partial class ProcessPropertiesWindow : Window
     }
 
     internal static async Task OpenAsync(DependencyObject source, ProcessLiveEntry entry,
-        DateTimeOffset? sampleTime = null, bool preferOriginal = false)
+        DateTimeOffset? sampleTime = null, bool preferOriginal = false, ProcessFamily? family = null)
     {
         if (Window.GetWindow(source) is not { } owner) return;
-        var profile = await Task.Run(() => ProcessProfile.Read(entry));
+        var profile = await Task.Run(() => ProcessProfile.Read(entry, family));
         if (!owner.IsVisible || !owner.IsEnabled || (owner as MainWindow ?? owner.Owner as MainWindow) is not { } main) return;
-        var dialog = new ProcessPropertiesWindow(owner, entry, profile, sampleTime, preferOriginal);
+        var dialog = new ProcessPropertiesWindow(owner, entry, profile, sampleTime, preferOriginal, family);
         if (!profile.Live) dialog.Readings.CheckForExit();
         main.Feed.Readings = dialog.Readings;
         try { dialog.ShowDialog(); }

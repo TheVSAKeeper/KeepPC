@@ -9,6 +9,13 @@ namespace KeepPC.Wpf;
 
 internal static class ProcessHistoryGallery
 {
+    internal static ProcessLiveEntry[] Origins(ProcessLiveEntry[] entries, DateTimeOffset now) =>
+    [
+        new(48000, 501, "dotnet", "PowerShell", true, 14.2, 250, 192, 221, 12, 0, 0, 0, 0)
+        { StartedAtUtc = now.AddMinutes(-1), HasCpuRate = true },
+        .. entries.Select(p => p with { ParentName = "Explorer", ParentPid = 500, ParentAlive = true })
+    ];
+
     internal static async Task<GalleryShot> CaptureAsync(Window owner, GalleryContext context, string name, HistoryReport input)
     {
         var history = new SampleHistory(input.Period, null, TimeProvider.System);
@@ -20,8 +27,18 @@ internal static class ProcessHistoryGallery
             var entries = point.TopMemory.Concat(point.TopCpu).Concat(point.TopIo).DistinctBy(row => row.Pid).ToList();
             if (i < points.Length * 0.8 && entries.All(row => row.Pid != 48000))
             {
+                if (i < points.Length * 0.4)
+                {
+                    if (entries.All(row => row.Pid != 500))
+                        entries.Add(new ProcessLiveEntry(500, 0, "Explorer", "", true, 0, 50, 20, 12, 5, 0, 0, 0, 0)
+                        { StartedAtUtc = start.AddHours(-2), HasCpuRate = true });
+                    if (entries.All(row => row.Pid != 501))
+                        entries.Add(new ProcessLiveEntry(501, 500, "PowerShell", "Explorer", true, 0, 25, 30, 11, 3, 0, 0, 0, 0)
+                        { StartedAtUtc = start.AddMinutes(-2), HasCpuRate = true });
+                }
                 double load = i == points.Length / 2 ? 86 : 11 + 6 * Math.Sin(i * 0.4) + i % 4;
-                entries.Add(new ProcessLiveEntry(48000, 501, "dotnet", "PowerShell", true, load, 250, 192, 221, 12, 0, 0, 0, 0)
+                bool parent = i < points.Length * 0.4;
+                entries.Add(new ProcessLiveEntry(48000, 501, "dotnet", parent ? "PowerShell" : "", parent, load, 250, 192, 221, 12, 0, 0, 0, 0)
                 {
                     StartedAtUtc = start.AddSeconds(-1), HasCpuRate = i > 0, NetworkBitsPerSec = 0
                 });
@@ -34,7 +51,15 @@ internal static class ProcessHistoryGallery
         await view.OpenAsync();
         if (name == "history-moment") view.PeakCommand.Execute(null);
         if (name == "history-group") view.Grouped = true;
-        var dialog = new ProcessHistoryWindow(owner, view);
+        Window dialog;
+        if (name == "history-family" && view.Rows.FirstOrDefault(r => r.Statistic.Pid == 48000) is { } row &&
+            await view.InspectAsync(row) is { } sample)
+        {
+            var family = sample.Family;
+            var profile = new ProcessProfile(null, null, null, family.Parents, family.Children, false);
+            dialog = new ProcessPropertiesWindow(owner, sample.Entry, profile, sample.Time, true, family);
+        }
+        else dialog = new ProcessHistoryWindow(owner, view);
         dialog.Width = Math.Min(dialog.Width, owner.Width);
         dialog.Height = Math.Min(dialog.Height, owner.Height);
         dialog.Show();

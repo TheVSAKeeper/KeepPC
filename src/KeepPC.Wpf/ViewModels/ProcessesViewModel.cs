@@ -299,6 +299,7 @@ public sealed partial class ProcessesViewModel : ObservableObject
             Pinned = !many && _selection.Pinned(first),
             Compared = !many && ProcessInstance.From(first) is { } key && _selection.Compared(key),
             StartedAtUtc = many ? null : first.StartedAtUtc,
+            Origin = many ? null : ProcessFamily.Origin(first),
             CanClose = !many && first.StartedAtUtc.HasValue && first.Pid != Environment.ProcessId && _windows.Contains(first.Pid),
             Members = group,
             Relay = first.Traffic?.IsRelay == true,
