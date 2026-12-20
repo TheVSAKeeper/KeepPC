@@ -1,0 +1,102 @@
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Media;
+using KeepPC.Core;
+using KeepPC.Monitor;
+using KeepPC.Wpf.ViewModels;
+using static KeepPC.Benchmarks.Probes.ProbeRun;
+
+namespace KeepPC.Benchmarks.Probes;
+
+internal static class TableProbe
+{
+    internal static async Task RunAsync(WindowHost host)
+    {
+        const int count = 330;
+        var frame = DemoHistory.Workload(count);
+        var points = MonitorFixture.Capture(DemoHistory.Length, null, frame).Read(new HistoryQuery(0, 3, 0)).Samples;
+        var rows = points.Select(p => frame((int)p.Sequence).Processes).ToArray();
+        var windows = rows[0].Where(p => p.Pid % 17 == 0).Select(p => p.Pid).ToHashSet();
+        await host.ShowAsync("processes");
+        var page = host.Shell.Processes;
+        page.Display(rows[0], points[0], windows);
+        foreach (var mode in new[] { "grouped", "flat", "cpu", "search" })
+        {
+            if (mode == "flat") page.Grouped = false;
+            if (mode == "cpu") page.SortCommand.Execute("Cpu");
+            if (mode == "search") page.Search = "app-2";
+            await host.SettleAsync();
+            await host.FramesAsync(mode, points.Count, i => page.Display(rows[i], points[i], windows));
+            Require(page.Rows.Count > 0 && mode switch
+            {
+                "grouped" => page.Rows.Any(r => r.Group != null),
+                "search" => page.Rows.All(r => r.Name.Contains(page.Search, StringComparison.Ordinal)),
+                _ => page.Rows.Count(r => r.Instance != null) == count
+            }, $"Неверный список процессов ({mode}).");
+        }
+        page.Search = "";
+        await CheckSelectionAsync(host, page, MonitorFixture.Processes(count), points, windows);
+    }
+
+    private static async Task CheckSelectionAsync(WindowHost host, ProcessesViewModel page, ProcessLiveEntry[] rows,
+        IReadOnlyList<HistoryPoint> points, IReadOnlySet<int> windows)
+    {
+        const int index = 140;
+        page.Display(rows, points[0], windows);
+        await host.SettleAsync();
+        var table = Children<ListBox>(host.Window).Single(list => list.ItemsSource == page.Rows);
+        var scroll = Children<ScrollViewer>(table).First();
+        var selected = page.Rows[index];
+        int pid = selected.Instance!.Value.Pid;
+        int other = page.Rows[index + 1].Instance!.Value.Pid;
+        var swapped = rows.ToArray();
+        swapped[pid - 1] = rows[pid - 1] with { CpuPct = rows[other - 1].CpuPct };
+        swapped[other - 1] = rows[other - 1] with { CpuPct = rows[pid - 1].CpuPct };
+        table.ScrollIntoView(page.Rows[index + 5]);
+        table.SelectedItem = selected;
+        await host.SettleAsync();
+        double offset = scroll.VerticalOffset;
+        Require(offset > 0 && page.SelectedRow == selected, "Не выбрана строка после прокрутки.");
+
+        page.SetShiftPause(true);
+        page.Display(swapped, points[1], windows);
+        Require(page.Paused && page.Rows[index] == selected, "Удержание Shift не заморозило таблицу.");
+        page.SetShiftPause(false);
+        for (int i = 1; i <= 21; i++)
+        {
+            page.Display(i % 2 == 1 ? swapped : rows, points[i], windows);
+            await host.SettleAsync();
+            int slot = index + i % 2;
+            var item = table.ItemContainerGenerator.ContainerFromIndex(slot) as ListBoxItem;
+            Require(scroll.VerticalOffset == offset && table.SelectedIndex == slot && item?.IsSelected == true &&
+                item.DataContext == page.SelectedRow && page.SelectedRow?.Instance == selected.Instance &&
+                AutomationProperties.GetHelpText(item) == selected.Pid &&
+                Children<TextBlock>(item).Any(t => t.Text == selected.Pid && t.IsVisible),
+                "Выбор, PID или прокрутка сместились при сортировке.");
+        }
+
+        page.PauseCommand.Execute(null);
+        page.Display(rows, points[^1], windows);
+        Require(page.Paused && table.SelectedIndex == index + 1, "Ручная пауза потеряла строку.");
+        page.PauseCommand.Execute(null);
+        page.PinCommand.Execute(selected);
+        Require(page.Rows[0].Pinned && page.SelectedRow == page.Rows[0], "Закреплён другой процесс.");
+        swapped[pid - 1] = swapped[pid - 1] with { StartedAtUtc = points[^1].CapturedAtUtc };
+        page.Display(swapped, points[^1], windows);
+        page.PinCommand.Execute(selected);
+        await host.SettleAsync();
+        Require(page.PinCount == 0 && table.SelectedIndex == -1 && page.EntryFor(selected) == null,
+            "При повторном использовании PID выбор перешёл к другому запуску.");
+    }
+
+    private static IEnumerable<T> Children<T>(DependencyObject root) where T : DependencyObject
+    {
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is T match) yield return match;
+            foreach (var descendant in Children<T>(child)) yield return descendant;
+        }
+    }
+}

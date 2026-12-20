@@ -13,6 +13,19 @@ internal sealed class ProbeRun(string directory, int seconds)
     internal string FileName(string name) => Path.Combine(Folder, name);
     internal void Record(string name, object value) => _results.Add(name, value);
 
+    internal void Timings(string name, double[] milliseconds)
+    {
+        Array.Sort(milliseconds);
+        int count = milliseconds.Length;
+        Record(name, new
+        {
+            Count = count,
+            MedianMs = milliseconds[count / 2],
+            P95Ms = milliseconds[(int)Math.Ceiling(count * 0.95) - 1],
+            MaximumMs = milliseconds[^1]
+        });
+    }
+
     internal static void Require(bool condition, string message)
     {
         if (!condition) throw new InvalidOperationException(message);

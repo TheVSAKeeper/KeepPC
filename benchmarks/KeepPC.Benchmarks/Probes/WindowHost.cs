@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Windows;
 using System.Windows.Threading;
 using KeepPC.Monitor;
@@ -80,6 +81,32 @@ internal sealed class WindowHost
     {
         Window.UpdateLayout();
         await Window.Dispatcher.InvokeAsync(static () => { }, DispatcherPriority.ApplicationIdle);
+    }
+
+    internal async Task ShowAsync(string page)
+    {
+        Window.Show();
+        ProbeRun.Require(Shell.NavigateByKey(page), "Страница недоступна.");
+        await SettleAsync();
+    }
+
+    internal async Task FramesAsync(string name, int count, Action<int> display)
+    {
+        var frames = new double[count];
+        var updates = new double[count];
+        await Run.ObserveAsync(name, async () =>
+        {
+            for (int i = 0; i < frames.Length; i++)
+            {
+                var start = Stopwatch.GetTimestamp();
+                display(i);
+                updates[i] = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+                await SettleAsync();
+                frames[i] = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+            }
+        });
+        Run.Timings(name + "-updates", updates);
+        Run.Timings(name + "-frames", frames);
     }
 
     internal static Task RunAsync(ProbeRun run, Func<WindowHost, Task> check)
