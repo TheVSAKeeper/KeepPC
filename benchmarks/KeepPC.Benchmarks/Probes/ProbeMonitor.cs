@@ -18,18 +18,22 @@ internal static class ProbeMonitor
     internal static IEnumerable<LiveSample> Observe(TimeSpan period, CancellationToken token,
         Action<SamplerStage>? begin = null)
     {
-        string kind = "Probe-" + Guid.NewGuid().ToString("N");
+        string kind = NewTraceKind();
         try
         {
             foreach (var sample in WindowsSampler.Observe(period, token, kind, begin)) yield return sample;
         }
-        finally
+        finally { CheckReleased(kind); }
+    }
+
+    internal static string NewTraceKind() => "Probe-" + Guid.NewGuid().ToString("N");
+
+    internal static void CheckReleased(string kind)
+    {
+        if (Mutex.TryOpenExisting(RealtimeTrace.Name(kind), out var owner))
         {
-            if (Mutex.TryOpenExisting(RealtimeTrace.Name(kind), out var owner))
-            {
-                owner.Dispose();
-                throw new InvalidOperationException("Сборщик не освободил имя трассировки пробы.");
-            }
+            owner.Dispose();
+            throw new InvalidOperationException("Сборщик не освободил имя трассировки пробы.");
         }
     }
 }

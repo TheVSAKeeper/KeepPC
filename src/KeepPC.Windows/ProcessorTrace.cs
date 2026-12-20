@@ -21,7 +21,10 @@ public static class ProcessorTrace
     [DllImport("kernel32.dll")]
     private static extern uint GetActiveProcessorCount(ushort group);
 
-    public static async Task<ProcessorMeasurement> MeasureAsync(int group, int number, CancellationToken token)
+    public static Task<ProcessorMeasurement> MeasureAsync(int group, int number, CancellationToken token) =>
+        MeasureAsync(group, number, token, "Core");
+
+    internal static async Task<ProcessorMeasurement> MeasureAsync(int group, int number, CancellationToken token, string kind)
     {
         token.ThrowIfCancellationRequested();
         ProcessorMeasurement Missing(string reason) => new(group, number, null, reason, []);
@@ -30,7 +33,7 @@ public static class ProcessorTrace
         if (!RealtimeTrace.Elevated) return Missing(ProcessorMeasurement.NeedsAdministrator);
         try
         {
-            string name = RealtimeTrace.Name("Core");
+            string name = RealtimeTrace.Name(kind);
             return await RunExclusiveAsync(name, number, () => TraceAsync(name, number, token)).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException or Win32Exception { NativeErrorCode: 5 })
