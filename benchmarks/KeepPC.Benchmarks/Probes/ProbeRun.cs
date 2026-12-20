@@ -7,11 +7,13 @@ internal sealed class ProbeRun(string directory, int seconds)
 {
     private static readonly JsonSerializerOptions ReportFormat = new() { WriteIndented = true };
     private readonly Dictionary<string, object> _results = new(StringComparer.OrdinalIgnoreCase);
+    private readonly List<string> _unavailable = [];
 
     internal int Seconds { get; } = seconds;
     internal string Folder { get; } = directory;
     internal string FileName(string name) => Path.Combine(Folder, name);
     internal void Record(string name, object value) => _results.Add(name, value);
+    internal void Unavailable(string reason) => _unavailable.Add(reason);
 
     internal void Timings(string name, double[] milliseconds)
     {
@@ -76,7 +78,8 @@ internal sealed class ProbeRun(string directory, int seconds)
         JsonSerializer.Serialize(output, new
         {
             Scenario = scenario,
-            Success = failure == null,
+            Status = failure != null ? "failed" : _unavailable.Count == 0 ? "passed" : "partial",
+            Unavailable = _unavailable,
             Error = failure?.Message,
             Results = _results
         }, ReportFormat);

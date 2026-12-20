@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-  [string[]]$Probe = @('history'),
+  [ValidateNotNullOrEmpty()][string[]]$Probe = @('history'),
   [ValidateRange(1, [int]::MaxValue)][int]$Seconds = 30,
   [switch]$List
 )
@@ -14,7 +14,7 @@ $runner = Join-Path $project 'bin/Release/net11.0-windows/KeepPC.Benchmarks.exe'
 
 Push-Location -LiteralPath $root
 try {
-  & $dotnet build $project -c Release -p:RestoreLockedMode=true -warnaserror --verbosity quiet
+  & $dotnet build $project -c Release -p:RestoreLockedMode=true -warnaserror --verbosity quiet | Out-Host
   if ($LASTEXITCODE) { throw 'Не удалось собрать проверки KeepPC.' }
   $catalog = & $runner --probe list
   if ($LASTEXITCODE) { throw 'Не удалось получить список проверок.' }
@@ -22,10 +22,10 @@ try {
   if ($List) { $cases; return }
 
   $requested = @($Probe -split ',' | ForEach-Object { $_.Trim() })
-  if ($requested -contains 'all') { $requested = @($cases.Name) }
   foreach ($name in $requested) {
-    if ($cases.Name -notcontains $name) { throw "Нет проверки «$name». Список доступен по ключу -List." }
+    if ($name -ne 'all' -and $cases.Name -notcontains $name) { throw "Нет проверки «$name». Список доступен по ключу -List." }
   }
+  if ($requested -contains 'all') { $requested = @($cases.Name) }
 
   $id = (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + [guid]::NewGuid().ToString('N').Substring(0, 8)
   $destination = Join-Path $root "bin/probes/$id"
@@ -41,13 +41,20 @@ try {
     & $runner --probe $case.Name $folder $Seconds *> $log
     $code = $LASTEXITCODE
     $file = Join-Path $folder 'result.json'
-    $report = if (Test-Path -LiteralPath $file) { Get-Content -Raw -LiteralPath $file | ConvertFrom-Json }
-    $passed = $code -eq 0 -and $report.Success -and $report.Scenario -ceq $case.Name
-    if (!$passed) { Write-Warning "Проверка $($case.Name) не пройдена. Подробности в $log" }
-    [pscustomobject]@{ Name = $case.Name; Success = $passed; DurationSeconds = $start.Elapsed.TotalSeconds }
+    $status = 'failed'
+    try {
+      $report = Get-Content -Raw -LiteralPath $file | ConvertFrom-Json -AsHashtable
+      if ($code -eq 0 -and $report.Scenario -ceq $case.Name -and $report.Status -cin 'passed','partial') {
+        $status = $report.Status
+        foreach ($reason in $report.Unavailable) { Write-Warning "$($case.Name). $reason" }
+      }
+    }
+    catch { Add-Content -LiteralPath $log -Value $_.Exception.Message }
+    if ($status -eq 'failed') { Write-Warning "Проверка $($case.Name) не пройдена. Подробности в $log" }
+    [pscustomobject]@{ Name = $case.Name; Status = $status; DurationSeconds = $start.Elapsed.TotalSeconds }
   }
   ConvertTo-Json -InputObject @($results) | Set-Content -LiteralPath (Join-Path $destination 'summary.json') -Encoding utf8
   $results
-  if ($results.Success -contains $false) { throw 'Часть проверок не пройдена.' }
+  if ($results.Status -contains 'failed') { throw 'Часть проверок не пройдена.' }
 }
 finally { Pop-Location }
