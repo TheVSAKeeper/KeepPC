@@ -90,7 +90,7 @@ internal static class NetworkGallery
             await context.SettleAsync(preserveScroll: true);
             var shot = context.Save(name);
             CheckSize();
-            if (name == "network-leaders") await CheckResourceSwitchAsync(view, page, context);
+            if (name is "network-leaders" or "network-rates") await CheckResourceSwitchAsync(view, page, context);
             return shot;
 
             void CheckSize()
@@ -129,8 +129,10 @@ internal static class NetworkGallery
         var original = cards.Select(card => (Field: card, Visible: page.Visible(card))).ToArray();
         try
         {
-            foreach (var card in cards) page.SetCard(card, card.Key is "load" or "frequency");
+            foreach (var card in cards) page.SetCard(card, GalleryPages.IsCpuCard(card));
             await context.SettleAsync();
+            if (page.Cards.Count != 4)
+                throw new InvalidOperationException("Для сравнения с сетью нужны четыре карточки ЦП.");
             if (view.ReceiveColumn.IsVisible || view.SendColumn.IsVisible || view.TrafficDetails.IsVisible)
                 throw new InvalidOperationException("Сетевые элементы остались в заголовке ЦП.");
             if (layout != Layout())

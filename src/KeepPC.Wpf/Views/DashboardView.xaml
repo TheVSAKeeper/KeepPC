@@ -293,23 +293,28 @@
       <ItemsControl.ItemsPanel><ItemsPanelTemplate><local:CardPanel FontSize="{DynamicResource Font.Size.Caption}"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
       <ItemsControl.ItemTemplate>
        <DataTemplate>
-        <Border Background="{DynamicResource Bg.Surface}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="1" CornerRadius="{DynamicResource Radius.S}" Padding="4,3" Margin="0,0,4,4">
+        <Border x:Name="CardFrame" Background="{DynamicResource Bg.Surface}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="1" CornerRadius="{DynamicResource Radius.S}" Padding="4,3" Margin="0,0,4,4">
          <StackPanel>
-          <DockPanel>
-           <ks:VectorIcon x:Name="Direction" Kind="ArrowUpDown" Width="12" Height="12" Margin="0,0,3,0" VerticalAlignment="Center"/>
-           <TextBlock ToolTip="{Binding Title}" AutomationProperties.Name="{Binding Title}" FontSize="{DynamicResource Font.Size.XS}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis">
-            <TextBlock.Style>
-             <Style TargetType="TextBlock" BasedOn="{StaticResource Monitor.Sub}">
-              <Setter Property="Text" Value="{Binding Title}"/>
-              <Style.Triggers>
-               <DataTrigger Binding="{Binding Narrow, RelativeSource={RelativeSource AncestorType=local:CardPanel}}" Value="True">
-                <Setter Property="Text" Value="{Binding Caption}"/>
-               </DataTrigger>
-              </Style.Triggers>
-             </Style>
-            </TextBlock.Style>
-           </TextBlock>
-          </DockPanel>
+          <Grid ToolTip="{Binding Title}">
+           <DockPanel x:Name="CardTitle">
+            <ks:VectorIcon x:Name="Direction" Kind="ArrowUpDown" Width="12" Height="12" Margin="0,0,3,0" VerticalAlignment="Center"/>
+            <TextBlock AutomationProperties.Name="{Binding Title}" FontSize="{DynamicResource Font.Size.XS}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis">
+             <TextBlock.Style>
+              <Style TargetType="TextBlock" BasedOn="{StaticResource Monitor.Sub}">
+               <Setter Property="Text" Value="{Binding Title}"/>
+               <Style.Triggers>
+                <DataTrigger Binding="{Binding Narrow, RelativeSource={RelativeSource AncestorType=local:CardPanel}}" Value="True">
+                 <Setter Property="Text" Value="{Binding Caption}"/>
+                </DataTrigger>
+               </Style.Triggers>
+              </Style>
+             </TextBlock.Style>
+            </TextBlock>
+           </DockPanel>
+           <Viewbox x:Name="SmallTitle" Visibility="Collapsed" StretchDirection="DownOnly" HorizontalAlignment="Left">
+            <TextBlock Text="{Binding Caption}" Style="{StaticResource Monitor.Sub}" AutomationProperties.Name="{Binding Title}" FontSize="{DynamicResource Font.Size.XS}" TextWrapping="NoWrap"/>
+           </Viewbox>
+          </Grid>
           <Grid ToolTip="{Binding Value}">
            <TextBlock Visibility="Hidden" Text="0" FontSize="{DynamicResource Font.Size.Title}" FontWeight="Bold"/>
            <Viewbox x:Name="Number" StretchDirection="DownOnly" HorizontalAlignment="Left" VerticalAlignment="Center">
@@ -337,6 +342,11 @@
          </StackPanel>
         </Border>
         <DataTemplate.Triggers>
+         <DataTrigger Binding="{Binding Condensed, RelativeSource={RelativeSource AncestorType=local:CardPanel}}" Value="True">
+          <Setter TargetName="CardFrame" Property="Padding" Value="2,3"/>
+          <Setter TargetName="CardTitle" Property="Visibility" Value="Hidden"/>
+          <Setter TargetName="SmallTitle" Property="Visibility" Value="Visible"/>
+         </DataTrigger>
          <DataTrigger Binding="{Binding RateKey}" Value="{x:Null}">
           <Setter TargetName="Direction" Property="Visibility" Value="Collapsed"/>
          </DataTrigger>

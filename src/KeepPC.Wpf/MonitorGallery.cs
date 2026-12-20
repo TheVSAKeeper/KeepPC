@@ -258,7 +258,7 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
             {
                 foreach (var card in cards)
                 {
-                    bool visible = item.Name == "cpu-cards" && card.Field.Key is "load" or "frequency" or "utility" or "processes";
+                    bool visible = item.Name == "cpu-cards" && GalleryPages.IsCpuCard(card.Field);
                     if (visible != card.Visible) dashboard.SetCard(card.Field, visible);
                 }
                 await context.SettleAsync();

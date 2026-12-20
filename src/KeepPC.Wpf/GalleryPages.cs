@@ -4,6 +4,8 @@ namespace KeepPC.Wpf;
 
 internal static class GalleryPages
 {
+    internal static bool IsCpuCard(ResourceField field) => field.Key is "load" or "frequency" or "utility" or "processes";
+
     internal static IReadOnlyList<GalleryCase> StandardCases { get; } =
     [
         new("monitor", "waiting"), new("monitor", "overview"), new("monitor", "cpu-cards"), new("monitor", "sample-hint"), new("monitor", "leaders"), new("monitor", "network"),

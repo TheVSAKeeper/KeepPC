@@ -20,6 +20,11 @@ public sealed class CardPanel : Panel
 
     public bool Narrow => (bool)GetValue(NarrowProperty);
 
+    public static readonly DependencyProperty CondensedProperty = DependencyProperty.Register(
+        nameof(Condensed), typeof(bool), typeof(CardPanel));
+
+    public bool Condensed => (bool)GetValue(CondensedProperty);
+
     private int _columns;
     private int _rates;
     private double[] _heights = [];
@@ -32,13 +37,20 @@ public sealed class CardPanel : Panel
         while (_rates < count && InternalChildren[_rates] is ContentPresenter { Content: DashboardCard { RateKey: not null } })
             _rates++;
         int remaining = count - _rates;
-        int maximum = Math.Max(1, (int)(availableSize.Width / (6.7 * FontSize)));
+        // Keep up to four readings in one row when a compact caption fits.
+        const double regularWidth = 6.7;
+        bool shortRow = _rates == 0 && count <= 4 && InternalChildren[0] is ContentPresenter { Content: DashboardCard };
+        double cellWidth = (shortRow ? 4.5 : regularWidth) * FontSize;
+        int maximum = Math.Max(1, (int)(availableSize.Width / cellWidth));
         int rows = (remaining + maximum - 1) / maximum;
         _columns = rows == 0 ? 0 : (remaining + rows - 1) / rows;
         if (_rates > 0) rows++;
         // Choose captions from the available column width, independently of the current readings.
-        bool narrow = availableSize.Width / Math.Max(_rates, _columns) < 10 * FontSize;
+        double widthInEm = availableSize.Width / Math.Max(_rates, _columns) / FontSize;
+        bool narrow = widthInEm < 10;
         if (Narrow != narrow) SetValue(NarrowProperty, narrow);
+        bool condensed = shortRow && widthInEm < regularWidth;
+        if (Condensed != condensed) SetValue(CondensedProperty, condensed);
         if (_heights.Length != rows) _heights = new double[rows];
         else Array.Clear(_heights);
         for (int i = 0; i < count; i++)
