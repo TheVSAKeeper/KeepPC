@@ -15,7 +15,12 @@ public readonly record struct NetworkTotals(double? ReceiveBps, double? SendBps)
 
 public sealed record GraphicsActivity(string Id, double? BusyPct, double? DedicatedMb,
     string? Name = null, double? TemperatureC = null, bool? Hardware = null, double? SharedMb = null,
-    IReadOnlyDictionary<string, double>? Engines = null, double? MemoryMhz = null, int? FanRpm = null, double? PowerPct = null);
+    IReadOnlyDictionary<string, double>? Engines = null, double? MemoryMhz = null, int? FanRpm = null, double? PowerPct = null)
+{
+    public GraphicsLimits? Limits { get; init; }
+}
+
+public sealed record GraphicsLimits(double? DedicatedMb, double? SharedMb, double? TemperatureC, int? FanRpm);
 
 public sealed record DeviceActivity(IReadOnlyList<NetworkActivity> Network, IReadOnlyList<GraphicsActivity> Graphics)
 {

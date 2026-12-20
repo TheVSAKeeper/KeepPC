@@ -10,20 +10,35 @@ internal static class CoreTemperature
     private const int Temperatures = CoreCount + 8;
     private const int Flags = Temperatures + (256 + 4) * 4 + 100;
 
-    public static double? Read()
+    public static (double? Value, double? Limit) Read()
     {
         const uint ReadAccess = 4;
         using var file = OpenFileMappingW(ReadAccess, false, "CoreTempMappingObjectEx");
-        if (file.IsInvalid) return null;
+        if (file.IsInvalid) return default;
         var address = MapViewOfFile(file, ReadAccess, 0, 0, Flags + 2);
-        if (address == 0) return null;
+        if (address == 0) return default;
         try
         {
             var bytes = new byte[Flags + 2];
             Marshal.Copy(address, bytes, 0, bytes.Length);
-            return Maximum(bytes);
+            return (Maximum(bytes), Limit(bytes));
         }
         finally { UnmapViewOfFile(address); }
+    }
+
+    internal static double? Limit(ReadOnlySpan<byte> data)
+    {
+        if (data.Length < Flags + 2 || data[Flags] != 0 || data[Flags + 1] != 0) return null;
+        int cpus = BitConverter.ToInt32(data[(CoreCount + 4)..]);
+        if (cpus is <= 0 or > 128) return null;
+        int limit = 0;
+        for (int i = 0; i < cpus; i++)
+        {
+            int tjMax = BitConverter.ToInt32(data[((256 + i) * 4)..]);
+            if (tjMax <= 0) return null;
+            limit = Math.Max(limit, tjMax);
+        }
+        return limit;
     }
 
     internal static double? Maximum(ReadOnlySpan<byte> data)

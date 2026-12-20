@@ -30,6 +30,7 @@ public sealed record CoreAffinity(int Group, ulong Mask, int Core, long? L3Bytes
 public sealed record CpuSummary(double? ProcessorTimePct, double? ProcessorUtilityPct, double? FrequencyMhz, int LogicalProcessors)
 {
     public double? CoreTempMaxC { get; init; }
+    public double? CoreTempLimitC { get; init; }
     public CpuTopology? Topology { get; init; }
     public int? Threads { get; init; }
     public long? Handles { get; init; }
@@ -63,7 +64,10 @@ public sealed record MemorySummary(double TotalGb, double UsedGb, double FreeGb,
 public sealed record VolumeSummary(string Drive, string Label, double SizeGb, double FreeGb, double FreePct);
 
 public sealed record PhysicalDiskSummary(string Name, double? ReadMbPerSec, double? WriteMbPerSec, double? QueueLength, double? ActivePct,
-    string? MediaType = null, string? BusType = null, double? ResponseMs = null, long? CapacityBytes = null, double? TemperatureC = null);
+    string? MediaType = null, string? BusType = null, double? ResponseMs = null, long? CapacityBytes = null, double? TemperatureC = null)
+{
+    public double? TemperatureLimitC { get; init; }
+}
 
 public readonly record struct ProcessRateAvailability(bool? Cpu, bool? Read, bool? Write)
 {

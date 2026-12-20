@@ -142,6 +142,7 @@ public static class WindowsSampler
             Diagnostics.Round(pdh.ReadScalar("pool_nonpaged") / Mb, 1),
             Diagnostics.Round(pdh.ReadScalar("cache") / Mb, 1));
 
+        var temperature = CoreTemperature.Read();
         var cpu = new CpuSummary(
             Diagnostics.Round(pdh.ReadScalar("cpu_time"), 1),
             Diagnostics.Round(pdh.ReadScalar("cpu_util"), 1),
@@ -150,7 +151,8 @@ public static class WindowsSampler
         {
             Processors = CpuSummary.ReadProcessors(pdh.ReadArray("processors")),
             Topology = inventory.Topology,
-            CoreTempMaxC = CoreTemperature.Read(),
+            CoreTempMaxC = temperature.Value,
+            CoreTempLimitC = temperature.Limit,
             Threads = liveProcs.Sum(p => p.Threads),
             Handles = ProcessLiveEntry.CountHandles(liveProcs),
             Uptime = TimeSpan.FromMilliseconds(Environment.TickCount64)

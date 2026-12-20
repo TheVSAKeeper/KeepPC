@@ -78,32 +78,35 @@ internal sealed class DeviceInventory : IDisposable
     {
         if (!_disks.TryGetValue(disk.Name, out var info))
             _disks[disk.Name] = info = ReadDisk(disk.Name);
+        var temperature = info.Media == "SSD" || info.Bus == "NVMe" ? ReadTemperature(disk.Name) : default;
         return disk with
         {
             MediaType = info.Media,
             BusType = info.Bus,
             CapacityBytes = info.Capacity,
-            TemperatureC = info.Media == "SSD" || info.Bus == "NVMe" ? ReadTemperature(disk.Name) : null
+            TemperatureC = temperature.Value,
+            TemperatureLimitC = temperature.Limit
         };
     }
 
     private readonly byte[] _temperature = new byte[512];
 
-    private double? ReadTemperature(string name)
+    private (double? Value, double? Limit) ReadTemperature(string name)
     {
-        if (!uint.TryParse(name.Split(' ')[0], out var number)) return null;
+        if (!uint.TryParse(name.Split(' ')[0], out var number)) return default;
         using var handle = CreateFileW($@"\\.\PhysicalDrive{number}", 0, FileShare.ReadWrite, 0, FileMode.Open, 0, 0);
         if (handle.IsInvalid || !DeviceIoControl(handle, 0x2D1400, [52, 0, 0], 12, _temperature,
-            _temperature.Length, out uint size, 0) || size > _temperature.Length) return null;
-        return Temperature(_temperature.AsSpan(0, (int)size));
+            _temperature.Length, out uint size, 0) || size > _temperature.Length) return default;
+        return ReadSensor(_temperature.AsSpan(0, (int)size));
     }
 
-    internal static double? Temperature(ReadOnlySpan<byte> data)
+    internal static (double? Value, double? Limit) ReadSensor(ReadOnlySpan<byte> data)
     {
         // ntddstor.h: StorageDeviceTemperatureProperty, STORAGE_TEMPERATURE_DATA_DESCRIPTOR.
-        if (data.Length < 40 || BitConverter.ToUInt16(data[12..]) == 0 || BitConverter.ToUInt16(data[24..]) != 0) return null;
+        if (data.Length < 40 || BitConverter.ToUInt16(data[12..]) == 0 || BitConverter.ToUInt16(data[24..]) != 0) return default;
         short value = BitConverter.ToInt16(data[26..]);
-        return value == short.MinValue ? null : value;
+        short critical = BitConverter.ToInt16(data[8..]);
+        return (value == short.MinValue ? null : value, critical > 0 ? critical : null);
     }
 
     private static (string?, string?, long?) ReadDisk(string name)
