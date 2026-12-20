@@ -19,6 +19,14 @@ internal sealed record Metric(string Key, string Title, ResourceKind Kind, Func<
     internal bool IsExternalNetwork => Key == "external-network";
     internal string? AdapterName => Send != null && !IsExternalNetwork ? Key[3..] : null;
     internal string BrushKey => Themes.ChartPalette.For(Kind);
+    internal ProcessMetric ProcessMeasure => Kind switch
+    {
+        ResourceKind.Graphics => ProcessMetric.Gpu,
+        ResourceKind.Memory => ProcessMetric.Private,
+        ResourceKind.Disk => ProcessMetric.Disk,
+        ResourceKind.Network => ProcessMetric.Network,
+        _ => ProcessMetric.Cpu
+    };
 
     internal static string Number(double? value) => value?.ToString("0.0") ?? "–";
     internal static (double Divisor, string Label) SpeedUnit(double bps) => bps switch

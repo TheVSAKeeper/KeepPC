@@ -215,7 +215,7 @@
      </TextBlock>
     </StackPanel>
     <local:TraceGraph Grid.Row="2" x:Name="Graph" AutomationProperties.Name="График выбранного ресурса" Series="{Binding Chart}" Detail="True" Cursor="Cross" MouseLeftButtonDown="Pick" MouseMove="Hover" MouseLeave="LeaveGraph" PreviewMouseWheel="Cycle"
-                      CpuGridTintStrength="{Binding DataContext.Preferences.CpuGridTintStrength, RelativeSource={RelativeSource AncestorType=Window}}">
+                     ContextMenuOpening="OpenGraph" CpuGridTintStrength="{Binding DataContext.Preferences.CpuGridTintStrength, RelativeSource={RelativeSource AncestorType=Window}}">
      <local:TraceGraph.CpuGridTintMode>
       <MultiBinding Converter="{StaticResource AvailableCpuGridTintMode}" Mode="OneWay">
        <Binding Path="DataContext.Preferences.CpuGridTintMode" RelativeSource="{RelativeSource AncestorType=Window}"/>
@@ -227,7 +227,7 @@
        <DataTrigger Binding="{Binding MultiGraph}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
       </Style.Triggers></Style>
      </local:TraceGraph.Style>
-     <local:TraceGraph.ContextMenu><ContextMenu Opened="OpenGraph"/></local:TraceGraph.ContextMenu>
+     <local:TraceGraph.ContextMenu><ContextMenu/></local:TraceGraph.ContextMenu>
     </local:TraceGraph>
     <ItemsControl Grid.Row="2" ItemsSource="{Binding GraphicsPlots}" Visibility="{Binding MultiGraph, Converter={StaticResource BoolToVisibility}}" PreviewMouseWheel="Cycle" Background="Transparent">
      <ItemsControl.ContextMenu><ContextMenu Opened="OpenCards"/></ItemsControl.ContextMenu>
@@ -239,7 +239,10 @@
          <TextBlock DockPanel.Dock="Right" Text="{Binding Value}" Foreground="{DynamicResource Chart.Graphics}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding Value}"/>
          <TextBlock Text="{Binding Title}" ToolTip="{Binding Title}" Style="{StaticResource Monitor.Sub}" TextWrapping="NoWrap"/>
         </DockPanel>
-        <local:TraceGraph AutomationProperties.Name="{Binding Title}" Series="{Binding Chart}" Detail="True" MinHeight="44" Cursor="Cross" MouseLeftButtonDown="Pick" MouseMove="Hover" MouseLeave="LeaveGraph"/>
+        <local:TraceGraph AutomationProperties.Name="{Binding Title}" Series="{Binding Chart}" Detail="True" MinHeight="44" Cursor="Cross"
+                          MouseLeftButtonDown="Pick" MouseMove="Hover" MouseLeave="LeaveGraph" ContextMenuOpening="OpenGraph">
+         <local:TraceGraph.ContextMenu><ContextMenu/></local:TraceGraph.ContextMenu>
+        </local:TraceGraph>
        </DockPanel>
       </DataTemplate>
      </ItemsControl.ItemTemplate>

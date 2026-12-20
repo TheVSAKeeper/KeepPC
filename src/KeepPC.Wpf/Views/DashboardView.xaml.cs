@@ -119,10 +119,21 @@ public partial class DashboardView : UserControl, IView<DashboardViewModel>
         menu.Items.Add(reset);
     }
 
-    private void OpenGraph(object sender, RoutedEventArgs args)
+    private void OpenGraph(object sender, ContextMenuEventArgs args)
     {
-        OpenCards(sender, args);
-        if (sender is not ContextMenu { PlacementTarget: TraceGraph { Series: { Processors.Count: > 0 } chart } } menu ||
+        if (sender is not TraceGraph { ContextMenu: { } menu } graph || DataContext is not DashboardViewModel vm) return;
+        FillCards(menu, graph: true);
+        // Keep the sample under the pointer even if the live chart advances while the menu is open.
+        int index = args.CursorLeft < 0 ? vm.Cursor : graph.Hit(Mouse.GetPosition(graph), vm.LastIndex).Sample;
+        var history = new MenuItem { Header = "Замер недоступен", IsEnabled = false };
+        if (vm.ProcessesAt(index) is { } at)
+        {
+            history.Header = $"Все процессы в {at.Time.LocalDateTime:HH:mm:ss}…";
+            history.IsEnabled = true;
+            history.Click += (_, _) => ProcessHistoryWindow.Open(this, metric: at.Metric, at: at.Window);
+        }
+        menu.Items.Insert(0, history);
+        if (graph.Series is not { Processors.Count: > 0 } chart ||
             Window.GetWindow(this)?.DataContext is not MonitorShellViewModel shell) return;
 
         var preferences = shell.Preferences;
@@ -158,8 +169,8 @@ public partial class DashboardView : UserControl, IView<DashboardViewModel>
 
     private void HistoryAtPoint(object sender, RoutedEventArgs args)
     {
-        if (DataContext is DashboardViewModel { ProcessSample: { } at } vm)
-            ProcessHistoryWindow.Open(this, metric: vm.ProcessMeasure, at: at);
+        if (DataContext is DashboardViewModel vm && vm.ProcessesAt(vm.Cursor) is { } at)
+            ProcessHistoryWindow.Open(this, metric: at.Metric, at: at.Window);
     }
 
     private void OpenLeaders(object sender, RoutedEventArgs args)
@@ -179,8 +190,13 @@ public partial class DashboardView : UserControl, IView<DashboardViewModel>
 
     private void OpenCards(object sender, RoutedEventArgs args)
     {
-        if (sender is not ContextMenu menu || DataContext is not DashboardViewModel { Selected: { } row } vm) return;
+        if (sender is ContextMenu menu) FillCards(menu, graph: false);
+    }
+
+    private void FillCards(ContextMenu menu, bool graph)
+    {
         menu.Items.Clear();
+        if (DataContext is not DashboardViewModel { Selected: { } row } vm) return;
         if (Window.GetWindow(this)?.DataContext is MonitorShellViewModel shell)
         {
             menu.Items.Add(MenuChoices.Choice("Ползунок времени", shell.Preferences.ShowTimeline, value => shell.Preferences.ShowTimeline = value));
@@ -201,11 +217,8 @@ public partial class DashboardView : UserControl, IView<DashboardViewModel>
             menu.Items.Add(new Separator());
         }
         var items = menu.Items;
-        if (menu.PlacementTarget is TraceGraph)
+        if (graph)
         {
-            var history = new MenuItem { Header = "Все процессы в этом замере…", IsEnabled = vm.CanCopy };
-            history.Click += HistoryAtPoint;
-            menu.Items.Insert(0, history);
             var cards = new MenuItem { Header = "Карточки показателей" };
             menu.Items.Add(cards);
             items = cards.Items;

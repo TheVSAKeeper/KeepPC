@@ -208,6 +208,23 @@ public sealed class ShellTests
     }
 
     [Test]
+    public async Task ProcessMenuCapturesThePointUnderThePointerWithoutPausing()
+    {
+        var page = new DashboardViewModel(new ClipboardDouble(), new());
+        var report = Report(Guid.NewGuid(), 41, 42);
+        page.Display(report);
+        page.Selected = page.Rows.Single(row => row.Metric.Kind == ResourceKind.Memory);
+        var at = page.ProcessesAt(0);
+        page.Display(Report(report.SessionId, 42, 43));
+        await Assert.That(at?.Window).IsEqualTo(new ProcessWindow(report.SessionId, 41, 41));
+        await Assert.That(at?.Metric).IsEqualTo(ProcessMetric.Private);
+        await Assert.That(at?.Time).IsEqualTo(report.Samples[0].CapturedAtUtc);
+        await Assert.That(page.ProcessesAt(page.Cursor)?.Window.First).IsEqualTo(43L);
+        await Assert.That(page.Paused).IsFalse();
+        await Assert.That(page.ProcessesAt(-1)).IsNull();
+    }
+
+    [Test]
     public async Task PausedSampleRetainsIdentityUntilItExpires()
     {
         var clipboard = new ClipboardDouble();
@@ -221,6 +238,7 @@ public sealed class ShellTests
         await Assert.That(dashboard.Footer).Contains("CLI");
         clipboard.Text = null;
         dashboard.Display(Report(report.SessionId, 2, 3, 4));
+        await Assert.That(dashboard.ProcessesAt(dashboard.Cursor)).IsNull();
         dashboard.CopyCommand.Execute(null);
         await Assert.That(clipboard.Text).IsNull();
         dashboard.TogglePauseCommand.Execute(null);

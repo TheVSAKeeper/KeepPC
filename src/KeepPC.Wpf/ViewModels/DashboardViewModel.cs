@@ -197,16 +197,15 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
         !CanCopy ? "Замер вышел за пределы истории" : _feedback ??
         $"Шаг {_report!.Period.TotalSeconds:0.#} с   ·   История {(_report.WholeSession ? "за сеанс" : $"{_report.Retention.TotalMinutes:0.#} мин")}   ·   {Point!.ProcessCount} процессов");
     public bool CanCopy => Ready && _report!.Contains(Point!);
-    internal ProcessWindow? ProcessSample => Point is { } point && _report != null
-        ? new(point.SourceSessionId ?? _report.SessionId, point.Sequence, point.Sequence) : null;
-    internal ProcessMetric ProcessMeasure => Selected?.Metric.Kind switch
+    internal (ProcessWindow Window, ProcessMetric Metric, DateTimeOffset Time)? ProcessesAt(int index)
     {
-        ResourceKind.Graphics => ProcessMetric.Gpu,
-        ResourceKind.Memory => ProcessMetric.Private,
-        ResourceKind.Disk => ProcessMetric.Disk,
-        ResourceKind.Network => ProcessMetric.Network,
-        _ => ProcessMetric.Cpu
-    };
+        if (!Ready || _report == null || Selected == null || index < 0 || index >= _shown.Length) return null;
+        var point = _shown[index];
+        if (!_report.Contains(point)) return null;
+        return (new(point.SourceSessionId ?? _report.SessionId, point.Sequence, point.Sequence),
+            Selected.Metric.ProcessMeasure, point.CapturedAtUtc);
+    }
+
     private HistoryPoint? Point => _shown.Length == 0 ? null : _shown[_cursor];
 
     public ResourceRow? Selected
