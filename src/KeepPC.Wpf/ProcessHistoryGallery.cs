@@ -9,6 +9,8 @@ namespace KeepPC.Wpf;
 
 internal static class ProcessHistoryGallery
 {
+    internal static readonly string? Purpose = LaunchPurpose.Read("dotnet", @"dotnet build C:\Demo\KeepPC.csproj");
+
     internal static ProcessLiveEntry[] Origins(ProcessLiveEntry[] entries, DateTimeOffset now) =>
     [
         new(48000, 501, "dotnet", "PowerShell", true, 14.2, 250, 192, 221, 12, 0, 0, 0, 0)
@@ -47,7 +49,8 @@ internal static class ProcessHistoryGallery
                 point.PhysicalDisks, entries, null, null));
         }
         var view = new ProcessHistoryViewModel((query, token) => Task.FromResult(history.ReadProcesses(query, token)!),
-            name == "history-group" ? ProcessMetric.WorkingSet : ProcessMetric.Cpu);
+            name == "history-group" ? ProcessMetric.WorkingSet : ProcessMetric.Cpu,
+            (_, row) => row.Pid == 48000 ? Purpose : null);
         await view.OpenAsync();
         if (name == "history-moment") view.PeakCommand.Execute(null);
         if (name == "history-group") view.Grouped = true;
@@ -57,7 +60,7 @@ internal static class ProcessHistoryGallery
         {
             var family = sample.Family;
             var profile = new ProcessProfile(null, null, null, family.Parents, family.Children, false);
-            dialog = new ProcessPropertiesWindow(owner, sample.Entry, profile, sample.Time, true, family);
+            dialog = new ProcessPropertiesWindow(owner, sample.Entry, profile, sample.Time, true, family, Purpose);
         }
         else dialog = new ProcessHistoryWindow(owner, view);
         dialog.Width = Math.Min(dialog.Width, owner.Width);

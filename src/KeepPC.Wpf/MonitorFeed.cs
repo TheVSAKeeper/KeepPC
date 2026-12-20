@@ -1,4 +1,5 @@
 using System.IO;
+using System.ComponentModel;
 using System.Text.Json;
 using KeepPC.Monitor;
 using KeepPC.Wpf.ViewModels;
@@ -22,6 +23,27 @@ public sealed class MonitorFeed(MonitorSession session, ProcessesViewModel proce
 
     internal Task<ProcessReport> ReadProcessesAsync(ProcessQuery query, CancellationToken token) =>
         session.ReadProcessesAsync(query, token);
+
+    internal LaunchLabels Labels => processes.Labels;
+
+    private void RecognitionChanged(object? sender, PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName != nameof(preferences.RecognizeLaunches)) return;
+        Labels.Enable(preferences.RecognizeLaunches);
+        processes.UpdateOrigins();
+    }
+
+    private async Task ObserveLabelsAsync(HistoryReport report)
+    {
+        try
+        {
+            if (await Labels.ObserveAsync(report)) processes.UpdateOrigins();
+        }
+        catch (Exception ex) when (ex is ArgumentException or IOException or InvalidOperationException or UnauthorizedAccessException)
+        {
+            log.LogWarning("Не удалось распознать назначение процесса");
+        }
+    }
 
     internal void ArmUpdateShutdown()
     {
@@ -59,6 +81,8 @@ public sealed class MonitorFeed(MonitorSession session, ProcessesViewModel proce
         Probe = probe.StartAsync;
         var period = TimeSpan.FromSeconds(preferences.PeriodSeconds);
         TimeSpan? retention = preferences.WholeSession ? null : TimeSpan.FromMinutes(preferences.RetentionMinutes);
+        Labels.Enable(preferences.RecognizeLaunches);
+        preferences.PropertyChanged += RecognitionChanged;
         try
         {
             while (!token.IsCancellationRequested)
@@ -69,6 +93,7 @@ public sealed class MonitorFeed(MonitorSession session, ProcessesViewModel proce
                         report => dispatcher.Invoke(() =>
                         {
                             if (token.IsCancellationRequested) return;
+                            if (Labels.Enabled) _ = ObserveLabelsAsync(report);
                             dashboard.Display(report);
                             if (report.LatestProcesses is { } entries && report.Samples.Count > 0)
                             {
@@ -90,12 +115,13 @@ public sealed class MonitorFeed(MonitorSession session, ProcessesViewModel proce
                         bool compact = false;
                         while (!token.IsCancellationRequested)
                         {
-                            bool full = seconds > 0 && (processes.NeedsSample || Readings is { CanTrack: true });
+                            bool full = seconds > 0 && (processes.NeedsSample || Readings is { CanTrack: true } || Labels.Enabled);
                             var report = full
                                 ? await session.ReadForWindowAsync(seconds, compact, token, preferences.LeaderCount)
                                 : await session.ReadAsync(new HistoryQuery(seconds, preferences.LeaderCount, 0), token);
                             compact = report.SupportsWindowQuery;
                             token.ThrowIfCancellationRequested();
+                            if (Labels.Enabled) _ = ObserveLabelsAsync(report);
                             if (report.LatestProcesses is { } entries && report.Samples.Count > 0)
                             {
                                 var point = report.Samples[^1];
@@ -129,6 +155,8 @@ public sealed class MonitorFeed(MonitorSession session, ProcessesViewModel proce
         }
         finally
         {
+            preferences.PropertyChanged -= RecognitionChanged;
+            Labels.Enable(false);
             Probe = null;
             await probe.DrainAsync();
         }

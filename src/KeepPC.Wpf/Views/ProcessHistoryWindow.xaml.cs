@@ -24,7 +24,7 @@ public partial class ProcessHistoryWindow : Window
         ProcessMetric metric = ProcessMetric.Cpu, ProcessWindow? at = null)
     {
         if (GetWindow(source) is not MainWindow main) return;
-        var view = new ProcessHistoryViewModel(main.Feed.ReadProcessesAsync, metric);
+        var view = new ProcessHistoryViewModel(main.Feed.ReadProcessesAsync, metric, main.Feed.Labels.For);
         var dialog = new ProcessHistoryWindow(main, view);
         dialog.Loaded += (_, _) => _ = dialog.LoadPeriodAsync(instance, at);
         dialog.ShowDialog();

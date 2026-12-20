@@ -94,6 +94,13 @@ public sealed partial class ProcessesViewModel : ObservableObject
         _point is { } point && EntryFor(row) is { } entry ? (entry, point.CapturedAtUtc, Paused) : null;
 
     public ObservableCollection<ProcessRow> Rows { get; } = [];
+    internal LaunchLabels Labels { get; set; } = new();
+    internal void UpdateOrigins()
+    {
+        if (!Comparing && _entries.Count != 0) Refresh();
+    }
+
+    private string? Purpose(ProcessLiveEntry entry) => Labels.For(entry, _point?.SourceSessionId);
     public string Status { get; private set; } = "Ожидание замера…";
     public bool Paused => _pause.Paused;
     public string PauseLabel => _pause.Label;
@@ -192,7 +199,8 @@ public sealed partial class ProcessesViewModel : ObservableObject
         if (!CanCompare) Comparison.Reset();
         var query = Search.Trim();
         var filtered = query.Length == 0 ? _entries : _entries.Where(p => p.Name.Contains(query, StringComparison.OrdinalIgnoreCase)
-            || p.Pid.ToString().Contains(query, StringComparison.Ordinal)).ToArray();
+            || p.Pid.ToString().Contains(query, StringComparison.Ordinal)
+            || Purpose(p)?.Contains(query, StringComparison.OrdinalIgnoreCase) == true).ToArray();
         List<ProcessRow> rows = new(filtered.Count);
         int found = filtered.Count;
         if (_selection.PinCount > 0 || PinnedOnly)
@@ -290,6 +298,7 @@ public sealed partial class ProcessesViewModel : ObservableObject
         bool many = group.Length > 1;
         string? expand = many ? GroupName(first) : _titles.ContainsKey(first.Pid) ? $"window:{first.Pid}:{first.StartedAtUtc?.UtcTicks}" : null;
         bool expanded = expand != null && _expanded.Contains(expand);
+        string? purpose = many ? null : Purpose(first);
         return new(many ? $"{first.Name} ({group.Length})" : first.Name, many ? null : first.Pid.ToString(),
             Cpu(group), Memory(group), Io(group),
             expand, expanded, child)
@@ -299,7 +308,8 @@ public sealed partial class ProcessesViewModel : ObservableObject
             Pinned = !many && _selection.Pinned(first),
             Compared = !many && ProcessInstance.From(first) is { } key && _selection.Compared(key),
             StartedAtUtc = many ? null : first.StartedAtUtc,
-            Origin = many ? null : ProcessFamily.Origin(first),
+            Purpose = purpose,
+            Origin = many ? null : ProcessFamily.Origin(first, purpose),
             CanClose = !many && first.StartedAtUtc.HasValue && first.Pid != Environment.ProcessId && _windows.Contains(first.Pid),
             Members = group,
             Relay = first.Traffic?.IsRelay == true,

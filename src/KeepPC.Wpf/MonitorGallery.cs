@@ -116,6 +116,7 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
         if (item.Kind == "settings")
         {
             shell.Preferences.WholeSession = item.Name == "sampling-session";
+            shell.Preferences.RecognizeLaunches = item.Name == "sampling-session";
             shell.Preferences.Sections.Restore(item.Name switch
             {
                 "title-hidden" or "title-filtered" => "appearance",
@@ -193,6 +194,12 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
                     column.Visible = column.Key is "Status" or "Power" or "Trend";
             var details = await Task.Run(() => _details.Read(entries, false, null));
             var page = shell.Processes;
+            if (item.Name == "origins")
+            {
+                page.Labels = new(row => row.Pid == 48000 ? ProcessHistoryGallery.Purpose : null);
+                page.Labels.Enable(true);
+                await page.Labels.ObserveAsync(_report with { LatestProcesses = entries });
+            }
             var windows = entries.Take(2).ToDictionary(e => e.Pid, e => new[] { $"Project.txt – {e.Name}", $"Notes.txt – {e.Name}" });
             page.Display(entries, point, windows.Keys.ToHashSet(), details, windows, missingActivity: item.Name == "older-collector");
             if (item.Name == "traffic-role")
@@ -371,6 +378,7 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
             finally { menu.IsOpen = false; }
         }
         var shot = context.Save(item.Name);
+        if (item.Name == "origins") shell.Processes.Labels.Enable(false);
         if (item.Name == "expanded" && shell.Processes.Rows.FirstOrDefault(row => row.Expanded)?.Group is { } expanded)
             shell.Processes.ExpandCommand.Execute(expanded);
         if (item.Name == "pinned" || compare)

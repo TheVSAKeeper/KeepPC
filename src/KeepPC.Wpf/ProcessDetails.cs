@@ -83,6 +83,16 @@ internal sealed class ProcessDetails
         return !handle.IsInvalid && GetProcessTimes(handle, out var start, out _, out _, out _) && start == started.ToFileTime();
     }
 
+    internal static string? Purpose(ProcessLiveEntry entry)
+    {
+        if (!LaunchPurpose.Supports(entry.Name) || entry.StartedAtUtc is not { } started ||
+            started < DateTimeOffset.FromFileTime(0)) return null;
+        using var handle = OpenProcess(0x1000, false, entry.Pid);
+        if (handle.IsInvalid || !GetProcessTimes(handle, out var start, out _, out _, out _) ||
+            start != started.ToFileTime()) return null;
+        return LaunchPurpose.Read(entry.Name, CommandLine(handle));
+    }
+
     internal static (string? Path, string? Isolation) Location(ProcessLiveEntry entry)
     {
         if (entry.StartedAtUtc is not { } started || started < DateTimeOffset.FromFileTime(0)) return default;

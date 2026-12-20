@@ -102,6 +102,7 @@
      </Grid>
      <StackPanel>
       <TextBlock x:Name="ProcessName" Style="{DynamicResource TextBlock.Heading}" TextWrapping="Wrap"/>
+        <TextBlock x:Name="LaunchText" Foreground="{DynamicResource Accent.Text}" FontWeight="SemiBold" TextWrapping="Wrap"/>
       <TextBlock x:Name="Identity" Foreground="{DynamicResource Fg.Secondary}" TextWrapping="Wrap"/>
       <TextBlock x:Name="Product" Style="{StaticResource Monitor.Sub}" TextWrapping="Wrap"/>
      </StackPanel>

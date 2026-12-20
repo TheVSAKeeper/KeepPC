@@ -130,6 +130,9 @@
       </views:RequiredSegments>
       <TextBlock Text="В режиме «Весь сеанс» замеры хранятся до остановки сборщика. Расход памяти растёт всё это время. Более редкие замеры экономят память, но могут пропустить короткий всплеск." TextWrapping="Wrap" Margin="0,16,0,8"/>
       <TextBlock Text="Интервал и глубина истории изменятся при следующем запуске собственного сборщика." TextWrapping="Wrap" Style="{DynamicResource Monitor.Sub}"/>
+      <CheckBox Style="{StaticResource Monitor.Switch}" Tag="ListTree" Content="Распознавать запуск процессов" Margin="0,18,0,6" IsChecked="{Binding RecognizeLaunches, Mode=TwoWay}"/>
+      <TextBlock TextWrapping="Wrap" Style="{DynamicResource Monitor.Sub}"
+        Text="Для работающих процессов KeepPC читает командную строку. В памяти окна на срок истории остаются только имя проекта или файла и действие. Подписи не попадают в экспорт. Выключение удаляет их."/>
       <CheckBox Style="{StaticResource Monitor.Switch}" Tag="Activity" Content="Собирать диагностику KeepPC в фоне" Margin="0,18,0,6" IsChecked="{Binding BackgroundDiagnostics, Mode=TwoWay}"/>
       <TextBlock TextWrapping="Wrap" Style="{DynamicResource Monitor.Sub}" Text="После открытия диагностики сохранять график нагрузки самого приложения при смене страницы и сворачивании. Без этой опции график начнётся заново. История ресурсов ПК сохранится."/>
      </StackPanel>

@@ -23,10 +23,14 @@ public sealed class ProcessHistoryRow
                 ? "HH:mm:ss" : "dd.MM HH:mm:ss");
         string first = Time(statistic.FirstSequence), last = Time(statistic.LastSequence);
         bool ended = statistic.LastSequence != samples[^1].Sequence;
-        string? origin = caption ?? (statistic.ParentName != null ? $"От {statistic.ParentName}" : null);
-        Detail = ended && snapshot == null ? $"До {last}" :
-            origin ?? (statistic.Pid == null ? "По имени" : statistic.StartedAtUtc == null ? "Время запуска неизвестно" : $"С {first}");
-        if (ended && snapshot == null && origin != null) Detail += $"  ·  {origin}";
+        string? parentLabel = statistic.ParentName != null ? $"От {statistic.ParentName}" : null;
+        string? origin = caption ?? parentLabel;
+        Detail = origin ?? (statistic.Pid == null ? "По имени" : statistic.StartedAtUtc == null ? "Время запуска неизвестно" : $"С {first}");
+        if (ended && snapshot == null)
+        {
+            LastSeen = last;
+            if (caption == null) Detail = $"До {last}";
+        }
         Average = measure.Format(statistic.Average);
         Peak = measure.Format(statistic.Peak);
         PeakTime = statistic.PeakAtUtc?.LocalDateTime.ToString("HH:mm:ss") ?? "–";
@@ -46,6 +50,7 @@ public sealed class ProcessHistoryRow
     internal double? AtSample { get; }
     public string Title { get; }
     public string Detail { get; }
+    public string? LastSeen { get; }
     public string Value { get; }
     public string Average { get; }
     public string Peak { get; }

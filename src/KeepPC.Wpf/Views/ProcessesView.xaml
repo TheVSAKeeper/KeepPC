@@ -47,7 +47,7 @@
    </StackPanel>
    <Grid>
    <TextBox x:Name="Query" Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center"
-            AutomationProperties.Name="Поиск по имени или PID" ToolTip="Поиск по имени или PID"/>
+            AutomationProperties.Name="Поиск по имени, PID или проекту" ToolTip="Поиск по имени, PID или распознанному проекту"/>
    <TextBlock Margin="10,0" IsHitTestVisible="False" Text="Имя или PID">
     <TextBlock.Style>
      <Style TargetType="TextBlock" BasedOn="{StaticResource Monitor.Sub}">
@@ -226,8 +226,12 @@
        </Grid>
        <StackPanel VerticalAlignment="Center" ToolTip="{Binding Hint}">
         <TextBlock x:Name="NameText" FontWeight="Medium" Text="{Binding Name}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Fg.Primary}" Margin="5,0"/>
-        <TextBlock Text="{Binding Origin}" Visibility="{Binding ShowOrigin, Converter={StaticResource Show}}" Margin="5,0,4,1"
-                   FontSize="{DynamicResource Font.Size.XS}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Fg.Secondary}"/>
+        <views:ProcessCaption Visibility="{Binding ShowOrigin, Converter={StaticResource Show}}" ClipToBounds="True">
+         <TextBlock Text="{Binding Origin}" Margin="5,0,4,1" FontSize="{DynamicResource Font.Size.XS}"
+                    TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Fg.Secondary}"/>
+         <TextBlock Text="{Binding Purpose}" Margin="5,0,4,1" FontSize="{DynamicResource Font.Size.XS}"
+                    TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Fg.Secondary}"/>
+        </views:ProcessCaption>
         <TextBlock Text="Посредник" Visibility="{Binding Relay, Converter={StaticResource Show}}" Margin="5,0,0,2"
                    FontSize="{DynamicResource Font.Size.XS}" FontWeight="SemiBold" Foreground="{DynamicResource Accent.Text}"/>
        </StackPanel>

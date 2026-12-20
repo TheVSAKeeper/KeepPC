@@ -9,12 +9,14 @@ namespace KeepPC.Wpf.Views;
 public partial class ProcessPropertiesWindow : Window
 {
     internal ProcessPropertiesWindow(Window owner, ProcessLiveEntry entry, ProcessProfile profile,
-        DateTimeOffset? sampleTime = null, bool preferOriginal = false, ProcessFamily? family = null)
+        DateTimeOffset? sampleTime = null, bool preferOriginal = false, ProcessFamily? family = null, string? purpose = null)
     {
         InitializeComponent();
         WindowChromeTheming.Attach(this);
         Owner = owner;
         ProcessName.Text = entry.Name;
+        if (purpose == null) LaunchText.Visibility = Visibility.Collapsed;
+        else LaunchText.Text = purpose;
         Readings = new(entry, sampleTime, preferOriginal);
         DataContext = Readings;
         ShiftPause.Attach(this, Readings.SetShiftPause);
@@ -91,7 +93,8 @@ public partial class ProcessPropertiesWindow : Window
         if (Window.GetWindow(source) is not { } owner) return;
         var profile = await Task.Run(() => ProcessProfile.Read(entry, family));
         if (!owner.IsVisible || !owner.IsEnabled || (owner as MainWindow ?? owner.Owner as MainWindow) is not { } main) return;
-        var dialog = new ProcessPropertiesWindow(owner, entry, profile, sampleTime, preferOriginal, family);
+        var dialog = new ProcessPropertiesWindow(owner, entry, profile, sampleTime, preferOriginal, family,
+            main.Feed.Labels.For(entry, family?.SessionId));
         if (!profile.Live) dialog.Readings.CheckForExit();
         main.Feed.Readings = dialog.Readings;
         try { dialog.ShowDialog(); }

@@ -22,7 +22,7 @@ public sealed partial class PreferencesViewModel : ShellPreferencesBase
     public SettingsSectionList Sections { get; } = new(
         new("appearance", "Вид", PackIconLucideKind.Palette, "тема темы оформление каталог пакеты zip цвет шрифт масштаб заголовки кнопки заголовок"),
         new("window", "Окно", PackIconLucideKind.AppWindow, "поверх закрепить положение меню навигация запуск администратор права ядра"),
-        new("sampling", "Сбор данных", PackIconLucideKind.Timer, "период частота интервал замеры нагрузка история диагностика фон"),
+        new("sampling", "Сбор данных", PackIconLucideKind.Timer, "период частота интервал замеры нагрузка история диагностика фон процессы распознавание проект командная строка"),
         new("updates", "Версии", PackIconLucideKind.Download, "обновления версия загрузка GitHub CLI"),
         new("monitor", "Монитор", PackIconLucideKind.Activity, "графики процессы предупреждения ресурсы процессор сетка L3 ядра цвет"));
     public IReadOnlyList<int> Periods { get; } = [1, 2, 5, 10];
@@ -30,6 +30,7 @@ public sealed partial class PreferencesViewModel : ShellPreferencesBase
     [ObservableProperty] private int _periodSeconds;
     [ObservableProperty] private int _retentionMinutes;
     [ObservableProperty] private bool _wholeSession;
+    [ObservableProperty] private bool _recognizeLaunches;
     [ObservableProperty] private bool _pinned;
     [ObservableProperty] private bool _collapsed;
     [ObservableProperty] private bool _rememberPosition;
@@ -78,6 +79,7 @@ public sealed partial class PreferencesViewModel : ShellPreferencesBase
         Bind("sampling", "seconds", 1, nameof(PeriodSeconds), () => PeriodSeconds, v => PeriodSeconds = v, Periods);
         Bind("sampling", "minutes", 15, nameof(RetentionMinutes), () => RetentionMinutes, v => RetentionMinutes = v, Retentions);
         Bind("sampling", "wholeSession", false, nameof(WholeSession), () => WholeSession, v => WholeSession = v);
+        Bind("sampling", "recognizeLaunches", false, nameof(RecognizeLaunches), () => RecognizeLaunches, v => RecognizeLaunches = v);
         Bind("sampling", "diagnostics", false, nameof(BackgroundDiagnostics), () => BackgroundDiagnostics, v => BackgroundDiagnostics = v);
         Bind("window", "pinned", false, nameof(Pinned), () => Pinned, v => Pinned = v);
         Bind("window", "collapsed", true, nameof(Collapsed), () => Collapsed, v => Collapsed = v);

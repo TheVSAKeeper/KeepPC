@@ -4,18 +4,19 @@ using KeepPC.Wpf.ViewModels;
 
 namespace KeepPC.Wpf;
 
-internal sealed record ProcessFamily(string[] Parents, string[] Children, string? ParentName)
+internal sealed record ProcessFamily(Guid SessionId, string[] Parents, string[] Children, string? ParentName)
 {
-    internal static string? Origin(ProcessLiveEntry entry)
+    internal static string? Origin(ProcessLiveEntry entry, string? purpose)
     {
-        if (entry.ParentPid <= 0 || entry.ParentPid == entry.Pid) return null;
-        return entry.ParentAlive && entry.StartedAtUtc.HasValue && entry.ParentName.Length > 0
+        if (entry.ParentPid <= 0 || entry.ParentPid == entry.Pid) return purpose;
+        var source = entry.ParentAlive && entry.StartedAtUtc.HasValue && entry.ParentName.Length > 0
             ? $"От {entry.ParentName}" : $"Родитель · PID {entry.ParentPid}";
+        return purpose == null ? source : $"{purpose} · {source}";
     }
 
     internal static ProcessFamily From(ProcessLiveEntry entry, ProcessLiveEntry[] snapshot, ProcessReport period)
     {
-        if (ProcessInstance.From(entry) is not { } key) return new([], [], null);
+        if (ProcessInstance.From(entry) is not { } key) return new(period.SessionId, [], [], null);
         var launches = period.Rows.Where(r => r.Pid.HasValue && r.StartedAtUtc.HasValue)
             .ToDictionary(r => new ProcessInstance(r.Pid!.Value, r.StartedAtUtc!.Value.UtcTicks));
         var seen = new HashSet<ProcessInstance> { key };
@@ -33,6 +34,6 @@ internal sealed record ProcessFamily(string[] Parents, string[] Children, string
         var children = snapshot.Where(p => p.ParentPid == entry.Pid && p.ParentAlive && p.Pid != entry.Pid &&
                 p.ParentName == entry.Name && p.StartedAtUtc >= entry.StartedAtUtc)
             .Select(p => $"{p.Name}  ·  PID {p.Pid}").ToArray();
-        return new(parents.ToArray(), children, direct);
+        return new(period.SessionId, parents.ToArray(), children, direct);
     }
 }

@@ -26,6 +26,7 @@ public sealed class ProcessRow(string name, string? pid, double? cpu, double? me
     public string? ExpandLabel => Group == null ? null : $"{(Expanded ? "Свернуть" : "Развернуть")} {(Pid == null ? "группу" : "окна")} {Name}";
     public bool Relay { get; init; }
     public string? Origin { get; init; }
+    public string? Purpose { get; init; }
     public bool ShowOrigin => Origin != null;
     public bool Unattributed { get; init; }
     public bool Heading => Memory == null && !Unattributed;
@@ -46,7 +47,7 @@ public sealed class ProcessRow(string name, string? pid, double? cpu, double? me
         Group == previous.Group && Expanded == previous.Expanded && Child == previous.Child &&
         Pinned == previous.Pinned && Compared == previous.Compared && CanClose == previous.CanClose &&
         Relay == previous.Relay && Unattributed == previous.Unattributed && Heading == previous.Heading &&
-        Origin == previous.Origin && Icon == previous.Icon && Windows.SequenceEqual(previous.Windows);
+        Origin == previous.Origin && Purpose == previous.Purpose && Icon == previous.Icon && Windows.SequenceEqual(previous.Windows);
 
     private bool SameColumns(IReadOnlyList<ProcessColumn> columns)
     {

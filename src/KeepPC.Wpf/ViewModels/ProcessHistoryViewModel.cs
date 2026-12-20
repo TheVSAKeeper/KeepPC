@@ -9,7 +9,7 @@ namespace KeepPC.Wpf.ViewModels;
 
 internal sealed partial class ProcessHistoryViewModel(
     Func<ProcessQuery, CancellationToken, Task<ProcessReport>> read,
-    ProcessMetric metric = ProcessMetric.Cpu, Func<ProcessStatistic, string?>? caption = null) : ObservableObject
+    ProcessMetric metric = ProcessMetric.Cpu, Func<Guid, ProcessStatistic, string?>? caption = null) : ObservableObject
 {
     private ProcessReport? _period, _snapshot;
     private ProcessHistoryRow[] _all = [];
@@ -39,7 +39,8 @@ internal sealed partial class ProcessHistoryViewModel(
     public bool CanSeekPeak => _tracked?.HasPeak == true;
     public bool Busy => _cancel != null;
     public bool HasError => _error != null;
-    public string Name => _tracked?.Title ?? "Выберите процесс";
+    public string Name => _tracked == null ? "Выберите процесс" : _tracked.Title +
+        (_tracked.LastSeen is { } time && !AtSample ? $"  ·  Виден до {time}" : "");
     public string Scale => Chart == null ? "" : $"до {Measure.Format(Chart.Maximum)}";
     public string Reading => Chart == null ? "" : Measure.Format(Chart.Values[_cursor]);
     public string Time => Point is { } point ? (!AtSample && point.Sequence == _tracked?.Statistic.PeakSequence
@@ -288,7 +289,7 @@ internal sealed partial class ProcessHistoryViewModel(
         {
             var sample = at?.GetValueOrDefault(HistoryIdentity.For(statistic));
             if (AtSample && sample == null) continue;
-            rows.Add(new(statistic, sample, _period, Measure, caption?.Invoke(statistic)));
+            rows.Add(new(statistic, sample, _period, Measure, caption?.Invoke(_period.SessionId, statistic)));
         }
         _all = rows.ToArray();
         Filter();
