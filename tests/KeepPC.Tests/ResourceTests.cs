@@ -46,6 +46,25 @@ public sealed class ResourceTests
     }
 
     [Test]
+    public async Task ChartGapsMoveWithTheWindowWithoutChangingPreviousFrames()
+    {
+        var first = Guid.NewGuid();
+        var next = Guid.NewGuid();
+        var points = Report(first, 1, 2, 3, 4, 5, 6, 7).Samples.Select(p => p with
+        {
+            StartsCollectorRun = p.Sequence is 1 or 3,
+            SourceSessionId = p.Sequence < 5 ? first : next
+        }).ToArray();
+        static double? Read(KeepPC.Monitor.HistoryPoint point) => point.Sequence;
+        var original = ChartValues.Project(points[..4], Read, null);
+        var moved = ChartValues.Project(points[1..6], Read, original);
+        var last = ChartValues.Project(points[4..], Read, moved);
+        await Assert.That(Enumerable.Range(0, original.Count).Where(original.BreakBefore!).SequenceEqual([2])).IsTrue();
+        await Assert.That(Enumerable.Range(0, moved.Count).Where(moved.BreakBefore!).SequenceEqual([1, 3])).IsTrue();
+        await Assert.That(last.BreakBefore).IsNull();
+    }
+
+    [Test]
     public async Task ProcessorChartsDropExpiredCoresAndKeepMissingIntervals()
     {
         var points = Report(Guid.NewGuid(), 1, 2, 3, 4).Samples.Select(p => p with

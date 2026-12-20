@@ -80,7 +80,7 @@ public sealed partial class ResourceRow : ObservableObject
             SpeedMark = Metric.Send == null ? null : ChartSeries.ReferenceSpeed(peak),
             Limit = limit is > 0 and < double.PositiveInfinity ? limit : null,
             Timestamp = i => points[i].CapturedAtUtc.LocalDateTime.ToString("HH:mm:ss"),
-            BreakBefore = i => points[i].StartsCollectorRun || (i > 0 && points[i - 1].SourceSessionId != points[i].SourceSessionId),
+            BreakBefore = values.BreakBefore,
             Label = i => $"{mode.Title}   {mode.Format(values[i])}"
         };
     }
@@ -114,7 +114,7 @@ public sealed partial class ResourceRow : ObservableObject
             Limit = sent == null ? 100 : null,
             SpeedMark = sent == null ? null : ChartSeries.ReferenceSpeed(peak),
             Timestamp = i => points[i].CapturedAtUtc.LocalDateTime.ToString("HH:mm:ss"),
-            BreakBefore = i => points[i].StartsCollectorRun || (i > 0 && points[i - 1].SourceSessionId != points[i].SourceSessionId),
+            BreakBefore = values.BreakBefore,
             Label = i => sent == null
                 ? $"{Title}   {Metric.Value(points[i])}"
                 : $"Приём {Metric.Speed(values[i])}   Отправка {Metric.Speed(sent[i])}"

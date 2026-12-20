@@ -10,6 +10,10 @@ internal sealed class ChartValues : IReadOnlyList<double?>
     private readonly int _offset;
     private readonly HistoryPoint[] _points;
     private readonly Func<HistoryPoint, double?>? _read;
+    private HashSet<int>? _breaks;
+
+    // A continuous run needs no per-point session checks while drawing any of its CPU lines.
+    internal Func<int, bool>? BreakBefore => _breaks == null ? null : _breaks.Contains;
 
     public int Count => _points.Length;
     public double? this[int index]
@@ -60,7 +64,18 @@ internal sealed class ChartValues : IReadOnlyList<double?>
         if (ReferenceEquals(previous?._points, points)) return previous;
         int common = previous?.Overlap(points) ?? 0;
         var values = new ChartValues(points, common > 0 ? previous : null, common, read);
-        for (int i = common; i < points.Length; i++) values.SetNew(i, read(points[i]));
+        if (common > 0 && previous?._breaks is { } breaks)
+        {
+            int skip = previous.Count - common;
+            foreach (int index in breaks)
+                if (index > skip) (values._breaks ??= []).Add(index - skip);
+        }
+        for (int i = common; i < points.Length; i++)
+        {
+            values.SetNew(i, read(points[i]));
+            if (i > 0 && (points[i].StartsCollectorRun || points[i - 1].SourceSessionId != points[i].SourceSessionId))
+                (values._breaks ??= []).Add(i);
+        }
         return values;
     }
 
