@@ -18,6 +18,12 @@ public partial class DashboardView : UserControl, IView<DashboardViewModel>
         PlotButtons.HorizontalAlignment = stacked ? HorizontalAlignment.Left : HorizontalAlignment.Right;
     }
 
+    private void FitScale(object sender, SizeChangedEventArgs args)
+    {
+        var panel = (DockPanel)sender;
+        DockPanel.SetDock(panel.Children[0], args.NewSize.Width < 18 * FontSize ? Dock.Bottom : Dock.Right);
+    }
+
     private void FitPlotLabel(object sender, SizeChangedEventArgs args)
     {
         var panel = (DockPanel)sender;

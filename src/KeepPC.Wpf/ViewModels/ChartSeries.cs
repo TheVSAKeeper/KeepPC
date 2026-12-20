@@ -6,6 +6,16 @@ public sealed record ChartSeries(string BrushKey, IReadOnlyList<double?> Values,
     IReadOnlyList<double?> Secondary, double Maximum, int Cursor)
 {
     internal double? Limit { get; init; }
+    internal double? SpeedMark { get; init; }
+
+    internal static double? ReferenceSpeed(double? peak)
+    {
+        if (peak is not (>= 0.2 and < double.PositiveInfinity)) return null;
+        double half = peak.Value / 2;
+        double step = Math.Pow(10, Math.Floor(Math.Log10(half)));
+        return Math.Round(half / step) * step;
+    }
+
     internal static double UpperBound(double? peak, double? limit)
     {
         double high = peak is > 0 and < double.PositiveInfinity ? peak.Value : 0;

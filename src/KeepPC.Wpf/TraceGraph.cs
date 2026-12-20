@@ -378,6 +378,30 @@ public sealed class TraceGraph : Control
         }
     }
 
+    private void DrawSpeedMark(DrawingContext dc, double speed, double y, double width, double height)
+    {
+        var brush = (Brush)FindResource("Fg.Secondary");
+        var text = new FormattedText(Metric.Speed(speed), System.Globalization.CultureInfo.CurrentCulture,
+            FlowDirection.LeftToRight, new Typeface(FontFamily, FontStyle, FontWeights.SemiBold, FontStretch),
+            (double)FindResource("Font.Size.Caption"), brush, VisualTreeHelper.GetDpi(this).PixelsPerDip);
+        if (width <= text.Width * 2 || height < text.Height * 3) return;
+        dc.DrawLine(new Pen(brush, 1) { DashStyle = DashStyles.Dot }, new(0, y), new(width, y));
+        var graph = Series!;
+        int samples = Math.Min(graph.Values.Count, 1 + (int)Math.Ceiling(graph.Values.Count * (text.Width + 10) / width));
+        bool Crowded(int from)
+        {
+            for (int i = from; i < from + samples; i++)
+                if (graph.Values[i] >= speed || (i < graph.Secondary.Count && graph.Secondary[i] >= speed)) return true;
+            return false;
+        }
+        bool right = Crowded(graph.Values.Count - samples);
+        bool left = right && Crowded(0);
+        double x = right && !left ? 5 : width - text.Width - 5;
+        if (left)
+            dc.DrawRoundedRectangle((Brush)FindResource("Bg.Base"), null, new(x - 3, y - text.Height - 3, text.Width + 6, text.Height + 2), 3, 3);
+        dc.DrawText(text, new(x, y - text.Height - 2));
+    }
+
     private void DrawPlot(DrawingContext dc, IReadOnlyList<double?> values, IReadOnlyList<double?> secondaryValues,
         double maximum, int cursor, double w, double h, Pen gridLine, PlotStyle style, bool detail, bool split)
     {
@@ -430,6 +454,8 @@ public sealed class TraceGraph : Control
         Draw(values, style);
         if (secondaryValues.Count != 0)
             Draw(secondaryValues, PlotStyle.Create((Brush)FindResource(Themes.ChartPalette.Send), style.Line.Thickness, true));
+        if (detail && !split && Series?.SpeedMark is double mark)
+            DrawSpeedMark(dc, mark, Y(mark), w, h);
         if (detail && cursor >= 0 && cursor < values.Count)
         {
             double x = X(cursor);

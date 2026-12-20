@@ -21,11 +21,11 @@ public sealed record ResourceCard(string Title, string Value, bool Primary = fal
     public string Amount => Reading[Prefix.Length..^Unit.Length];
 }
 
-public sealed record Leader(ProcessLiveEntry Entry, string Value, string? Rates = null)
+public sealed record Leader(ProcessLiveEntry Entry, string Value, NetworkReading? Reading = null)
 {
     public string Name => Entry.Name;
     public int Pid => Entry.Pid;
-    public string Hint => Rates == null ? "Свойства процесса" : $"{Name} · PID {Pid}\n{Rates}\nОткрыть свойства процесса";
+    public string Hint => Reading == null ? "Свойства процесса" : $"{Reading.Hint}\nОткрыть свойства процесса";
 }
 
 public sealed partial class DashboardViewModel(IClipboardService clipboard, AgentCommand agent, ISettingsStore? settings = null) : ObservableObject
@@ -341,9 +341,6 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
         _heldMetric = null;
         LeaderTime = point.CapturedAtUtc;
         OnPropertyChanged(nameof(LeaderLabel));
-        if (metric.Kind != ResourceKind.Network) Network = null;
-        else if (Network == null) Network = new(point);
-        else Network.Update(point);
         IReadOnlyList<ProcessLiveEntry> entries = metric.Kind switch
         {
             ResourceKind.Memory => point.TopMemory,
@@ -353,18 +350,22 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
             _ => point.TopCpu
         };
         if (entries.Count > _leaderCount) entries = entries.Take(_leaderCount).ToArray();
-        EmptyLeaders = entries.Count > 0 ? "Нет активности" :
-            Network?.HasDetails == true ? "Нет данных о приложениях" : "Нет данных за этот замер";
+        var scale = metric.Kind == ResourceKind.Network ? NetworkBreakdown.Scale(point) : default;
         _leaders.Update(metric.Kind switch
         {
             ResourceKind.Memory => entries.Where(p => p.PrivateMemoryMb > 0).Select(p => new Leader(p, $"{p.PrivateMemoryMb:N1} МБ")),
             ResourceKind.Disk => entries.Where(p => p.DiskBytesPerSec > 0).Select(p => new Leader(p, ProcessRate.Bytes(p.DiskBytesPerSec))),
             ResourceKind.Network => entries.Where(p => p.NetworkBitsPerSec > 0).Select(p => new Leader(p, Metric.Speed(p.NetworkBitsPerSec),
-                $"Приём {Metric.Speed(p.Traffic?.ReceiveBitsPerSec)} · Отправка {Metric.Speed(p.Traffic?.SendBitsPerSec)}")),
+                new(p.Name, p.Pid, p.NetworkBitsPerSec, p.Traffic, scale.Divisor))),
             ResourceKind.Graphics => entries.Where(p => p.Gpu?.Adapters.GetValueOrDefault(metric.Key) > 0)
                 .Select(p => new Leader(p, $"{Metric.Number(p.Gpu!.Adapters[metric.Key])} %")),
             _ => entries.Where(p => p.CpuPct > 0).Select(p => new Leader(p, $"{p.CpuPct:0.0} %"))
         });
+        if (metric.Kind != ResourceKind.Network) Network = null;
+        else if (Network == null) Network = new(point, Leaders, scale);
+        else Network.Update(point, scale);
+        EmptyLeaders = entries.Count > 0 ? "Нет активности" :
+            Network?.HasDetails == true ? "Нет данных о приложениях" : "Нет данных за этот замер";
     }
 
     internal void SetGraphics(PlotMode plot, bool visible)

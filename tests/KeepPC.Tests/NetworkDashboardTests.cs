@@ -43,12 +43,15 @@ public sealed class NetworkDashboardTests
         var selected = page.Network!;
         await Assert.That(selected.Unattributed!.Speed).IsEqualTo(5d);
         await Assert.That(selected.Relays.Single().Pid).IsEqualTo(12);
-        await Assert.That(selected.Details.Select(r => r.Pid).SequenceEqual([8, 9, null, 12])).IsTrue();
-        await Assert.That(selected.Details[0].Receive).IsEqualTo($"Приём {Metric.Speed(80)}");
-        await Assert.That(selected.Details[0].Send).IsEqualTo($"Отправка {Metric.Speed(20)}");
-        var readings = selected.Details.ToArray();
+        await Assert.That(selected.HasAdditional).IsTrue();
+        await Assert.That(selected.Additional.Single().Pid).IsEqualTo(9);
+        await Assert.That(selected.Unit).IsEqualTo("бит/с");
+        await Assert.That(page.Leaders[0].Reading!.Receive).IsEqualTo("80");
+        await Assert.That(page.Leaders[0].Reading!.Send).IsEqualTo("20");
+        await Assert.That(selected.Additional[0].Send).IsEqualTo("0");
+        var readings = selected.Additional.ToArray();
         page.Selected = page.Rows.Last(r => r.Metric.Kind == ResourceKind.Network);
-        await Assert.That(page.Network!.Details.SequenceEqual(readings)).IsTrue();
+        await Assert.That(page.Network!.Additional.SequenceEqual(readings)).IsTrue();
         page.CycleResource(1);
         await Assert.That(page.Network).IsNull();
     }
@@ -69,22 +72,66 @@ public sealed class NetworkDashboardTests
         page.Display(report with { Samples = [initial], LastSequence = initial.Sequence });
         page.Selected = page.Rows.First(r => r.Metric.IsExternalNetwork);
         var ranking = page.Leaders;
-        var details = page.Network!.Details;
+        var details = page.Network!.Additional;
         List<NotifyCollectionChangedAction> changes = [];
         ((INotifyCollectionChanged)ranking).CollectionChanged += (_, e) => changes.Add(e.Action);
         page.HoldLeaders(true);
         page.Display(report with { Samples = [initial, next] });
         await Assert.That(page.Leaders.Single().Entry.Pid).IsEqualTo(8);
-        await Assert.That(page.Network!.Details.Count).IsEqualTo(4);
+        await Assert.That(page.Network!.Additional.Single().Pid).IsEqualTo(9);
         await Assert.That(changes.Count).IsEqualTo(0);
         page.HoldLeaders(false);
         await Assert.That(ReferenceEquals(ranking, page.Leaders)).IsTrue();
         await Assert.That(changes.Single()).IsEqualTo(NotifyCollectionChangedAction.Replace);
         await Assert.That(page.Leaders.Single().Entry).IsEqualTo(leader);
         await Assert.That(page.LeaderTime).IsEqualTo(next.CapturedAtUtc);
-        await Assert.That(ReferenceEquals(details, page.Network!.Details)).IsTrue();
-        await Assert.That(details.Select(r => r.Pid).SequenceEqual([10, null])).IsTrue();
+        await Assert.That(ReferenceEquals(details, page.Network!.Additional)).IsTrue();
+        await Assert.That(details.Count).IsEqualTo(0);
+        await Assert.That(page.Network.HasAdditional).IsFalse();
+        await Assert.That(page.Network.Unattributed!.Speed).IsEqualTo(10d);
         await Assert.That(page.Network!.HasRelays).IsFalse();
+    }
+
+    [Test]
+    [Arguments(0d, null)]
+    [Arguments(100d, 50d)]
+    [Arguments(19100000d, 10000000d)]
+    [Arguments(378000d, 200000d)]
+    public async Task NetworkMarkUsesTheFasterDirection(double speed, double? expected)
+    {
+        var sample = Report(Guid.NewGuid(), 1).Samples[0] with { Devices = new([new("LAN", speed / 2, speed, true)], []) };
+        var row = new ResourceRow(Metric.Available(sample).Last(), "network", null);
+        row.Update([sample]);
+        await Assert.That(row.Chart!.SpeedMark).IsEqualTo(expected);
+        await Assert.That(row.Plot([sample], row.Fields.Modes.Single(m => m.Key == "send"), 0, null).SpeedMark).IsEqualTo(expected);
+    }
+
+    [Test]
+    public async Task MissingDirectionsKeepTheReportedTotalAndKnownZeroIsAReading()
+    {
+        var reading = new NetworkReading("legacy", 7, 120, null);
+        await Assert.That(reading.TotalOnly).IsTrue();
+        await Assert.That(reading.Total).IsEqualTo($"Всего {Metric.Speed(120)}");
+        var partial = reading with { Traffic = new(0, null) };
+        await Assert.That(partial.TotalOnly).IsFalse();
+        await Assert.That(partial.Send).IsEqualTo("–");
+        await Assert.That(partial.Receive).IsEqualTo("0");
+    }
+
+    [Test]
+    public async Task RowsShareUnitsAndSmallTrafficNeverRoundsToZero()
+    {
+        var point = Sample(Report(Guid.NewGuid(), 1).Samples[0]);
+        var traffic = new NetworkTraffic(10000000, 1, NetworkRole.AutomaticRelay);
+        var scale = NetworkBreakdown.Scale(point with
+        {
+            NetworkProcesses = [new(4, "VPN", null, traffic.TotalBitsPerSec, traffic)]
+        });
+        var row = new NetworkReading("VPN", 4, traffic.TotalBitsPerSec, traffic, scale.Divisor);
+        await Assert.That(scale.Label).IsEqualTo("Мбит/с");
+        await Assert.That(row.Receive).IsEqualTo("10");
+        await Assert.That(row.Send).IsEqualTo($"<{0.001:0.000}");
+        await Assert.That(row.Hint).Contains(Metric.Speed(1));
     }
 
     [Test]

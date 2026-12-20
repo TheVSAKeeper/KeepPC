@@ -21,14 +21,20 @@ internal sealed record Metric(string Key, string Title, ResourceKind Kind, Func<
     internal string BrushKey => Themes.ChartPalette.For(Kind);
 
     internal static string Number(double? value) => value?.ToString("0.0") ?? "–";
-    internal static string Speed(double? bps) => bps switch
+    internal static (double Divisor, string Label) SpeedUnit(double bps) => bps switch
     {
-        null => "–",
-        >= 1e9 => $"{bps / 1e9:0.0} Гбит/с",
-        >= 1e6 => $"{bps / 1e6:0.0} Мбит/с",
-        >= 1e3 => $"{bps / 1e3:0.0} кбит/с",
-        _ => $"{bps:0.0} бит/с"
+        >= 1e9 => (1e9, "Гбит/с"),
+        >= 1e6 => (1e6, "Мбит/с"),
+        >= 1e3 => (1e3, "кбит/с"),
+        _ => (1, "бит/с")
     };
+
+    internal static string Speed(double? bps)
+    {
+        if (bps == null) return "–";
+        var (divisor, label) = SpeedUnit(bps.Value);
+        return $"{bps / divisor:0.0} {label}";
+    }
 
     internal string Value(HistoryPoint p) => Send != null ? Speed(Read(p)) :
         Read(p) is double value ? $"{value:0.0} %" : "–";
