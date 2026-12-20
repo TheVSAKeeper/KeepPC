@@ -4,12 +4,17 @@ namespace KeepPC.Benchmarks.Probes;
 
 internal static class ProbeCatalog
 {
-    private sealed record Scenario(string Name, string Description, Func<ProbeRun, Task> Check);
+    private sealed record Scenario(string Name, string Description, Func<ProbeRun, Task> Check, bool Window = false);
+
+    private static Scenario Window(string name, string description, Func<WindowHost, Task> check) =>
+        new(name, description, run => WindowHost.RunAsync(run, check), Window: true);
 
     private static readonly Scenario[] Cases =
     [
         new("history", "Десять часов, утренний пик и повторное использование PID", HistoryProbe.RunAsync),
-        new("gallery", "Интерфейс в двух темах и двух размерах окна", GalleryProbe.RunAsync)
+        new("gallery", "Интерфейс в двух темах и двух размерах окна", GalleryProbe.RunAsync),
+        Window("desktop", "Окно со своим сборщиком во всех режимах", LiveWindowProbe.OwnerAsync),
+        Window("reader", "Второе окно и работа отдельного сборщика после его закрытия", LiveWindowProbe.ReaderAsync)
     ];
 
     internal static async Task<int> RunAsync(string[] args)
@@ -36,6 +41,8 @@ internal static class ProbeCatalog
             Environment.SetEnvironmentVariable("TEMP", scratch);
             Environment.SetEnvironmentVariable("TMP", scratch);
             Environment.SetEnvironmentVariable("DOTNET_BUNDLE_EXTRACT_BASE_DIR", scratch);
+            if (scenario.Window && !PrivateDesktop.IsCurrent)
+                return PrivateDesktop.Run("KeepPC.Benchmarks.exe", directory, args);
             await scenario.Check(run);
             run.Save(name, null);
             return 0;
@@ -43,6 +50,7 @@ internal static class ProbeCatalog
         catch (Exception ex)
         {
             run.Save(name, ex);
+            if (scenario.Window) File.WriteAllText(run.FileName("failure.log"), ex.ToString());
             Console.Error.WriteLine(ex);
             return 1;
         }

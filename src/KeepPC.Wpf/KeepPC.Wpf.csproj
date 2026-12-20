@@ -29,6 +29,7 @@
     <PackageReference Include="KeepShell.Updates" />
     <PackageReference Include="KeepShell.Updates.Wpf" />
     <InternalsVisibleTo Include="KeepPC.Tests" />
+    <InternalsVisibleTo Include="KeepPC.Benchmarks" />
     <Resource Include="Resources/KeepPC.ico" />
     <EmbeddedResource Include="../../CHANGELOG.md" LogicalName="KeepPC.Changelog" />
     <EmbeddedResource Include="../../feature-catalog.json" LogicalName="KeepPC.FeatureCatalog" />

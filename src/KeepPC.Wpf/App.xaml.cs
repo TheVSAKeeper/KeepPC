@@ -81,6 +81,25 @@ public partial class App : Application
         return services.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });
     }
 
+    internal static void RegisterThemes()
+    {
+        Themes.WindowsTheme.Register();
+        ThemeManager.Register(ThemeManager.DefaultLight);
+        ThemeManager.Register(ThemeManager.DefaultDark);
+        ThemeManager.RegisterModules(typeof(App).Assembly);
+        ThemeManager.Changed += Themes.ChartPalette.Apply;
+    }
+
+    internal static void InitializePresentation(IServiceProvider services, ISettingsStore settings, double? scale)
+    {
+        var loader = services.GetRequiredService<ThemePackLoader>();
+        var startupTheme = loader.Restore(settings) ?? PreferencesViewModel.DefaultTheme;
+        loader.RegisterInstalled();
+        ThemeManager.Apply(startupTheme);
+        FontScaleManager.Initialize(scale ?? settings.GetDouble(PreferencesViewModel.ScaleKey, FontScaleManager.DefaultScale));
+        ViewLocator.InstallIntoApplication();
+    }
+
     protected override async void OnStartup(StartupEventArgs e)
     {
         var started = Stopwatch.GetTimestamp();
@@ -88,11 +107,7 @@ public partial class App : Application
         try
         {
             base.OnStartup(e);
-            Themes.WindowsTheme.Register();
-            ThemeManager.Register(ThemeManager.DefaultLight);
-            ThemeManager.Register(ThemeManager.DefaultDark);
-            ThemeManager.RegisterModules(typeof(App).Assembly);
-            ThemeManager.Changed += Themes.ChartPalette.Apply;
+            RegisterThemes();
             GalleryArguments? gallery = null;
             int seconds = 0;
             if (e.Args is ["--gallery", _, var output, ..])
@@ -136,12 +151,7 @@ public partial class App : Application
             var preview = gallery != null ? new GalleryUpdates() : null;
             _services = ConfigureServices(_settings, _logging, preview);
             if (gallery != null) _services.GetRequiredService<PreferencesViewModel>().IsAdministrator = false;
-            var loader = _services.GetRequiredService<ThemePackLoader>();
-            var startupTheme = loader.Restore(_settings) ?? PreferencesViewModel.DefaultTheme;
-            loader.RegisterInstalled();
-            ThemeManager.Apply(startupTheme);
-            FontScaleManager.Initialize(gallery?.FontScale ?? _settings.GetDouble(PreferencesViewModel.ScaleKey, FontScaleManager.DefaultScale));
-            ViewLocator.InstallIntoApplication();
+            InitializePresentation(_services, _settings, gallery?.FontScale);
             if (gallery == null && seconds == 0)
                 new GlobalExceptionHandlers(() => _services.GetRequiredService<ErrorReportService>(),
                     _services.GetRequiredService<UnhandledExceptionJournal>()).Attach(this);

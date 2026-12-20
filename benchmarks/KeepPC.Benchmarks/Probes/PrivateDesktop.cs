@@ -7,12 +7,28 @@ namespace KeepPC.Benchmarks.Probes;
 // WPF needs a real window and dispatcher. Create a desktop for our child only and never switch the input desktop.
 internal static class PrivateDesktop
 {
+    private const string Prefix = "KeepPC-Probe-";
+
+    internal static bool IsCurrent
+    {
+        get
+        {
+            nint desktop = GetThreadDesktop(GetCurrentThreadId());
+            const int Name = 2;
+            GetUserObjectInformationW(desktop, Name, null, 0, out int bytes);
+            if (bytes <= 0) throw new Win32Exception();
+            var value = new StringBuilder(bytes / sizeof(char));
+            if (!GetUserObjectInformationW(desktop, Name, value, bytes, out _)) throw new Win32Exception();
+            return value.ToString().StartsWith(Prefix, StringComparison.Ordinal);
+        }
+    }
+
     internal static int Run(string file, string directory, params string[] arguments)
     {
         string binary = Path.Combine(AppContext.BaseDirectory, file);
         var command = new StringBuilder(Quote(binary));
         foreach (string value in arguments) command.Append(' ').Append(Quote(value));
-        string name = "KeepPC-Probe-" + Guid.NewGuid().ToString("N");
+        string name = Prefix + Guid.NewGuid().ToString("N");
         nint desktop = CreateDesktopW(name, 0, 0, 0, 0x1ff, 0);
         if (desktop == 0) throw new Win32Exception();
         try
@@ -63,6 +79,12 @@ internal static class PrivateDesktop
         internal int ProcessId, ThreadId;
     }
 
+    [DllImport("kernel32.dll")]
+    private static extern uint GetCurrentThreadId();
+    [DllImport("user32.dll")]
+    private static extern nint GetThreadDesktop(uint thread);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
+    private static extern bool GetUserObjectInformationW(nint desktop, int index, StringBuilder? value, int bytes, out int needed);
     [DllImport("user32.dll", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
     private static extern nint CreateDesktopW(string name, nint device, nint mode, uint flags, uint access, nint security);
     [DllImport("user32.dll")]
