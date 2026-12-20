@@ -42,7 +42,9 @@ internal static class ProcessHistoryGallery
                 bool parent = i < points.Length * 0.4;
                 entries.Add(new ProcessLiveEntry(48000, 501, "dotnet", parent ? "PowerShell" : "", parent, load, 250, 192, 221, 12, 0, 0, 0, 0)
                 {
-                    StartedAtUtc = start.AddSeconds(-1), HasCpuRate = i > 0, NetworkBitsPerSec = 0
+                    StartedAtUtc = start.AddSeconds(-1),
+                    HasCpuRate = i > 0,
+                    NetworkBitsPerSec = 0
                 });
             }
             history.Append(new(point.CapturedAtUtc, point.Elapsed, point.Cpu, point.Memory,

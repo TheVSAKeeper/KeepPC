@@ -12,7 +12,10 @@ public sealed class ProcessHistoryViewTests
     private readonly ProcessHistoryViewModel _page;
     private readonly ProcessLiveEntry _editor = Sample(4, 8).Processes[0] with
     {
-        StartedAtUtc = DateTimeOffset.UnixEpoch, Name = "Editor", ParentName = "Terminal", ParentPid = 13
+        StartedAtUtc = DateTimeOffset.UnixEpoch,
+        Name = "Editor",
+        ParentName = "Terminal",
+        ParentPid = 13
     };
 
     public ProcessHistoryViewTests()

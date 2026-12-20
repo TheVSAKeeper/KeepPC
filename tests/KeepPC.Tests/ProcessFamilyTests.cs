@@ -11,7 +11,10 @@ public sealed class ProcessFamilyTests
     private static ProcessLiveEntry Entry(int pid, int parent, string name, string launcher, int started) =>
         Sample(5, pid).Processes[0] with
         {
-            ParentPid = parent, ParentName = launcher, ParentAlive = true, Name = name,
+            ParentPid = parent,
+            ParentName = launcher,
+            ParentAlive = true,
+            Name = name,
             StartedAtUtc = DateTimeOffset.UnixEpoch.AddSeconds(started)
         };
 

@@ -160,6 +160,7 @@ internal sealed class ProcessStatistics(ProcessQuery query, ProcessIdentity? sel
         internal ProcessStatistic Summary(bool group) => new(first.Name, group ? null : first.Pid,
             group ? null : first.StartedAtUtc, group ? null : first.ParentPid, _parent?.Name,
             firstSequence, _last.Sequence, _observed, _measured, _duration > 0 ? _weighted / _duration : null,
-            _peak, _peakSequence, _peakAt, _total, _last) { ParentStartedAtUtc = _parent?.StartedAtUtc };
+            _peak, _peakSequence, _peakAt, _total, _last)
+        { ParentStartedAtUtc = _parent?.StartedAtUtc };
     }
 }

@@ -11,8 +11,11 @@ public sealed class LaunchLabelsTests
 {
     private static readonly ProcessLiveEntry Host = Sample(2, 70).Processes[0] with
     {
-        Name = "dotnet", StartedAtUtc = DateTimeOffset.UnixEpoch, ParentPid = 27,
-        ParentName = "PowerShell", ParentAlive = true
+        Name = "dotnet",
+        StartedAtUtc = DateTimeOffset.UnixEpoch,
+        ParentPid = 27,
+        ParentName = "PowerShell",
+        ParentAlive = true
     };
     private const string Command = @"dotnet build C:\private\Workspace.csproj --password=secret";
 

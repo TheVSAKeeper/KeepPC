@@ -26,7 +26,9 @@ public sealed class ProcessStatisticsTests
         _clock.Seconds += seconds;
         _history.Append(Sample(42, 8) with
         {
-            CapturedAtUtc = Start.AddSeconds(_clock.Seconds), Elapsed = TimeSpan.FromSeconds(seconds), Processes = rows
+            CapturedAtUtc = Start.AddSeconds(_clock.Seconds),
+            Elapsed = TimeSpan.FromSeconds(seconds),
+            Processes = rows
         });
     }
 
@@ -101,8 +103,12 @@ public sealed class ProcessStatisticsTests
     {
         Add(2, Row(7, 5) with
         {
-            Gpu = new(0, ""), DiskBytesPerSec = 15, Traffic = new(16, 32), ReadKbPerSec = 1,
-            HasWriteRate = true, WriteKbPerSec = 2
+            Gpu = new(0, ""),
+            DiskBytesPerSec = 15,
+            Traffic = new(16, 32),
+            ReadKbPerSec = 1,
+            HasWriteRate = true,
+            WriteKbPerSec = 2
         });
         var report = Read(new(metric));
         await Assert.That(report.Rows.Single().Average).IsEqualTo(mean);

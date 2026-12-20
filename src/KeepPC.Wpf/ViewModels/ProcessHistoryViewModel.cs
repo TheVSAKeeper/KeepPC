@@ -258,7 +258,8 @@ internal sealed partial class ProcessHistoryViewModel(
         Notify();
         var report = await FetchAsync(new(Measure.Key, ByName: Grouped)
         {
-            Window = _period!.Window, Series = row.Statistic.Anchor
+            Window = _period!.Window,
+            Series = row.Statistic.Anchor
         }, token);
         var values = new double?[Samples.Length];
         double? peak = null;
