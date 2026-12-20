@@ -11,18 +11,9 @@ public class HistoryPackingBenchmarks
     public int ChangedPercent { get; set; }
 
     private readonly ProcessHistory _history = new();
-    private readonly ProcessLiveEntry[] _first = Entries();
+    private readonly ProcessLiveEntry[] _first = MonitorFixture.Processes();
     private ProcessLiveEntry[] _second = null!;
     private bool _alternate;
-
-    internal static ProcessLiveEntry[] Entries() => Enumerable.Range(1, 330).Select(i =>
-        new ProcessLiveEntry(i, 0, $"app-{i}", "", true, i / 1000d, i, i, 100, 4, i, i, 0, 0)
-        {
-            StartedAtUtc = DateTimeOffset.UnixEpoch,
-            HasCpuRate = true,
-            HasReadRate = true,
-            HasWriteRate = true
-        }).ToArray();
 
     [GlobalSetup]
     public void Setup()

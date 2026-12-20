@@ -1,0 +1,37 @@
+using KeepPC.Core;
+using KeepPC.Monitor;
+
+namespace KeepPC.Benchmarks;
+
+internal sealed class HistoryClock : TimeProvider
+{
+    public int Seconds { get; set; }
+    public override long TimestampFrequency => 1;
+    public override long GetTimestamp() => Seconds;
+}
+
+internal static class MonitorFixture
+{
+    internal static readonly TimeSpan Period = TimeSpan.FromSeconds(1);
+    internal static readonly CpuSummary Cpu = new(20, 25, 4900, 32);
+
+    internal static ProcessLiveEntry Process(int pid, string name, double cpu) =>
+        new(pid, 0, name, "", true, cpu, pid, pid, 100, 4, pid, pid, 0, 0)
+        {
+            StartedAtUtc = DateTimeOffset.UnixEpoch,
+            HasCpuRate = true,
+            HasReadRate = true,
+            HasWriteRate = true
+        };
+
+    internal static ProcessLiveEntry[] Processes(int count = 330) =>
+        Enumerable.Range(1, count).Select(i => Process(i, $"app-{i}", i / 1000d)).ToArray();
+
+    private static readonly DeviceActivity NoDevices = new([], []);
+
+    internal static LiveSample Sample(int seconds, IReadOnlyList<ProcessLiveEntry> rows,
+        CpuSummary? cpu = null, DeviceActivity? devices = null) =>
+        new(DateTimeOffset.UnixEpoch.AddSeconds(seconds), Period, cpu ?? Cpu,
+            new(64, 32, 32, 80, 35, null, null), [], rows, null, null)
+        { Devices = devices ?? NoDevices };
+}

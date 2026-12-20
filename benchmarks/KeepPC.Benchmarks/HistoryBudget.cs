@@ -15,7 +15,6 @@ internal static class HistoryBudget
     private const double MaxMicroseconds = 200;
     private const int MaxAllocatedBytes = 120 * 1024;
     private const long MaxRetainedBytes = 150L * 1024 * 1024;
-    private static readonly TimeSpan Period = TimeSpan.FromSeconds(1);
 
     public static int Check() => Run(changingCpu: false) & Run(changingCpu: true) ? 0 : 1;
 
@@ -23,19 +22,11 @@ internal static class HistoryBudget
     {
         Console.WriteLine(changingCpu ? "Changing CPU rates" : "Steady CPU rates");
         var clock = new HistoryClock();
-        var cpu = new CpuSummary(20, 25, 4900, 32);
         var devices = new DeviceActivity([], [new("card", 45, null)])
         {
             Traffic = new(NetworkSource.Events, NetworkTraffic.Idle)
         };
-        var processes = Enumerable.Range(1, 330).Select(pid =>
-            new ProcessLiveEntry(pid, 0, $"app-{pid}", "", true, 0, pid, pid, 100, 4, pid, pid, 0, 0)
-            {
-                StartedAtUtc = DateTimeOffset.UnixEpoch,
-                HasCpuRate = true,
-                HasReadRate = true,
-                HasWriteRate = true
-            }).ToArray();
+        var processes = MonitorFixture.Processes();
 
         void AppendBatch(SampleHistory target)
         {
@@ -67,21 +58,19 @@ internal static class HistoryBudget
                     rows[j] = process with
                     {
                         WorkingSetMb = j + clock.Seconds,
-                        CpuPct = active ? ((index + clock.Seconds) % CpuProcesses + 1) / 10d : process.CpuPct,
+                        CpuPct = active ? ((index + clock.Seconds) % CpuProcesses + 1) / 10d : 0,
                         ReadKbPerSec = active && index < CpuAndIoProcesses
                             ? process.ReadKbPerSec + clock.Seconds % 2 : process.ReadKbPerSec,
                         Gpu = gpu,
                         Traffic = traffic
                     };
                 }
-                target.Append(new LiveSample(DateTimeOffset.UnixEpoch.AddSeconds(clock.Seconds), Period, cpu,
-                    new(64, 32, 32, 80, 35, null, null), [], rows, null, null)
-                { Devices = devices });
+                target.Append(MonitorFixture.Sample(clock.Seconds, rows, devices: devices));
                 clock.Seconds++;
             }
         }
 
-        AppendBatch(new SampleHistory(Period, TimeSpan.FromHours(1), clock));
+        AppendBatch(new SampleHistory(MonitorFixture.Period, TimeSpan.FromHours(1), clock));
         clock.Seconds = 0;
         var times = new double[Batches];
         Action<SampleHistory> append = AppendBatch;
@@ -100,7 +89,7 @@ internal static class HistoryBudget
         double[] times, int processCount, bool changingCpu)
     {
         GC.Collect();
-        var history = new SampleHistory(Period, TimeSpan.FromHours(1), clock);
+        var history = new SampleHistory(MonitorFixture.Period, TimeSpan.FromHours(1), clock);
         long startBytes = GC.GetAllocatedBytesForCurrentThread();
         for (int batch = 0; batch < Batches; batch++)
         {

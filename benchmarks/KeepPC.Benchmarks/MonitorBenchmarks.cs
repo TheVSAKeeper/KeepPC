@@ -15,13 +15,11 @@ public class MonitorBenchmarks
         public bool TrySetText(string? text) => (Text = text) != null;
     }
 
-    private static readonly TimeSpan Period = TimeSpan.FromSeconds(1);
     private readonly Dictionary<string, double> _counters = Enumerable.Range(0, 32)
         .ToDictionary(i => $"0,{i}", i => 3.5 * i);
-    private readonly ProcessLiveEntry[] _entries = Enumerable.Range(1, 300).Select(i =>
-        new ProcessLiveEntry(i, 0, $"app-{i % 120}", "", true, i / 1000d, i, i, 100, 4, i, i, 0, 0)
-        { HasCpuRate = true, HasReadRate = true, HasWriteRate = true }).ToArray();
-    private readonly SampleHistory _history = new(Period, TimeSpan.FromMinutes(15), TimeProvider.System);
+    private readonly ProcessLiveEntry[] _entries = Enumerable.Range(1, 300)
+        .Select(i => MonitorFixture.Process(i, $"app-{i % 120}", i / 1000d) with { StartedAtUtc = null }).ToArray();
+    private readonly SampleHistory _history = new(MonitorFixture.Period, TimeSpan.FromMinutes(15), TimeProvider.System);
     private readonly ProcessesViewModel _processes = new();
     private readonly ProcessesViewModel _flat = new() { Grouped = false };
     private ProcessLiveEntry[] _withExtra = [];
@@ -33,10 +31,9 @@ public class MonitorBenchmarks
     [GlobalSetup]
     public void Setup()
     {
-        var cpu = new CpuSummary(20, 25, 4900, 32) { Processors = CpuSummary.ReadProcessors(_counters) };
+        var cpu = MonitorFixture.Cpu with { Processors = CpuSummary.ReadProcessors(_counters) };
         for (int i = 0; i < 60; i++)
-            _history.Append(new LiveSample(DateTimeOffset.UnixEpoch.AddSeconds(i), Period, cpu,
-                new(64, 32, 32, 80, 35, null, null), [], _entries, null, null));
+            _history.Append(MonitorFixture.Sample(i, _entries, cpu));
         _report = RankHistory();
         _withExtra = [new ProcessLiveEntry(301, 0, "a", "", true, 0, 0, 0, 0, 0, 0, 0, 0, 0), .. _entries];
         if (PrepareCharts().Values.Count == 0 || GroupProcesses() == 0)
