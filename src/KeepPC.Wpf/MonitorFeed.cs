@@ -55,7 +55,7 @@ public sealed class MonitorFeed(MonitorSession session, ProcessesViewModel proce
         using var probe = new ProcessorProbe(token);
         Probe = probe.StartAsync;
         var period = TimeSpan.FromSeconds(preferences.PeriodSeconds);
-        var retention = TimeSpan.FromMinutes(preferences.RetentionMinutes);
+        TimeSpan? retention = preferences.WholeSession ? null : TimeSpan.FromMinutes(preferences.RetentionMinutes);
         try
         {
             while (!token.IsCancellationRequested)

@@ -29,6 +29,7 @@ public sealed partial class PreferencesViewModel : ShellPreferencesBase
     public IReadOnlyList<int> Retentions { get; } = [5, 15, 30, 60];
     [ObservableProperty] private int _periodSeconds;
     [ObservableProperty] private int _retentionMinutes;
+    [ObservableProperty] private bool _wholeSession;
     [ObservableProperty] private bool _pinned;
     [ObservableProperty] private bool _collapsed;
     [ObservableProperty] private bool _rememberPosition;
@@ -76,6 +77,7 @@ public sealed partial class PreferencesViewModel : ShellPreferencesBase
         Bind("appearance", "showTitleThemes", true, nameof(ShowTitleThemes), () => ShowTitleThemes, v => ShowTitleThemes = v);
         Bind("sampling", "seconds", 1, nameof(PeriodSeconds), () => PeriodSeconds, v => PeriodSeconds = v, Periods);
         Bind("sampling", "minutes", 15, nameof(RetentionMinutes), () => RetentionMinutes, v => RetentionMinutes = v, Retentions);
+        Bind("sampling", "wholeSession", false, nameof(WholeSession), () => WholeSession, v => WholeSession = v);
         Bind("sampling", "diagnostics", false, nameof(BackgroundDiagnostics), () => BackgroundDiagnostics, v => BackgroundDiagnostics = v);
         Bind("window", "pinned", false, nameof(Pinned), () => Pinned, v => Pinned = v);
         Bind("window", "collapsed", true, nameof(Collapsed), () => Collapsed, v => Collapsed = v);

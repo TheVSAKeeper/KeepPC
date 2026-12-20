@@ -55,19 +55,19 @@ public sealed class MonitorSession
         lock (_ownerGate) _checkpointPath = null;
     }
 
-    public Task<long> RunAsync(TimeSpan period, TimeSpan retention, int? count, CancellationToken token,
+    public Task<long> RunAsync(TimeSpan period, TimeSpan? retention, int? count, CancellationToken token,
         Action<HistoryReport>? onSample = null, Func<int>? rankingSize = null,
         string? restoreHistoryPath = null, Action<Exception>? onHistoryError = null, Action? onHistorySaved = null) =>
         RunCollectorAsync(period, retention, count, token, _observe, onSample, rankingSize,
             restoreHistoryPath, onHistoryError, onHistorySaved);
 
-    internal async Task<long> RunCollectorAsync(TimeSpan period, TimeSpan retention, int? count, CancellationToken token,
+    internal async Task<long> RunCollectorAsync(TimeSpan period, TimeSpan? retention, int? count, CancellationToken token,
         Func<TimeSpan, CancellationToken, IEnumerable<LiveSample>> observe, Action<HistoryReport>? onSample = null,
         Func<int>? rankingSize = null, string? restoreHistoryPath = null, Action<Exception>? onHistoryError = null,
         Action? onHistorySaved = null)
     {
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(period, TimeSpan.Zero);
-        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(retention, TimeSpan.Zero);
+        if (retention is { } duration && duration <= TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(retention));
         if (count is <= 0) throw new ArgumentOutOfRangeException(nameof(count));
         token.ThrowIfCancellationRequested();
         using var owner = new Mutex(false, _name, out bool created);

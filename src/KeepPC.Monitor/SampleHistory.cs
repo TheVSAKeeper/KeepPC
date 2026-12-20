@@ -34,6 +34,8 @@ public sealed record HistoryReport(int Version, Guid SessionId, long LastSequenc
     public IReadOnlyDictionary<int, ProcessActivity>? WindowActivity { get; init; }
     public bool SupportsWindowQuery { get; init; }
     public long? OldestAvailableSequence { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool WholeSession => Retention == TimeSpan.Zero;
 
     public bool Contains(HistoryPoint point) => OldestAvailableSequence is long first
         ? point.Sequence >= first && point.Sequence <= LastSequence
@@ -43,7 +45,7 @@ public sealed record HistoryReport(int Version, Guid SessionId, long LastSequenc
     public IReadOnlyList<ProcessLiveEntry>? LatestProcesses { get; init; }
 }
 
-internal sealed class SampleHistory(TimeSpan period, TimeSpan retention, TimeProvider clock)
+internal sealed class SampleHistory(TimeSpan period, TimeSpan? retention, TimeProvider clock)
 {
     private readonly record struct Entry(long Timestamp, HistoryPoint Point, ProcessBatch? Processes);
 
@@ -112,7 +114,7 @@ internal sealed class SampleHistory(TimeSpan period, TimeSpan retention, TimePro
             long now = clock.GetTimestamp();
             foreach (var item in checkpoint.Samples)
             {
-                if (clock.GetElapsedTime(item.Timestamp, now) < retention)
+                if (retention == null || clock.GetElapsedTime(item.Timestamp, now) < retention)
                     _samples.AddLast(new Entry(item.Timestamp, item.ToPoint(clock.GetElapsedTime(_start, item.Timestamp)), null));
             }
         }
@@ -120,7 +122,8 @@ internal sealed class SampleHistory(TimeSpan period, TimeSpan retention, TimePro
 
     private void Trim(long now)
     {
-        while (_samples.First is { } oldest && clock.GetElapsedTime(oldest.Value.Timestamp, now) >= retention)
+        if (retention is not { } window) return;
+        while (_samples.First is { } oldest && clock.GetElapsedTime(oldest.Value.Timestamp, now) >= window)
         {
             _samples.RemoveFirst();
         }
@@ -226,7 +229,7 @@ internal sealed class SampleHistory(TimeSpan period, TimeSpan retention, TimePro
             entry.Point.Sequence == selection.Last ? selection.Live : null, fullLatestMemory);
 
     private HistoryReport Report(in Selection selection, HistoryPoint[] points, bool latestOnly) =>
-        new(1, _session, selection.Last, period, retention, selection.Oldest, selection.Latest, points)
+        new(1, _session, selection.Last, period, retention ?? TimeSpan.Zero, selection.Oldest, selection.Latest, points)
         {
             WindowActivity = points.Length > 0 ? selection.Activity : null,
             SupportsWindowQuery = true,

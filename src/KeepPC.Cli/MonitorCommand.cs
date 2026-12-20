@@ -11,12 +11,19 @@ internal static class MonitorCommand
         var command = args[0].ToLowerInvariant();
         bool collect = command == "monitor";
         bool json = false;
-        int seconds = 5, minutes = 15, top = 3, pid = 0, last = 0;
+        int seconds = 5, top = 3, pid = 0, last = 0;
+        int? minutes = null;
+        bool wholeSession = false;
         int? count = null;
         string? sampleKey = null;
         for (int i = 1; i < args.Length; i++)
         {
             var flag = args[i];
+            if (collect && flag == "--whole-session")
+            {
+                wholeSession = true;
+                continue;
+            }
             if (flag is "--json" or "-j")
             {
                 json = true;
@@ -48,6 +55,8 @@ internal static class MonitorCommand
             }
         }
 
+        if (wholeSession && minutes.HasValue)
+            throw new ArgumentException("Выберите либо --whole-session, либо --minutes.", nameof(args));
         using var stop = new CancellationTokenSource();
         void Cancel(object? sender, ConsoleCancelEventArgs e)
         {
@@ -64,7 +73,8 @@ internal static class MonitorCommand
                 using var process = Process.GetCurrentProcess();
                 var start = Stopwatch.GetTimestamp();
                 var initialCpu = process.TotalProcessorTime;
-                var completed = await session.RunAsync(TimeSpan.FromSeconds(seconds), TimeSpan.FromMinutes(minutes), count, stop.Token).ConfigureAwait(false);
+                var completed = await session.RunAsync(TimeSpan.FromSeconds(seconds),
+                    wholeSession ? null : TimeSpan.FromMinutes(minutes ?? 15), count, stop.Token).ConfigureAwait(false);
                 var elapsed = Stopwatch.GetElapsedTime(start);
                 process.Refresh();
                 var cpuTime = process.TotalProcessorTime - initialCpu;

@@ -406,7 +406,7 @@ public sealed class TraceGraph : Control
         double maximum, int cursor, double w, double h, Pen gridLine, PlotStyle style, bool detail, bool split)
     {
         var breakBefore = Series?.BreakBefore;
-        double pixelWidth = split ? w * VisualTreeHelper.GetDpi(this).DpiScaleX : double.PositiveInfinity;
+        double pixelWidth = w * VisualTreeHelper.GetDpi(this).DpiScaleX;
         if (detail)
         {
             int divisions = split && values.Count > 0 ? 4 : 6;

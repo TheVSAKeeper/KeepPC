@@ -41,6 +41,7 @@ public sealed class PreferencesTests
             PeriodSeconds = 5,
             BackgroundDiagnostics = true,
             RetentionMinutes = 30,
+            WholeSession = true,
             Pinned = true,
             LeaderCount = 5,
             LeaderPid = false,
@@ -54,12 +55,14 @@ public sealed class PreferencesTests
         await Assert.That(reopened.BackgroundDiagnostics).IsTrue();
         await Assert.That(reopened.PeriodSeconds).IsEqualTo(5);
         await Assert.That(reopened.RetentionMinutes).IsEqualTo(30);
+        await Assert.That(reopened.WholeSession).IsTrue();
         await Assert.That(reopened.Sections.SelectedPath).IsEqualTo("sampling");
         reopened.ResetSectionCommand.Execute("sampling");
         var reset = new PreferencesViewModel(store, themes);
         await Assert.That(reset.BackgroundDiagnostics).IsFalse();
         await Assert.That(reset.PeriodSeconds).IsEqualTo(1);
         await Assert.That(reset.RetentionMinutes).IsEqualTo(15);
+        await Assert.That(reset.WholeSession).IsFalse();
         await Assert.That(reset.Pinned).IsTrue();
         await Assert.That(reset.MiniCharts).IsFalse();
         await Assert.That(reset.ShowTimeline).IsFalse();

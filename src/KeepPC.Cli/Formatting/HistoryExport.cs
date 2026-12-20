@@ -18,6 +18,8 @@ internal sealed class HistoryExport(HistoryReport header, IAsyncEnumerable<Histo
     public IAsyncEnumerable<HistoryPoint> Samples { get; } = samples;
     public bool SupportsWindowQuery { get; } = header.SupportsWindowQuery;
     public long? OldestAvailableSequence { get; } = header.OldestAvailableSequence;
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool WholeSession { get; } = header.WholeSession;
 
     internal static async Task WriteAsync(Stream output, IAsyncEnumerable<HistoryReport> reports, CancellationToken token)
     {

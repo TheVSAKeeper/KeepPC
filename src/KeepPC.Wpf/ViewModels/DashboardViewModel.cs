@@ -85,7 +85,7 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
     private readonly List<HistoryPoint> _points = [];
     private HistoryPoint[] _shown = [];
     private HistoryReport? _report;
-    private int _seconds = settings?.GetInt("wpf.monitor.range", 60) is (300 or 900 or 1800 or 3600) and var range ? range : 60;
+    private int _seconds = settings?.GetInt("wpf.monitor.range", 60) is (0 or 300 or 900 or 1800 or 3600) and var range ? range : 60;
     private int _cursor;
     private readonly PauseState _pause = new();
     private readonly Dictionary<string, bool> _visibility = [];
@@ -181,7 +181,7 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
     public bool Ready => Point != null && _error == null;
     public bool Paused => _pause.Paused;
     public string PauseLabel => _pause.Label;
-    public string RangeLabel => _seconds == 60 ? "60 с" : $"{_seconds / 60} мин";
+    public string RangeLabel => _seconds switch { 0 => "Весь сеанс", 60 => "60 с", _ => $"{_seconds / 60} мин" };
     public string LeaderTitle => Selected?.Metric.Kind == ResourceKind.Network ? "Приложения" : "Процессы ПК";
     public string LeaderLabel => Selected?.Metric.Kind switch
     {
@@ -195,7 +195,7 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
         Paused ? $"Пауза   {Point!.CapturedAtUtc.LocalDateTime:HH:mm:ss}" : $"Сейчас   {Point!.CapturedAtUtc.LocalDateTime:HH:mm:ss}";
     public string Footer => _error ?? (!Ready ? "Ожидание первого замера" :
         !CanCopy ? "Замер вышел за пределы истории" : _feedback ??
-        $"Шаг {_report!.Period.TotalSeconds:0.#} с   ·   История {_report.Retention.TotalMinutes:0.#} мин   ·   {Point!.ProcessCount} процессов");
+        $"Шаг {_report!.Period.TotalSeconds:0.#} с   ·   История {(_report.WholeSession ? "за сеанс" : $"{_report.Retention.TotalMinutes:0.#} мин")}   ·   {Point!.ProcessCount} процессов");
     public bool CanCopy => Ready && _report!.Contains(Point!);
     private HistoryPoint? Point => _shown.Length == 0 ? null : _shown[_cursor];
 
@@ -273,6 +273,7 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
     {
         if (_report != null && _report.SessionId != report.SessionId) Reset();
         _report = report;
+        if (_seconds == 0 && !report.WholeSession) _seconds = 60;
         long last = _points.Count == 0 ? 0 : _points[^1].Sequence;
         _points.AddRange(report.Samples.Where(p => p.Sequence > last));
         while (_points.Count > 0 && !report.Contains(_points[0])) _points.RemoveAt(0);
@@ -308,7 +309,12 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
             }).ToArray();
             SelectVisibleResources();
         }
-        _shown = _points.Where(p => (latest.SessionElapsed - p.SessionElapsed ?? latest.CapturedAtUtc - p.CapturedAtUtc).TotalSeconds <= _seconds).ToArray();
+        int first = _points.Count - 1;
+        if (_seconds == 0) first = 0;
+        else while (first > 0 && (latest.SessionElapsed - _points[first - 1].SessionElapsed ??
+            latest.CapturedAtUtc - _points[first - 1].CapturedAtUtc).TotalSeconds <= _seconds) first--;
+        _shown = new HistoryPoint[_points.Count - first];
+        _points.CopyTo(first, _shown, 0, _shown.Length);
         _cursor = LastIndex;
         _feedback = null;
         foreach (var row in Rows) row.Update(_shown);
@@ -463,7 +469,8 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
     {
         if (!Ready) return;
         int[] ranges = [60, 300, 900, 1800, 3600];
-        _seconds = ranges.FirstOrDefault(range => range > _seconds && range <= _report!.Retention.TotalSeconds, 60);
+        _seconds = ranges.FirstOrDefault(range => range > _seconds && (_report!.WholeSession ||
+            range <= _report.Retention.TotalSeconds), _report!.WholeSession ? 0 : 60);
         settings?.SetInt("wpf.monitor.range", _seconds);
         _pause.ClearManualPause();
         if (!Paused) Refresh(); else NotifyStatus();

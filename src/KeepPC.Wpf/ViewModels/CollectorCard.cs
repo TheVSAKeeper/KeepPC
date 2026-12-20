@@ -16,7 +16,7 @@ public sealed class CollectorCard(DashboardViewModel dashboard, PerformanceMonit
     [
         new("Последний замер", report.LatestAvailableUtc?.LocalDateTime.ToString("HH:mm:ss") ?? "–"),
         new("Интервал", $"{report.Period.TotalSeconds:0.#} с"),
-        new("История", $"{report.Retention.TotalMinutes:0.#} мин"),
+        new("История", report.WholeSession ? "Весь сеанс" : $"{report.Retention.TotalMinutes:0.#} мин"),
         new("Номер замера", report.LastSequence.ToString())
     ] : [new("Состояние", dashboard.Status)];
 

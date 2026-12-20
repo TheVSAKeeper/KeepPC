@@ -157,7 +157,7 @@ public static class Program
             Commands:
               update status|check|install [--json]             Inspect, check or install KeepPC updates
               boot-check [--after <timestamp> --save <path>]    Post-logon diagnostics, JSON; saves first qualifying full boot
-              monitor [--seconds 5] [--minutes 15] [--samples N] [--json]    Collect in memory until Ctrl+C or N samples
+              monitor [--seconds 5] [--minutes 15 | --whole-session] [--samples N] [--json]    Collect in memory until Ctrl+C or N samples
               cpu --number N [--json]                           Top processes on logical CPU N (zero-based), one second
               network [--seconds 3] [--pid N] [--json]          Network rates, applications, relays and unassigned traffic
                                                                 Use --pid N --role auto|relay|app to save a rule for a program

@@ -8,14 +8,14 @@ namespace KeepPC.Tests;
 
 public sealed class HistoryTests
 {
-    private sealed class Clock : TimeProvider
+    internal sealed class Clock : TimeProvider
     {
         public long Seconds { get; set; }
         public override long TimestampFrequency => 1;
         public override long GetTimestamp() => Seconds;
     }
 
-    private static LiveSample Sample(double? cpu, int pid) =>
+    internal static LiveSample Sample(double? cpu, int pid) =>
         new(DateTimeOffset.UnixEpoch, TimeSpan.FromSeconds(1), new(cpu, null, null, 8),
             new(32, 12, 20, 40, 12, null, null), [],
             [new ProcessLiveEntry(pid, 0, "test", "", true, cpu ?? 0, 10, 20, 2, 1, 0, 0, 0, 0)
