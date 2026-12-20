@@ -14,5 +14,7 @@ public sealed record LiveSample(
 {
     [System.Text.Json.Serialization.JsonIgnore]
     public IReadOnlyDictionary<int, ProcessActivity>? Activity { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public double? ProcessCounterSeconds { get; init; }
     public DeviceActivity Devices { get; init; } = new([], []);
 }

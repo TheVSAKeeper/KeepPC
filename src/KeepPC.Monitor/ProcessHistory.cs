@@ -200,6 +200,9 @@ internal readonly struct ProcessMeasurements
     private readonly Present _present;
 
     public double? CpuRate => _availability.CpuRate(_cpu);
+    internal double? ReadRate => _availability.ReadRate(_read);
+    internal int? Handles => _present.HasFlag(Present.Handles) ? _handles : null;
+    internal double? GpuBusy => _present.HasFlag(Present.GpuIdle) ? 0 : Gpu?.Busy;
     public double? WriteRate => _availability.WriteRate(_write);
     public double? TotalWriteGb => _present.HasFlag(Present.Write) ? _totalWrite : null;
     internal double? IoRate => _availability.IoRate(_read, _write);
@@ -248,7 +251,7 @@ internal readonly struct ProcessMeasurements
 
     internal ProcessLiveEntry Restore(double workingSetMb, double privateMemoryMb) => new(
         Identity.Pid, Identity.ParentPid, Identity.Name, Identity.ParentName, Identity.ParentAlive,
-        _cpu, workingSetMb, privateMemoryMb, _present.HasFlag(Present.Handles) ? _handles : null,
+        _cpu, workingSetMb, privateMemoryMb, Handles,
         Threads, _read, _write, _present.HasFlag(Present.Read) ? _totalRead : null, TotalWriteGb)
     {
         StartedAtUtc = Identity.StartedAtUtc,

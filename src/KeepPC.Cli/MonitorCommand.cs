@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text.Json;
 using KeepPC.Cli.Formatting;
 using KeepPC.Monitor;
 
@@ -14,11 +15,19 @@ internal static class MonitorCommand
         int seconds = 5, top = 3, pid = 0, last = 0;
         int? minutes = null;
         bool wholeSession = false;
+        bool processes = false, byName = false, limit = false;
+        ProcessMetric? metric = null;
         int? count = null;
         string? sampleKey = null;
         for (int i = 1; i < args.Length; i++)
         {
             var flag = args[i];
+            if (command == "history" && flag is "--processes" or "--by-name")
+            {
+                if (flag == "--processes") processes = true;
+                else byName = true;
+                continue;
+            }
             if (collect && flag == "--whole-session")
             {
                 wholeSession = true;
@@ -32,6 +41,13 @@ internal static class MonitorCommand
 
             if (++i == args.Length) throw new ArgumentException($"Отсутствует значение {flag}.", nameof(args));
             var value = args[i];
+            if (command == "history" && flag == "--metric")
+            {
+                metric = Enum.GetValues<ProcessMetric>().FirstOrDefault(m =>
+                    string.Equals(m.ToString(), value, StringComparison.OrdinalIgnoreCase));
+                if (metric == ProcessMetric.None) throw new ArgumentException("Неизвестный показатель процесса.", nameof(args));
+                continue;
+            }
             if (!collect && flag == "--sample")
             {
                 sampleKey = value;
@@ -50,13 +66,17 @@ internal static class MonitorCommand
                 case "--minutes" when collect: minutes = number; break;
                 case "--samples" when collect: count = number; break;
                 case "--pid" when !collect: pid = number; break;
-                case "--top" when !collect: top = number; break;
+                case "--top" when !collect: top = number; limit = true; break;
                 default: throw new ArgumentException($"Неизвестный параметр {flag}.", nameof(args));
             }
         }
 
         if (wholeSession && minutes.HasValue)
             throw new ArgumentException("Выберите либо --whole-session, либо --minutes.", nameof(args));
+        if (!processes && (metric.HasValue || byName))
+            throw new ArgumentException("Для выбора показателя и группировки добавьте --processes.", nameof(args));
+        if (processes && limit)
+            throw new ArgumentException("Для списка всех процессов уберите --top.", nameof(args));
         using var stop = new CancellationTokenSource();
         void Cancel(object? sender, ConsoleCancelEventArgs e)
         {
@@ -89,6 +109,19 @@ internal static class MonitorCommand
             }
 
             static void Waiting() => Console.Error.WriteLine("Ожидание подключения к сборщику. Для отмены нажмите Ctrl+C.");
+            if (processes)
+            {
+                var request = new ProcessQuery(metric ?? ProcessMetric.Cpu, last, pid, byName);
+                if (sampleKey != null) request = request.At(sampleKey);
+                var report = await session.ReadProcessesAsync(request, stop.Token, Waiting).ConfigureAwait(false);
+                if (json)
+                {
+                    using var output = Console.OpenStandardOutput();
+                    await JsonSerializer.SerializeAsync(output, report, ReportJsonContext.Default.ProcessReport, stop.Token).ConfigureAwait(false);
+                }
+                else WriteStatistics(report);
+                return 0;
+            }
             var query = new HistoryQuery(last, top, pid);
             if (sampleKey == null && command == "history")
             {
@@ -120,6 +153,21 @@ internal static class MonitorCommand
         finally
         {
             Console.CancelKeyPress -= Cancel;
+        }
+    }
+
+    private static void WriteStatistics(ProcessReport report)
+    {
+        if (report.Rows.Length == 0) Console.WriteLine("За указанный период данных о процессах нет.");
+        if (report.Samples.Any(sample => !sample.Available))
+            Console.WriteLine("У части замеров сохранились только общие показатели.");
+        Console.WriteLine($"{report.Metric} {report.Unit}   Среднее   Пик   Время пика   Всего   Замеры");
+        foreach (var row in report.Rows.OrderByDescending(row => row.Peak))
+        {
+            string process = row.Pid.HasValue ? $"{row.Name} ({row.Pid})" : row.Name;
+            string peak = row.PeakSequence is long sequence ? $"{row.PeakAtUtc:O} {report.SampleKey(sequence)}" : "н/д";
+            string total = row.Total is double value ? $"{value:0.###} {report.TotalUnit}" : "н/д";
+            Console.WriteLine($"{process}   {row.Average?.ToString("0.###") ?? "н/д"}   {row.Peak?.ToString("0.###") ?? "н/д"}   {peak}   {total}   {row.Measured}/{row.Observed}");
         }
     }
 

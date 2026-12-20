@@ -178,6 +178,10 @@ public static class WindowsSampler
 
         return new LiveSample(captured, elapsed, cpu, memory, physicalDisks.AsReadOnly(), liveProcs.AsReadOnly(), pdh.ReadScalar("search_wait"), pdh.ReadScalar("search_inprog"))
         {
+            // All rows of a native snapshot share a timestamp. CPU and I/O deltas span these
+            // snapshots, while disk and network use the capture interval above.
+            ProcessCounterSeconds = (t2.Values.First().Counters.Timestamp - t1.Values.First().Counters.Timestamp)
+                / (double)Stopwatch.Frequency,
             Activity = activities,
             Devices = devices
         };
@@ -187,9 +191,7 @@ public static class WindowsSampler
         (double? CpuPct, double? ReadKbs, double? WriteKbs) rates, double? disk, double? network,
         NetworkTraffic? traffic, ProcessGpu? gpu, ProcessLiveEntry? previous)
     {
-        double? cpu = Diagnostics.Round(rates.CpuPct, 1);
-        double? read = Diagnostics.Round(rates.ReadKbs, 1);
-        double? write = Diagnostics.Round(rates.WriteKbs, 1);
+        var (cpu, read, write) = rates;
         double workingSet = Math.Round(now.WorkingSetBytes / Mb, 1);
         double privateMemory = Math.Round(now.PrivateBytes / Mb, 1);
         double? totalRead = Diagnostics.Round(now.Counters.ReadBytes / Gb, 2);

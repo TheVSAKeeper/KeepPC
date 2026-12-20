@@ -47,7 +47,8 @@ public sealed record HistoryReport(int Version, Guid SessionId, long LastSequenc
 
 internal sealed class SampleHistory(TimeSpan period, TimeSpan? retention, TimeProvider clock)
 {
-    private readonly record struct Entry(long Timestamp, HistoryPoint Point, ProcessBatch? Processes);
+    private readonly record struct Entry(long Timestamp, HistoryPoint Point, ProcessBatch? Processes,
+        double? ProcessCounterSeconds = null);
 
     private readonly ProcessHistory _processes = new();
     private IReadOnlyList<ProcessLiveEntry>? _latestProcesses;
@@ -75,7 +76,7 @@ internal sealed class SampleHistory(TimeSpan period, TimeSpan? retention, TimePr
                 StartsCollectorRun = _startsRun,
                 Devices = sample.Devices
             };
-            _samples.AddLast(new Entry(now, point, rows));
+            _samples.AddLast(new Entry(now, point, rows, sample.ProcessCounterSeconds));
             _startsRun = false;
             _activity = sample.Activity;
             _latestProcesses = sample.Processes;
@@ -182,6 +183,43 @@ internal sealed class SampleHistory(TimeSpan period, TimeSpan? retention, TimePr
     {
         var selection = Select(query, latestOnly, fullLatestMemory);
         return Render(selection, new ProcessRankings(query), selection.Entries, latestOnly, fullLatestMemory);
+    }
+
+    internal ProcessReport? ReadProcesses(ProcessQuery query, CancellationToken token)
+    {
+        ProcessQuery.Validate(query);
+        token.ThrowIfCancellationRequested();
+        if (query.Window is { } window && window.SessionId != _session) return null;
+        var source = new HistoryQuery(query.Seconds, 1, 0)
+        {
+            Sample = query.Snapshot ? new(_session, query.Window!.Value.First) : null
+        };
+        // Hold the collector lock only to pin immutable batches. No rankings or per-row
+        // snapshots are materialized while scanning an interval.
+        ReadOnlySpan<Entry> entries = Select(source, false, false).Entries;
+        if (query.Window is { } range)
+        {
+            while (!entries.IsEmpty && entries[^1].Point.Sequence > range.Last) entries = entries[..^1];
+            while (!entries.IsEmpty && entries[0].Point.Sequence < range.First) entries = entries[1..];
+            if (entries.IsEmpty || entries[^1].Point.Sequence != range.Last) return null;
+        }
+        ProcessIdentity? selected = null;
+        if (query.Series is { } anchor)
+        {
+            long index = anchor.Sequence - entries[0].Point.Sequence;
+            if (index < 0 || index >= entries.Length || entries[(int)index].Point.Sequence != anchor.Sequence ||
+                entries[(int)index].Processes?.ForPid(anchor.Pid) is not { Count: 1 } match) return null;
+            selected = match[0].Identity;
+        }
+        var statistics = new ProcessStatistics(query, selected);
+        var samples = new ProcessMoment[entries.Length];
+        for (int i = 0; i < entries.Length; i++)
+        {
+            token.ThrowIfCancellationRequested();
+            ref readonly var entry = ref entries[i];
+            samples[i] = statistics.Add(entry.Point, entry.Processes, entry.ProcessCounterSeconds);
+        }
+        return statistics.Finish(_session, samples, entries.IsEmpty ? null : entries[^1].Point.Memory);
     }
 
     internal HistoryReport ReadPeaks(HistoryQuery query, CancellationToken token)

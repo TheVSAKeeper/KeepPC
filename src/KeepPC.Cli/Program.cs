@@ -162,6 +162,8 @@ public static class Program
               network [--seconds 3] [--pid N] [--json]          Network rates, applications, relays and unassigned traffic
                                                                 Use --pid N --role auto|relay|app to save a rule for a program
               history [--last 5m] [--sample session/number] [--pid N] [--top 3] [--json]      Read intervals from the current session
+              history --processes [--metric cpu] [--by-name] [--last 5m] [--pid N] [--sample session/number] [--json]
+                Metrics: cpu, workingSet, private, gpu, disk, network, receive, send, read, write, threads, handles
               explain [--last 5m] [--pid N] [--top 3] [--json]      Inspect CPU, physical disk, process I/O and network peaks
               snapshot [--seconds 3] [--json] [--save <file>]   Full system snapshot + anomaly list
               disk     [--seconds 3] [--json]                   Disks, I/O, SearchIndexer, nvlog, .evtx sizes

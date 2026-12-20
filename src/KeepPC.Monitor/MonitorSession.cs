@@ -17,12 +17,13 @@ public sealed class MonitorSession
     private const int SamplePid = -2;
     private const int PeaksPid = -3;
     private const int BatchesPid = -4;
+    private const int ProcessesPid = -5;
     private const byte QueryProtocol = 1;
     private const int SampleRequestSize = 4 + 16 + 8;
     private readonly string _name;
     private readonly Func<TimeSpan, CancellationToken, IEnumerable<LiveSample>> _observe;
     private readonly Lock _ownerGate = new();
-    private bool _ownsCollector;
+    private SampleHistory? _ownedHistory;
     private string? _checkpointPath;
 
     public MonitorSession() : this(CurrentName()) { }
@@ -44,7 +45,7 @@ public sealed class MonitorSession
     {
         lock (_ownerGate)
         {
-            if (!_ownsCollector) return false;
+            if (_ownedHistory == null) return false;
             _checkpointPath = Path.GetFullPath(path);
             return true;
         }
@@ -72,8 +73,8 @@ public sealed class MonitorSession
         token.ThrowIfCancellationRequested();
         using var owner = new Mutex(false, _name, out bool created);
         if (!created) throw new MonitorBusyException();
-        lock (_ownerGate) _ownsCollector = true;
         var history = new SampleHistory(period, retention, TimeProvider.System);
+        lock (_ownerGate) _ownedHistory = history;
         string? checkpoint;
         long completed;
         try
@@ -91,7 +92,7 @@ public sealed class MonitorSession
         {
             lock (_ownerGate)
             {
-                _ownsCollector = false;
+                _ownedHistory = null;
                 checkpoint = _checkpointPath;
                 _checkpointPath = null;
             }
@@ -195,6 +196,15 @@ public sealed class MonitorSession
                     BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(4)),
                     BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(8)));
                 int requestPid = query.Pid;
+                if (requestPid == ProcessesPid)
+                {
+                    await pipe.WriteAsync(new byte[] { QueryProtocol }, token).ConfigureAwait(false);
+                    var request = new byte[ProcessProtocol.Size];
+                    await pipe.ReadExactlyAsync(request, token).ConfigureAwait(false);
+                    var processes = history.ReadProcesses(ProcessProtocol.Decode(query, request), token);
+                    await JsonSerializer.SerializeAsync(pipe, processes!, HistoryJsonContext.Default.ProcessReport, token).ConfigureAwait(false);
+                    return;
+                }
                 if (requestPid == WindowPid) query = query with { Pid = 0 };
                 else if (requestPid is SamplePid or PeaksPid or BatchesPid)
                 {
@@ -230,6 +240,29 @@ public sealed class MonitorSession
     {
         query.Validate();
         return await RequestAsync(query, token, onWaiting).ConfigureAwait(false);
+    }
+
+    public async Task<ProcessReport> ReadProcessesAsync(ProcessQuery query, CancellationToken token,
+        Action? onWaiting = null)
+    {
+        ProcessQuery.Validate(query);
+        SampleHistory? history;
+        lock (_ownerGate) history = _ownedHistory;
+        if (history != null)
+            return await Task.Run(() => history.ReadProcesses(query, token), token).ConfigureAwait(false)
+                ?? throw SampleId.Unavailable();
+
+        using var pipe = CreateClient();
+        var header = new HistoryQuery(query.Seconds, (int)query.Metric, 0);
+        if (!await SendAsync(pipe, header, ProcessesPid, onWaiting, token, query).ConfigureAwait(false))
+            throw new InvalidOperationException("Для истории процессов обновите и перезапустите сборщик KeepPC.");
+        var report = await JsonSerializer.DeserializeAsync(pipe, HistoryJsonContext.Default.ProcessReport, token).ConfigureAwait(false)
+            ?? throw SampleId.Unavailable();
+        if (report.Metric != query.Metric || report.ByName != query.ByName || report.Samples == null || report.Rows == null ||
+            query.Window is { } window && (report.SessionId != window.SessionId || report.Window is not { } actual ||
+                actual.Last != window.Last || actual.First < window.First))
+            throw new InvalidDataException("Сборщик вернул другой период или показатель.");
+        return report;
     }
 
     public async Task<HistoryReport> ReadSampleAsync(HistoryQuery query, string key, CancellationToken token, Action? onWaiting = null)
@@ -320,7 +353,7 @@ public sealed class MonitorSession
         PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly, TokenImpersonationLevel.Identification);
 
     private async Task<bool> SendAsync(NamedPipeClientStream pipe, HistoryQuery query, int requestPid,
-        Action? onWaiting, CancellationToken token)
+        Action? onWaiting, CancellationToken token, ProcessQuery? processes = null)
     {
         int backoff = 16;
         while (true)
@@ -347,12 +380,17 @@ public sealed class MonitorSession
         BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(4), query.Top);
         BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(8), requestPid);
         await pipe.WriteAsync(bytes, token).ConfigureAwait(false);
-        if (requestPid is SamplePid or PeaksPid or BatchesPid)
+        if (requestPid is SamplePid or PeaksPid or BatchesPid or ProcessesPid)
         {
             // Older collectors reject an unknown negative PID by closing the pipe without a response.
+            if (await pipe.ReadAsync(bytes.AsMemory(0, 1), token).ConfigureAwait(false) == 0) return false;
+            if (bytes[0] != QueryProtocol) throw new InvalidDataException("Неизвестный формат запроса истории.");
+            if (processes.HasValue)
+            {
+                await pipe.WriteAsync(ProcessProtocol.Encode(processes.Value), token).ConfigureAwait(false);
+                return true;
+            }
             var request = new byte[requestPid == SamplePid ? SampleRequestSize : sizeof(int)];
-            if (await pipe.ReadAsync(request.AsMemory(0, 1), token).ConfigureAwait(false) == 0) return false;
-            if (request[0] != QueryProtocol) throw new InvalidDataException("Неизвестный формат запроса истории.");
             BinaryPrimitives.WriteInt32LittleEndian(request, query.Pid);
             if (query.Sample is { } sample)
             {
