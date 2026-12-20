@@ -4,7 +4,7 @@
 
 ```powershell
 ./tools/run-probes.ps1 -Probe history
-./tools/run-probes.ps1 -Probe history,rolling,gallery
+./tools/run-probes.ps1 -Probe history,storage,rolling,gallery
 ./tools/run-probes.ps1 -Probe startup
 ./tools/run-probes.ps1 -Probe pipe
 ./tools/run-probes.ps1 -Probe replay,table
@@ -40,8 +40,11 @@ $after = ./tools/run-probes.ps1 -Probe table
 ### История и обмен данными
 
 - `history` моделирует 36 000 секунд с 300 процессами. Через час один процесс достигает пика. Ещё через час его PID переходит к новому запуску. Проба сверяет сводку, родителя, полный список на пике, разрыв графика, группировку и последние 15 минут. Замер памяти относится к управляемым объектам этой модели.
+- `storage` измеряет добавление часа показаний, чтение последней минуты и удерживаемую память на строку. У 330 и 520 процессов раз в секунду меняется загрузка ЦП у 0, 3, 20, 76, 77 или 100 % строк. Дополнительные варианты меняют чтение и способ хранения памяти. Проверка сверяет полные строки в первых трёх и последних двух замерах. Скорость упаковки на тех же входных данных измеряет `HistoryPackingBenchmarks`.
 - `rolling` за 24 модельных часа меняет порядок 330 процессов, нагрузку и запуски с повторяющимися PID. Раз в час проверяет все 3600 показаний одного процесса, границы окна и объём памяти после сборки мусора. В конце даёт последнему часу истечь целиком. Удержание отдельных объектов проверяет `HistoryEvictionTests`.
 - `pipe` запускает сервер и клиента в одном процессе с отдельным именованным каналом. Проверяет выбор замера и пиков, запросы окна, статистику 330 процессов и экспорт CLI за минуту, час, по PID и со всеми строками. Сравнивает контрольные суммы обычного и потокового JSON без сохранения выгрузки. Показатели включают обе стороны канала.
+
+В `history`, `storage` и `HistoryBudget` общий [HistoryFootprint](KeepPC.Benchmarks/HistoryFootprint.cs) сравнивает объём управляемой памяти до и после освобождения готовой истории. Исходные данные остаются в памяти в обоих случаях. Слабая ссылка позволяет проверить, что история действительно освободилась. Для сравнения расхода памяти запускай без `-Trace`.
 
 ### Окно и действия пользователя
 
@@ -77,6 +80,7 @@ $after = ./tools/run-probes.ps1 -Probe table
 | Прежние проверки | Что запускать сейчас |
 | --- | --- |
 | `hour`, `budget`, `packing`, `gpu-pair`, `rolling-day`, удержание памяти | `history`, `rolling`, цель `HistoryBudget`, тесты `HistoryEvictionTests` и `HistoryContinuityTests` |
+| `history-load-study`, `history-cpu-storage`, `calibration`, `warmup`, границы форматов чисел | `storage`, `HistoryBudget`, `ProcessPackingTests` и `HistoryEvictionTests` |
 | `ranking`, `packing-live`, `precision`, `row-parity`, пересоздание строк | `windows`, `HistoryPackingBenchmarks`, `ProcessEntryBenchmarks`, `HistoryTests` и `ProcessAccountingTests` |
 | `wide-copy`, `wide-head`, `wide-weak`, `stream-check`, `export-query`, `sample-query` | `pipe`, `HistoryReadBenchmarks`, `ProcessStatisticsTests` и `ProcessHistoryTests` |
 | `demo`, `private-gallery`, `gallery-startup`, `feature-guide-visual`, карточки и сетка ЦП | `gallery`, `startup`, `replay`, `FeatureGuideNavigationTests` и `CpuGridTests` |

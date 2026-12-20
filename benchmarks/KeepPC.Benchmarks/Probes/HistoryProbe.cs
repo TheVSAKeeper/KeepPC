@@ -24,14 +24,18 @@ internal static class HistoryProbe
             if (i == Restart) rows[^1] = first with { CpuPct = 2, StartedAtUtc = sample.CapturedAtUtc.AddSeconds(i - 1) };
             return sample with { CapturedAtUtc = sample.CapturedAtUtc.AddSeconds(i) };
         }
-        var before = GC.GetTotalMemory(forceFullCollection: true);
-        var history = run.Measure("capture", () => MonitorFixture.Capture(Samples, null, Frame));
-        run.Record("dataset", new
+        long retained = HistoryFootprint.Measure(() =>
         {
-            Samples,
-            ProcessCount,
-            RetainedManagedBytes = GC.GetTotalMemory(forceFullCollection: true) - before
+            var history = run.Measure("capture", () => MonitorFixture.Capture(Samples, null, Frame));
+            Check(run, history, first, rows[0]);
+            return history;
         });
+        run.Record("dataset", new { Samples, ProcessCount, RetainedManagedBytes = retained });
+        return Task.CompletedTask;
+    }
+
+    private static void Check(ProbeRun run, SampleHistory history, ProcessLiveEntry first, ProcessLiveEntry parent)
+    {
         ProcessReport Read(string name, ProcessQuery query) => run.Measure(name, () =>
             history.ReadProcesses(query, CancellationToken.None) ?? throw new InvalidOperationException("Замер не найден."));
 
@@ -40,7 +44,7 @@ internal static class HistoryProbe
         var launch = report.Rows.Single(row => row.Pid == first.Pid && row.StartedAtUtc == first.StartedAtUtc);
         Require(report.Samples.Length == Samples && report.Rows.Length == ProcessCount + 1 &&
             launch.PeakSequence == Peak && launch.Peak == 88 && launch.LastSequence == Restart - 1 &&
-            launch.ParentStartedAtUtc == rows[0].StartedAtUtc, "Не восстановлен первый запуск или его родитель.");
+            launch.ParentStartedAtUtc == parent.StartedAtUtc, "Не восстановлен первый запуск или его родитель.");
         var point = Read("peak", query.At(report.SampleKey(Peak)));
         Require(point.Rows.Length == ProcessCount && point.Snapshot!.Single(row => row.Pid == first.Pid).CpuRate == 88,
             "Неполный список на пике.");
@@ -49,10 +53,9 @@ internal static class HistoryProbe
             series.Samples[^1].Value == null, "График включает повторный запуск с тем же PID.");
         var groups = Read("groups", query with { ByName = true });
         Require(groups.Rows.Length == ProcessCount - 1 &&
-            groups.Rows.Single(row => row.Name == first.Name).Peak == 88 + rows[0].CpuRate, "Неверная сумма по имени.");
+            groups.Rows.Single(row => row.Name == first.Name).Peak == 88 + parent.CpuRate, "Неверная сумма по имени.");
         var recent = Read("recent", query with { Seconds = 900 });
         Require(recent.Rows.Length == ProcessCount && recent.Samples.Length == 900 &&
             recent.Rows.Single(row => row.Pid == first.Pid).Peak == 2, "Окно последних 15 минут сместилось.");
-        return Task.CompletedTask;
     }
 }

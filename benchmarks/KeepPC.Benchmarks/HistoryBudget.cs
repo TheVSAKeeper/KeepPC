@@ -74,19 +74,16 @@ internal static class HistoryBudget
         clock.Seconds = 0;
         var times = new double[Batches];
         Action<SampleHistory> append = AppendBatch;
-        var (allocated, withHistory) = Measure(clock, append, times, processes.Length, changingCpu);
-        long retained = withHistory - GC.GetTotalMemory(true);
-        GC.KeepAlive(append);
+        long allocated = 0;
+        long retained = HistoryFootprint.Measure(() => Measure(clock, append, times, processes.Length, changingCpu, out allocated));
         Array.Sort(times);
         return Within("Median batch time per sample (us)", times[Batches / 2], MaxMicroseconds)
             & Within("Allocated per sample (bytes)", (double)allocated / (Batches * BatchSize), MaxAllocatedBytes)
             & Within("Retained per hour (MiB)", retained / 1048576d, MaxRetainedBytes / 1048576d);
     }
 
-    // The history must lose its last root between the two heap readings. Only the input and clock stay alive.
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static (long Allocated, long WithHistory) Measure(HistoryClock clock, Action<SampleHistory> appendBatch,
-        double[] times, int processCount, bool changingCpu)
+    private static SampleHistory Measure(HistoryClock clock, Action<SampleHistory> appendBatch,
+        double[] times, int processCount, bool changingCpu, out long allocated)
     {
         GC.Collect();
         var history = new SampleHistory(MonitorFixture.Period, TimeSpan.FromHours(1), clock);
@@ -97,12 +94,10 @@ internal static class HistoryBudget
             appendBatch(history);
             times[batch] = Stopwatch.GetElapsedTime(start).TotalMicroseconds / BatchSize;
         }
-        long allocated = GC.GetAllocatedBytesForCurrentThread() - startBytes;
+        allocated = GC.GetAllocatedBytesForCurrentThread() - startBytes;
         clock.Seconds--;
         Validate(history, processCount, changingCpu);
-        long withHistory = GC.GetTotalMemory(true);
-        GC.KeepAlive(history);
-        return (allocated, withHistory);
+        return history;
     }
 
     // Keep temporary rankings out of the memory measurement.

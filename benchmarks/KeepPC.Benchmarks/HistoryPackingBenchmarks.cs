@@ -11,18 +11,15 @@ public class HistoryPackingBenchmarks
     public int ChangedPercent { get; set; }
 
     private readonly ProcessHistory _history = new();
-    private readonly ProcessLiveEntry[] _first = MonitorFixture.Processes();
+    private ProcessLiveEntry[] _first = null!;
     private ProcessLiveEntry[] _second = null!;
     private bool _alternate;
 
     [GlobalSetup]
     public void Setup()
     {
-        _second = _first.Select((p, index) => p with
-        {
-            WorkingSetMb = p.WorkingSetMb + 1,
-            CpuPct = index < _first.Length * ChangedPercent / 100 ? p.CpuPct + 0.1 : p.CpuPct
-        }).ToArray();
+        const int count = 330;
+        (_first, _second) = MonitorFixture.PackingRows(count, count * ChangedPercent / 100);
         _history.Pack(_first);
         if (!_history.Pack(_second).Select(p => p.Restore()).SequenceEqual(_second))
             throw new InvalidOperationException("Incorrect process measurements.");

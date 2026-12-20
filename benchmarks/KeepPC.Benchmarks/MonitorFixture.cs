@@ -32,6 +32,18 @@ internal static class MonitorFixture
     internal static ProcessLiveEntry[] Processes(int count = 330) =>
         Enumerable.Range(1, count).Select(i => Process(i, $"app-{i}", i / 1000d)).ToArray();
 
+    internal static (ProcessLiveEntry[] First, ProcessLiveEntry[] Second) PackingRows(int count, int changed, int reading = 0)
+    {
+        var first = Processes(count);
+        var second = first.Select((p, index) => p with
+        {
+            WorkingSetMb = p.WorkingSetMb + 1,
+            CpuPct = index < changed ? p.CpuPct + 0.1 : p.CpuPct,
+            ReadKbPerSec = index < reading ? p.ReadKbPerSec + 1 : p.ReadKbPerSec
+        }).ToArray();
+        return (first, second);
+    }
+
     private static readonly DeviceActivity NoDevices = new([], []);
 
     internal static SampleHistory Capture(int seconds, TimeSpan? retention, Func<int, LiveSample> frame)
