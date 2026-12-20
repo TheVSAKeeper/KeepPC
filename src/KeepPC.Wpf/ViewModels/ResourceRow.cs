@@ -77,7 +77,7 @@ public sealed partial class ResourceRow : ObservableObject
         return new(Metric.Send != null && mode.Read == Metric.Send ? Themes.ChartPalette.Send : Metric.BrushKey,
             values, [], ChartSeries.UpperBound(peak, limit), cursor)
         {
-            SpeedMark = Metric.Send == null ? null : ChartSeries.ReferenceSpeed(peak),
+            SpeedScale = Metric.Send != null,
             Limit = limit is > 0 and < double.PositiveInfinity ? limit : null,
             Timestamp = i => points[i].CapturedAtUtc.LocalDateTime.ToString("HH:mm:ss"),
             BreakBefore = values.BreakBefore,
@@ -112,7 +112,7 @@ public sealed partial class ResourceRow : ObservableObject
         Chart = new(Metric.BrushKey, values, sent is null ? [] : sent, maximum, -1)
         {
             Limit = sent == null ? 100 : null,
-            SpeedMark = sent == null ? null : ChartSeries.ReferenceSpeed(peak),
+            SpeedScale = sent != null,
             Timestamp = i => points[i].CapturedAtUtc.LocalDateTime.ToString("HH:mm:ss"),
             BreakBefore = values.BreakBefore,
             Label = i => sent == null

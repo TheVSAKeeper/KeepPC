@@ -95,8 +95,9 @@ public sealed class NetworkDashboardTests
     [Test]
     [Arguments(0d, null)]
     [Arguments(100d, 50d)]
-    [Arguments(19100000d, 10000000d)]
-    [Arguments(378000d, 200000d)]
+    [Arguments(19100000d, 9600000d)]
+    [Arguments(378000d, 190000d)]
+    [Arguments(58286460d, 29000000d)]
     public async Task NetworkMarkUsesTheFasterDirection(double speed, double? expected)
     {
         var sample = Report(Guid.NewGuid(), 1).Samples[0] with { Devices = new([new("LAN", speed / 2, speed, true)], []) };
@@ -104,6 +105,31 @@ public sealed class NetworkDashboardTests
         row.Update([sample]);
         await Assert.That(row.Chart!.SpeedMark).IsEqualTo(expected);
         await Assert.That(row.Plot([sample], row.Fields.Modes.Single(m => m.Key == "send"), 0, null).SpeedMark).IsEqualTo(expected);
+    }
+
+    [Test]
+    [Arguments(0, 29000000d)]
+    [Arguments(2, 29000000d)]
+    [Arguments(3, 38000d)]
+    [Arguments(4, 60000d)]
+    [Arguments(-1, 60000d)]
+    public async Task SpeedMarkFollowsThreeSamplesEndingAtTheCursorWithoutDroppingThePeak(int cursor, double expected)
+    {
+        var series = new ChartSeries("Chart.Receive", [58286460, 76280, 20240, 43240, 41300],
+            [0, 0, 0, 0, 119210], 58286460, cursor)
+        { SpeedScale = true };
+        await Assert.That(series.SpeedMark).IsEqualTo(expected);
+        await Assert.That(series.Maximum).IsEqualTo(58286460d);
+    }
+
+    [Test]
+    public async Task SpeedMarkStaysWithinTheCurrentRunAndDistinguishesMissingData()
+    {
+        var series = new ChartSeries("Chart.Receive", [8000, null, 40, 10], [], 8000, -1) { SpeedScale = true };
+        await Assert.That(series.SpeedMark).IsEqualTo(20d);
+        await Assert.That((series with { Cursor = 1 }).SpeedMark).IsNull();
+        await Assert.That((series with { BreakBefore = i => i == 3 }).SpeedMark).IsEqualTo(5d);
+        await Assert.That((series with { SpeedScale = false }).SpeedMark).IsNull();
     }
 
     [Test]
