@@ -19,12 +19,19 @@ try {
     Results = @{ nested = @{ time = 4; start = 0 }; one = 1 }
   }
   $sample | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $before
+  $sample.Context.Timeline = $false
   $sample.Results = @{ nested = @{ time = 3; start = 1 }; two = 2 }
   $sample | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $after
-  $diff = @(& $compare -Before $before -After $after)
+  $diff = @(& $compare -Before $before -After $after -WarningAction Stop)
   if ($diff.Count -ne 2 -or ($diff | Where-Object Metric -eq 'nested.time').ChangePercent -ne -25 -or
       $null -ne ($diff | Where-Object Metric -eq 'nested.start').ChangePercent) {
     throw 'Неверное сравнение показателей проб.'
+  }
+  $sample.Context.Timeline = $true
+  $sample | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $after
+  $null = & $compare -Before $before -After $after -WarningVariable notices -WarningAction SilentlyContinue
+  if ($notices.Count -ne 1 -or $notices[0].Message -notlike '*Timeline*') {
+    throw 'Сравнение не предупредило о разных режимах записи.'
   }
   $sample.Scenario = 'other'
   $sample | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $after

@@ -14,6 +14,7 @@
 ./tools/run-probes.ps1 -Probe sdk,native
 ./tools/run-probes.ps1 -Probe loopback
 ./tools/run-probes.ps1 -Probe desktop,reader -Seconds 30
+./tools/run-probes.ps1 -Probe desktop -Seconds 60 -Timeline
 ./tools/run-probes.ps1 -Probe launch
 ```
 
@@ -68,6 +69,10 @@ $after = ./tools/run-probes.ps1 -Probe table
 
 ## Где тратится время и выделяется память
 
+Ключ `-Timeline` записывает в `timeline.jsonl` показания процесса пробы в начале, затем раз в секунду и в конце. Файл пополняется во время работы. Для длительного наблюдения можно запустить этот режим отдельно от `-Trace`. В `Results.timeline` видны число точек и наибольшие замеренные значения частной памяти и рабочего набора.
+
+Время `ElapsedSeconds` отсчитывается от начала наблюдения. `CpuMs` и `AllocatedBytes` накоплены за это время. Для вычисления скорости раздели разность двух значений на разницу во времени. `Gen0`, `Gen1`, `Gen2` и `PauseMs` накоплены с запуска процесса. `ManagedBytes` снимается без принудительной сборки мусора. В `Activity` указано действие в момент записи, если оно измерялось отдельно. Границы интервалов для итогов по режимам берутся непосредственно из `ObserveAsync`.
+
 Ключ `-Trace` включает EventPipe в процессе самой пробы. Для разбора затрат окна выбирай `desktop`, `reader`, `table` или `replay`. В `reader` профиль охватывает только окно. Отдельно запущенные приложения и компиляторы в него не входят.
 
 В `Results.trace` счётчики `Managed` и `External` показывают, где находились потоки в моменты опроса. Внешний код включает ожидание вызовов Windows. `Allocations` и `Types` описывают выборку событий выделения памяти. `Entries` группирует стеки по ближайшему методу KeepPC или KeepShell. Проверь `EventsLost` и долю `WithStack` в `Total`. После разбора проба удаляет исходную трассу и её индекс.
@@ -89,6 +94,7 @@ $after = ./tools/run-probes.ps1 -Probe table
 | `demo`, `private-gallery`, `gallery-startup`, `feature-guide-visual`, карточки и сетка ЦП | `gallery`, `startup`, `replay`, `FeatureGuideNavigationTests` и `CpuGridTests` |
 | `window-probe`, `monitor-desktop`, `coverage`, `ownership`, `window-allocations` | `desktop`, `reader`, `launch`, по необходимости добавь `-Trace` |
 | `heap`, `runtime`, `summarize-runtime`, анализ сборок мусора | `-Trace` и раздел `Results.trace.Collections` |
+| `measure-session`, `quiet-session`, `group-usage`, `check-session`, `summarize-cpu` | `desktop` и `reader` с `-Timeline`, для частоты изменений процессов используй `windows` |
 | `selection`, `process-replay`, `sorted-live`, `sensor`, свойства и пауза | `table`, `launch`, `ProcessRefreshTests`, `ProcessReadingsTests` и `ResourceTests` |
 | `phases`, `disk-status`, `pdh-compare`, `gpu-real`, `gpu-caps`, разметка x64 | `windows`, `pdh`, `sdk`, `core`, `GraphicsBenchmarks` и `DeviceActivityTests` |
 | `network`, `loopback-exercise`, `proxy-check`, обработка событий, адаптеры и права | `loopback`, `sdk`, `NetworkEventTests`, `NetworkAdapterTests` и `ProcessTrafficTests` |

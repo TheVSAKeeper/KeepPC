@@ -5,7 +5,7 @@ using System.Text.Json;
 
 namespace KeepPC.Benchmarks.Probes;
 
-internal sealed class ProbeRun(string directory, int seconds, bool trace)
+internal sealed class ProbeRun(string directory, int seconds, bool trace, bool timeline)
 {
     private static readonly JsonSerializerOptions ReportFormat = new() { WriteIndented = true };
     private readonly Dictionary<string, object> _results = new(StringComparer.OrdinalIgnoreCase);
@@ -13,6 +13,9 @@ internal sealed class ProbeRun(string directory, int seconds, bool trace)
 
     internal int Seconds { get; } = seconds;
     internal bool Trace { get; } = trace;
+    internal bool Timeline { get; } = timeline;
+    private volatile string? _activity;
+    internal string? Activity => _activity;
     internal string Folder { get; } = directory;
     internal string FileName(string name) => Path.Combine(Folder, name);
     internal void Record(string name, object value) => _results.Add(name, value);
@@ -64,21 +67,16 @@ internal sealed class ProbeRun(string directory, int seconds, bool trace)
     internal async Task<T> ObserveAsync<T>(string name, Func<Task<T>> operation)
     {
         using var process = Process.GetCurrentProcess();
-        var cpu = process.TotalProcessorTime;
-        long allocated = GC.GetTotalAllocatedBytes(precise: true);
-        long start = Stopwatch.GetTimestamp();
-        T value = await operation();
-        double elapsed = Stopwatch.GetElapsedTime(start).TotalSeconds;
-        long bytes = GC.GetTotalAllocatedBytes(precise: true) - allocated;
-        process.Refresh();
-        Record(name, new
+        string? before = _activity;
+        _activity = name;
+        try
         {
-            ElapsedSeconds = elapsed,
-            CpuMsPerSecond = (process.TotalProcessorTime - cpu).TotalMilliseconds / elapsed,
-            AllocatedBytesPerSecond = bytes / elapsed,
-            PrivateBytes = process.PrivateMemorySize64
-        });
-        return value;
+            var timer = new ProcessTimer(process);
+            T value = await operation();
+            Record(name, timer.Read());
+            return value;
+        }
+        finally { _activity = before; }
     }
 
     internal void Save(string scenario, Exception? failure)
@@ -93,7 +91,8 @@ internal sealed class ProbeRun(string directory, int seconds, bool trace)
                 Runtime = RuntimeInformation.FrameworkDescription,
                 Architecture = RuntimeInformation.ProcessArchitecture.ToString(),
                 Seconds,
-                Trace
+                Trace,
+                Timeline
             },
             Status = failure != null ? "failed" : _unavailable.Count == 0 ? "passed" : "partial",
             Unavailable = _unavailable,

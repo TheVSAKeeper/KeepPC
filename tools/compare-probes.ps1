@@ -12,6 +12,7 @@ function Read-ProbeResult([string]$Path) {
     throw "Нужен result.json завершённой пробы. Проверьте файл $Path."
   }
   if ($result.Status -eq 'partial') { Write-Warning "$Path. $($result.Unavailable -join ' ')" }
+  $result.Context.Timeline ??= $false
   return $result
 }
 
@@ -38,7 +39,7 @@ function Compare-ProbeValues($Left, $Right, [string]$Prefix) {
 $left = Read-ProbeResult $Before
 $right = Read-ProbeResult $After
 if ($left.Scenario -cne $right.Scenario) { throw 'Выберите два результата одной и той же пробы.' }
-foreach ($key in 'Seconds','Trace','Runtime','Architecture') {
+foreach ($key in 'Seconds','Trace','Timeline','Runtime','Architecture') {
   if ($left.Context[$key] -cne $right.Context[$key]) { Write-Warning "Условия запусков различаются ($key)." }
 }
 Write-Verbose "$($left.Scenario) $($left.Context.Build) / $($right.Context.Build)"
