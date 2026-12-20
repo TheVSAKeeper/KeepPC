@@ -1,5 +1,16 @@
 # What's new in KeepPC
 
+## 1.4.0
+
+- Open process history with the clock button. The summary includes every observed process instance, even after it exits. Select a peak time to see all processes present at that sample. In the terminal, use `keeppc history --processes`.
+- To revisit a morning spike in the evening, select the entire session before starting the collector or run `keeppc monitor --whole-session`. The default is still 15 minutes. Keeping the full session uses more RAM as time passes. Export any process details you need before stopping the collector or updating KeepPC.
+- Process rows show the parent, and properties opened from history show the launch chain. Optional launch recognition helps distinguish projects and actions behind `dotnet.exe` and other programs. It is off by default. Short labels stay in the window’s memory.
+- External network shows receive and send rates across physical connections without counting tunnel traffic twice. The rate cards line up with other resources. The process table covers all connections and labels VPNs and proxies as relays. Expand the list without moving the chart. Run the collector or `keeppc network --seconds 3` as administrator for per-process rates in each direction.
+- Utilization charts use a 0–100% scale. Memory and sensor charts show known limits. Rate charts scale automatically. A marker to the right of the network chart follows the latest three samples while the scale keeps peaks from the entire visible period in view.
+- Run `keeppc cpu --number 0` as administrator to see up to three processes that used the most time on the selected logical CPU over one second.
+- Storing and exporting history uses less memory. The desktop app reuses unchanged process rows. The edition for an installed .NET 11 runtime loads libraries directly from the EXE.
+- The repository now includes 17 reproducible checks for history, the desktop app, the CLI and Windows counters. Run `./tools/run-probes.ps1 -List` to see them.
+
 ## 1.3.1
 
 - Each edition now uses the same ZIP for installation and updates. Launch `KeepPC.Desktop.exe` after extracting a new ZIP. Automatic updates from 1.2.1 and 1.3.0 keep your existing desktop executable name.
