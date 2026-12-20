@@ -11,6 +11,7 @@ internal static class StorageProbe
 
     internal static Task RunAsync(ProbeRun run)
     {
+        VerifyLaunches();
         run.Record("layout", new
         {
             MeasurementBytes = Unsafe.SizeOf<ProcessMeasurements>(),
@@ -29,10 +30,39 @@ internal static class StorageProbe
         return Task.CompletedTask;
     }
 
+    private static void VerifyLaunches()
+    {
+        var (first, second) = MonitorFixture.PackingRows(5, 5);
+        second[0] = second[0] with { Pid = 6 };
+        second[1] = second[1] with { StartedAtUtc = DateTimeOffset.UnixEpoch.AddSeconds(1) };
+        second[2] = second[2] with { StartedAtUtc = null };
+        second[3] = second[3] with { HasCpuRate = false };
+        Array.Reverse(second);
+        var changes = Compare(first, second);
+        Require(changes is
+        {
+            Appeared: 1, ReusedPid: 1, UnknownStart: 1, SameLaunch: 2,
+            CpuAvailabilityChanged: 1, CpuComparable: 1, CpuAlone: 1
+        }, "Смешаны сведения разных запусков.");
+    }
+
+    private static ProcessTransitions Compare(ProcessLiveEntry[] first, ProcessLiveEntry[] second)
+    {
+        var changes = new ProcessTransitions();
+        var packer = new ProcessHistory();
+        changes.Observe(first, packer.Pack(first));
+        changes.Observe(second, packer.Pack(second));
+        return changes;
+    }
+
     private static void Study(ProbeRun run, string name, int count, int changed, int reading = 0, double? exactMemory = null)
     {
         var (first, second) = MonitorFixture.PackingRows(count, changed, reading);
         if (exactMemory != null) second[^1] = second[^1] with { PrivateMemoryMb = exactMemory.Value };
+        var changes = Compare(first, second);
+        Require(changes.SameLaunch == count && changes.MemoryChanged == count && changes.CpuComparable == count &&
+            changes.CountersChanged == changed && changes.CpuChanged == changed && changes.CpuAlone == changed - reading,
+            $"Неверно подсчитаны изменения {name}.");
         ProcessLiveEntry[] Rows(int tick) => tick % 2 == 1 ? first : second;
         LiveSample Frame(int tick) => MonitorFixture.Sample(tick, Rows(tick));
         var clock = new HistoryClock();
@@ -61,7 +91,8 @@ internal static class StorageProbe
         {
             Samples,
             Processes = count,
-            CpuChanged = changed,
+            CpuChanged = changes.CpuChanged,
+            CpuAlone = changes.CpuAlone,
             ReadChanged = reading,
             Append = append,
             ReadMinute = read,

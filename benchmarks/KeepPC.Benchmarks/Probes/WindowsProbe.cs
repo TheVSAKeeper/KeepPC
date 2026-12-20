@@ -14,6 +14,7 @@ internal static class WindowsProbe
         var packed = new List<double>();
         var sources = new Dictionary<NetworkSource, int>();
         var history = new ProcessHistory();
+        var changes = new ProcessTransitions();
         long rows = 0, gpuRows = 0, stageBytes = 0, packBytes = 0;
         var current = SamplerStage.None;
         ThreadTimer stageTimer = default;
@@ -39,6 +40,7 @@ internal static class WindowsProbe
                 packBytes += cost.ThreadBytes;
                 packed.Add(cost.ElapsedMs);
                 CheckRows(sample.Processes, batch);
+                changes.Observe(sample.Processes, batch);
                 rows += batch.Count;
                 gpuRows += sample.Processes.Count(p => p.Gpu != null);
                 var source = sample.Devices.Traffic?.Source ?? NetworkSource.None;
@@ -59,6 +61,7 @@ internal static class WindowsProbe
             "Не все этапы сбора были измерены.");
         foreach (var (stage, times) in stages) run.Timings("stage-" + stage, times.ToArray());
         run.Timings("pack", packed.ToArray());
+        run.Record("transitions", changes);
         run.Record("totals", new { Rows = rows, GpuRows = gpuRows, Sources = sources, StageBytes = stageBytes, PackBytes = packBytes });
     }
 
