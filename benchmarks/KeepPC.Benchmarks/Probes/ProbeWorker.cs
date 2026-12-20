@@ -38,6 +38,7 @@ internal sealed class ProbeWorker : IAsyncDisposable
 
     internal static async Task<int> RunAsync(string mode)
     {
+        if (mode == "path") return LaunchProbe.CheckOwnPath() ? 0 : 1;
         if (mode is "ipv4" or "ipv6")
         {
             await LoopbackProbe.ServeAsync(mode);

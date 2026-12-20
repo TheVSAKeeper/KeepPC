@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
@@ -15,6 +16,7 @@ internal static class LaunchProbe
 {
     internal static async Task RunAsync(WindowHost host)
     {
+        CheckLongPath(host.Run);
         await host.StartAsync(owner: true);
         var page = host.Shell.Dashboard;
         var labels = new LaunchLabels();
@@ -37,6 +39,39 @@ internal static class LaunchProbe
         labels.Enable(false);
         Require(labels.For(entry) == null, "Отключение распознавания не удалило подпись.");
         await CheckMenuAsync(host);
+    }
+
+    private static void CheckLongPath(ProbeRun run)
+    {
+        // The first pooled buffer for a MAX_PATH request is normally 512 characters.
+        var root = Directory.CreateDirectory(run.FileName(Guid.NewGuid().ToString("N")));
+        try
+        {
+            string directory = root.FullName;
+            while (directory.Length <= 512) directory = Path.Combine(directory, "путь с пробелами " + new string('x', 90));
+            Directory.CreateDirectory(directory);
+            string app = Path.ChangeExtension(typeof(ProbeWorker).Assembly.Location, null);
+            foreach (string part in Directory.EnumerateFiles(AppContext.BaseDirectory, "*.dll")
+                .Concat([app + ".exe", app + ".runtimeconfig.json", app + ".deps.json"]))
+                File.Copy(part, Path.Combine(directory, Path.GetFileName(part)));
+            string file = Path.Combine(directory, Path.GetFileName(app) + ".exe");
+            string extended = file.StartsWith(@"\\", StringComparison.Ordinal) ? @"\\?\UNC\" + file[2..] : @"\\?\" + file;
+            int code = PrivateDesktop.Run(extended, run.Folder, "--probe-worker", "path");
+            Require(code == 0, $"Не пройдена проверка длинного пути процесса. Код {code}.");
+            run.Record("pathLength", file.Length);
+        }
+        finally { root.Delete(recursive: true); }
+    }
+
+    internal static bool CheckOwnPath()
+    {
+        using var current = Process.GetCurrentProcess();
+        var entry = MonitorFixture.Process(current.Id, "fixture", 0) with { StartedAtUtc = current.StartTime };
+        string file = Environment.ProcessPath!;
+        if (file.StartsWith(@"\\?\UNC\", StringComparison.OrdinalIgnoreCase)) file = @"\\" + file[8..];
+        else if (file.StartsWith(@"\\?\", StringComparison.Ordinal)) file = file[4..];
+        return file.Length > 512 && string.Equals(ProcessDetails.Location(entry).Path, file, StringComparison.OrdinalIgnoreCase) &&
+            ProcessDetails.Location(entry with { StartedAtUtc = current.StartTime.AddSeconds(-1) }).Path == null;
     }
 
     private static async Task CheckLaunchAsync(WindowHost host, ProcessLiveEntry entry, LaunchLabels labels)
