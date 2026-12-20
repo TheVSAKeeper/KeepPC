@@ -118,7 +118,7 @@ public sealed class UpdateTests
             var hash = correctHash ? Convert.ToHexString(SHA256.HashData(await File.ReadAllBytesAsync(zip))) : new string('0', 64);
             var variant = new UpdateVariant(UpdateKind.Directory, "x64", true, 11, "release.zip", hash, new FileInfo(zip).Length);
             var candidate = new UpdateCandidate(version, $"v{version}", variant, zip, "", "");
-            var downloader = new UpdateDownloader(new ArchiveSource());
+            var downloader = new UpdateDownloader(new LocalArchive());
             var current = new Version(0, 1, 0);
             var components = new ComponentInstaller(downloader, desktop, current, [new UpdateComponent("keeppc.exe", cli)],
                 new InstallationPaths(desktop).Update);
@@ -147,17 +147,13 @@ public sealed class UpdateTests
     [Arguments(false)]
     public async Task PublishedBundlePreservesEdition(bool portable)
     {
-        var path = Environment.GetEnvironmentVariable("KEEPPC_RELEASE_DIR");
-        if (string.IsNullOrEmpty(path)) { Skip.Test("Requires a packaged release."); return; }
-        var manifest = ReleaseManifest.Parse(await File.ReadAllTextAsync(Path.Combine(path, "update-manifest.json")))!;
-        var variant = manifest.Select(UpdateKind.Directory, "x64", portable, 11)!;
+        var package = await ReleasePackage.LoadAsync(portable);
         var suffix = portable ? "-portable.zip" : ".zip";
-        await Assert.That(variant.AssetName).IsEqualTo($"KeepPC-v{manifest.Version.ToString(3)}-win-x64{suffix}");
-        var archive = Path.Combine(path, variant.AssetName);
+        await Assert.That(package.Variant.AssetName).IsEqualTo($"KeepPC-v{package.Version.ToString(3)}-win-x64{suffix}");
         var folder = Directory.CreateTempSubdirectory();
         try
         {
-            await ZipFile.ExtractToDirectoryAsync(archive, folder.FullName);
+            await package.ExtractAsync(folder);
             var cli = Path.Combine(folder.FullName, "keeppc.exe");
             var product = ProductInstallation.FromCli(cli);
             if (!portable)
@@ -171,29 +167,15 @@ public sealed class UpdateTests
             var services = new ServiceCollection();
             var current = new Version(0, 1, 0);
             product.Register(services, new UpdateEnvironment(UpdateKind.Directory, portable, current, executablePath: cli));
-            services.AddSingleton<IReleaseSource>(new ArchiveSource());
+            services.AddSingleton<IReleaseSource>(new LocalArchive());
             using var provider = services.BuildServiceProvider();
             var installer = provider.GetRequiredService<IUpdateInstaller>();
             var components = provider.GetRequiredService<ComponentInstaller>();
-            var candidate = new UpdateCandidate(manifest.Version, $"v{manifest.Version}", variant, archive, "", "");
-            await installer.PrepareAsync(candidate, null, CancellationToken.None);
+            await installer.PrepareAsync(package.Candidate, null, CancellationToken.None);
             await Assert.That(components.Apply()).IsTrue();
             await Assert.That(ProductInstallation.FromCli(cli).SelfContained).IsEqualTo(portable);
             await Assert.That(ProductInstallation.VersionOf(cli)).IsEqualTo(ProductInstallation.VersionOf(product.Desktop));
         }
         finally { folder.Delete(true); }
-    }
-
-    private sealed class ArchiveSource : IReleaseSource
-    {
-        public Task DownloadFileAsync(string url, string destinationPath, IProgress<int>? progress, CancellationToken cancellationToken)
-        {
-            File.Copy(url, destinationPath);
-            return Task.CompletedTask;
-        }
-
-        public Task<ReleaseInfo?> GetLatestReleaseAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task<IReadOnlyList<ReleaseInfo>> GetReleasesAsync(int limit, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task<string?> DownloadTextAsync(string url, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 }

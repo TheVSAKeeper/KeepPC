@@ -88,14 +88,11 @@ public sealed class InstallationMigrationTests
     [Arguments("second-desktop")]
     public async Task LegacyMigrationPreservesUnrelatedFiles(string conflict)
     {
-        var release = Environment.GetEnvironmentVariable("KEEPPC_RELEASE_DIR");
-        if (string.IsNullOrEmpty(release)) { Skip.Test("Requires a packaged release."); return; }
+        var package = await ReleasePackage.LoadAsync();
         var root = Directory.CreateTempSubdirectory();
         try
         {
-            var manifest = ReleaseManifest.Parse(await File.ReadAllTextAsync(Path.Combine(release, "update-manifest.json")))!;
-            var variant = manifest.Select(UpdateKind.Directory, "x64", true, 11)!;
-            await ZipFile.ExtractToDirectoryAsync(Path.Combine(release, variant.AssetName), root.FullName);
+            await package.ExtractAsync(root);
             var desktop = Path.Combine(root.FullName, "KeepPC.Desktop.exe");
             var profile = Path.Combine(root.FullName, "profile");
             var legacy = Path.Combine(root.FullName, "keeppc.exe");
@@ -125,14 +122,11 @@ public sealed class InstallationMigrationTests
     [Arguments("active")]
     public async Task FlatPortableMigratesAndDefersCleanupUntilStartup(string state)
     {
-        var release = Environment.GetEnvironmentVariable("KEEPPC_RELEASE_DIR");
-        if (string.IsNullOrEmpty(release)) { Skip.Test("Requires a packaged release."); return; }
+        var package = await ReleasePackage.LoadAsync();
         var root = Directory.CreateTempSubdirectory();
         try
         {
-            var manifest = ReleaseManifest.Parse(await File.ReadAllTextAsync(Path.Combine(release, "update-manifest.json")))!;
-            var variant = manifest.Select(UpdateKind.Directory, "x64", true, 11)!;
-            await ZipFile.ExtractToDirectoryAsync(Path.Combine(release, variant.AssetName), root.FullName);
+            await package.ExtractAsync(root);
             var desktop = Path.Combine(root.FullName, "KeepPC.Desktop.exe");
             var legacy = Path.Combine(root.FullName, "keeppc.exe");
             var profile = Directory.CreateDirectory(Path.Combine(root.FullName, "profile")).FullName;
@@ -184,15 +178,11 @@ public sealed class InstallationMigrationTests
     [Test]
     public async Task PortablePackageExtractsInsideUpdateDirectory()
     {
-        var release = Environment.GetEnvironmentVariable("KEEPPC_RELEASE_DIR");
-        if (string.IsNullOrEmpty(release)) { Skip.Test("Requires a packaged release."); return; }
+        var package = await ReleasePackage.LoadAsync();
         var root = Directory.CreateTempSubdirectory();
         try
         {
-            var manifest = ReleaseManifest.Parse(await File.ReadAllTextAsync(Path.Combine(release, "update-manifest.json")))!;
-            var variant = manifest.Select(UpdateKind.Directory, "x64", true, 11)!;
-            var archive = Path.Combine(release, variant.AssetName);
-            await ZipFile.ExtractToDirectoryAsync(archive, root.FullName);
+            await package.ExtractAsync(root);
             var desktop = Path.Combine(root.FullName, "KeepPC.Desktop.exe");
             var paths = BundledCli.PrepareStartup(desktop, null, Path.Combine(root.FullName, "profile"));
             var product = ProductInstallation.FromDesktop(desktop);
@@ -202,9 +192,7 @@ public sealed class InstallationMigrationTests
             var components = new ComponentInstaller(downloader, desktop, current,
                 [new UpdateComponent("keeppc.exe", paths.Cli)], paths.Update);
             var installer = new PackageInstaller(product, components, downloader, current);
-            var candidate = new UpdateCandidate(manifest.Version, $"v{manifest.Version}", variant, archive, "", "");
-
-            await installer.PrepareAsync(candidate, null, CancellationToken.None);
+            await installer.PrepareAsync(package.Candidate, null, CancellationToken.None);
 
             var extraction = Path.GetDirectoryName(source.Target)!;
             await Assert.That(Path.GetDirectoryName(extraction)).IsEqualTo(paths.Update);
@@ -212,22 +200,6 @@ public sealed class InstallationMigrationTests
             await Assert.That(installer.ReadPending()).IsNotNull();
         }
         finally { root.Delete(true); }
-    }
-
-    private sealed class LocalArchive : IReleaseSource
-    {
-        public string? Target { get; private set; }
-
-        public Task DownloadFileAsync(string url, string destinationPath, IProgress<int>? progress, CancellationToken cancellationToken)
-        {
-            Target = destinationPath;
-            File.Copy(url, destinationPath);
-            return Task.CompletedTask;
-        }
-
-        public Task<ReleaseInfo?> GetLatestReleaseAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task<IReadOnlyList<ReleaseInfo>> GetReleasesAsync(int limit, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task<string?> DownloadTextAsync(string url, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 
     private static void CopyBuild(string assembly, string target) =>
