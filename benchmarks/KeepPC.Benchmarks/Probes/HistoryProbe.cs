@@ -1,3 +1,4 @@
+using KeepPC.Core;
 using KeepPC.Monitor;
 using static KeepPC.Benchmarks.Probes.ProbeRun;
 
@@ -12,25 +13,19 @@ internal static class HistoryProbe
 
     internal static Task RunAsync(ProbeRun run)
     {
-        var clock = new HistoryClock();
         var rows = MonitorFixture.Processes(ProcessCount);
         var first = rows[^1] with { Name = rows[0].Name, ParentPid = 1, ParentName = rows[0].Name, CpuPct = 0 };
         rows[^1] = first;
         var sample = MonitorFixture.Sample(0, rows);
-        var history = new SampleHistory(MonitorFixture.Period, null, clock);
-        var before = GC.GetTotalMemory(forceFullCollection: true);
-        run.Measure("capture", () =>
+        LiveSample Frame(int i)
         {
-            for (int i = 1; i <= Samples; i++)
-            {
-                if (i == Peak) rows[^1] = first with { CpuPct = 88 };
-                if (i == Peak + 1) rows[^1] = first;
-                if (i == Restart) rows[^1] = first with { CpuPct = 2, StartedAtUtc = sample.CapturedAtUtc.AddSeconds(i - 1) };
-                clock.Seconds = i;
-                history.Append(sample with { CapturedAtUtc = sample.CapturedAtUtc.AddSeconds(i) });
-            }
-            return history;
-        });
+            if (i == Peak) rows[^1] = first with { CpuPct = 88 };
+            if (i == Peak + 1) rows[^1] = first;
+            if (i == Restart) rows[^1] = first with { CpuPct = 2, StartedAtUtc = sample.CapturedAtUtc.AddSeconds(i - 1) };
+            return sample with { CapturedAtUtc = sample.CapturedAtUtc.AddSeconds(i) };
+        }
+        var before = GC.GetTotalMemory(forceFullCollection: true);
+        var history = run.Measure("capture", () => MonitorFixture.Capture(Samples, null, Frame));
         run.Record("dataset", new
         {
             Samples,

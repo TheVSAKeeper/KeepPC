@@ -18,6 +18,9 @@ internal sealed class ProbeRun(string directory, int seconds)
         if (!condition) throw new InvalidOperationException(message);
     }
 
+    internal void Measure(string name, Action operation) =>
+        Measure(name, () => { operation(); return true; });
+
     internal T Measure<T>(string name, Func<T> operation)
     {
         long allocated = GC.GetAllocatedBytesForCurrentThread();

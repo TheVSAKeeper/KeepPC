@@ -8,6 +8,11 @@ internal sealed class HistoryClock : TimeProvider
     public int Seconds { get; set; }
     public override long TimestampFrequency => 1;
     public override long GetTimestamp() => Seconds;
+
+    internal void Advance(SampleHistory history, int seconds, Func<int, LiveSample> frame)
+    {
+        for (int i = 0; i < seconds; i++) history.Append(frame(++Seconds));
+    }
 }
 
 internal static class MonitorFixture
@@ -28,6 +33,14 @@ internal static class MonitorFixture
         Enumerable.Range(1, count).Select(i => Process(i, $"app-{i}", i / 1000d)).ToArray();
 
     private static readonly DeviceActivity NoDevices = new([], []);
+
+    internal static SampleHistory Capture(int seconds, TimeSpan? retention, Func<int, LiveSample> frame)
+    {
+        var clock = new HistoryClock();
+        var history = new SampleHistory(Period, retention, clock);
+        clock.Advance(history, seconds, frame);
+        return history;
+    }
 
     internal static LiveSample Sample(int seconds, IReadOnlyList<ProcessLiveEntry> rows,
         CpuSummary? cpu = null, DeviceActivity? devices = null) =>

@@ -14,14 +14,8 @@ public class HistoryReadBenchmarks
     [GlobalSetup]
     public void Setup()
     {
-        var clock = new HistoryClock();
-        _history = new(MonitorFixture.Period, TimeSpan.FromHours(1), clock);
         var entries = MonitorFixture.Processes();
-        for (int i = 0; i < Samples; i++)
-        {
-            clock.Seconds = i;
-            _history.Append(MonitorFixture.Sample(i, entries));
-        }
+        _history = MonitorFixture.Capture(Samples, TimeSpan.FromHours(1), i => MonitorFixture.Sample(i, entries));
         if (Latest().Samples.Single().Sequence != Samples || Recent().Samples.Count != 2 || Peaks().Samples.Single().Sequence != 1 ||
             ByPid().Samples.Any(point => point.TopMemory.Single().Pid != 311))
             throw new InvalidOperationException("Unexpected history window.");

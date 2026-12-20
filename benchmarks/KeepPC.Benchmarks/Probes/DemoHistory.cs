@@ -72,13 +72,7 @@ internal static class DemoHistory
 
     internal static HistoryReport Report()
     {
-        var clock = new HistoryClock();
-        var history = new SampleHistory(MonitorFixture.Period, TimeSpan.FromMinutes(15), clock);
-        for (int i = 1; i <= Length; i++)
-        {
-            clock.Seconds = i;
-            history.Append(Frame(i));
-        }
+        var history = MonitorFixture.Capture(Length, TimeSpan.FromMinutes(15), Frame);
         var report = history.Read(new HistoryQuery(0, Names.Length, 0));
         return report with
         {
