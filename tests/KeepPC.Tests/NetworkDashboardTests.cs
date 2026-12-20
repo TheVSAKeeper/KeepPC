@@ -42,18 +42,77 @@ public sealed class NetworkDashboardTests
         await Assert.That(page.Leaders.Single().Value).IsEqualTo(Metric.Speed(100));
         var selected = page.Network!;
         await Assert.That(selected.Unattributed!.Speed).IsEqualTo(5d);
-        await Assert.That(selected.Relays.Single().Pid).IsEqualTo(12);
+        await Assert.That(selected.Rows.Single().Pid).IsEqualTo(8);
         await Assert.That(selected.HasAdditional).IsTrue();
-        await Assert.That(selected.Additional.Single().Pid).IsEqualTo(9);
+        selected.Expanded = true;
+        await Assert.That(selected.Rows.Single(r => r.IsRelay).Pid).IsEqualTo(12);
+        await Assert.That(selected.Rows.Select(r => r.Pid).SequenceEqual([8, 9, null, 12])).IsTrue();
         await Assert.That(selected.Unit).IsEqualTo("бит/с");
-        await Assert.That(page.Leaders[0].Reading!.Receive).IsEqualTo("80");
-        await Assert.That(page.Leaders[0].Reading!.Send).IsEqualTo("20");
-        await Assert.That(selected.Additional[0].Send).IsEqualTo("0");
-        var readings = selected.Additional.ToArray();
+        await Assert.That(selected.HasDirections).IsTrue();
+        await Assert.That(page.Leaders[0].Reading!.Receive).IsEqualTo($"{80:0.0}");
+        await Assert.That(page.Leaders[0].Reading!.Send).IsEqualTo($"{20:0.0}");
+        await Assert.That(selected.Rows[1].Send).IsEqualTo("0");
+        var readings = selected.Rows.ToArray();
         page.Selected = page.Rows.Last(r => r.Metric.Kind == ResourceKind.Network);
-        await Assert.That(page.Network!.Additional.SequenceEqual(readings)).IsTrue();
+        await Assert.That(page.Network!.Rows.SequenceEqual(readings)).IsTrue();
         page.CycleResource(1);
         await Assert.That(page.Network).IsNull();
+    }
+
+    [Test]
+    [Arguments(1, true, 1)]
+    [Arguments(3, true, 2)]
+    [Arguments(3, false, 3)]
+    [Arguments(5, true, 4)]
+    [Arguments(10, true, 9)]
+    public async Task RowsRespectTheSharedLimitBeforeAndAfterExpansion(int limit, bool active, int apps)
+    {
+        var report = Report(Guid.NewGuid(), 1);
+        var point = Sample(report.Samples[0]);
+        var entries = Enumerable.Range(1, 11)
+            .Select(i => point.TopNetwork[0] with { Pid = i, Traffic = new(100 - i, 0) }).ToArray();
+        var relay = point.NetworkProcesses[0] with
+        {
+            Traffic = new(0, active ? 500 : 0, NetworkRole.ManualRelay),
+            NetworkBitsPerSec = active ? 500 : 0
+        };
+        var processes = entries.Select(p => new NetworkProcess(p.Pid, p.Name, p.StartedAtUtc, p.NetworkBitsPerSec, p.Traffic));
+        point = point with { TopNetwork = entries, NetworkProcesses = [.. processes, relay] };
+        var page = new DashboardViewModel(new ClipboardDouble(), new());
+        page.SetLeaderCount(limit);
+        page.Display(report with { Samples = [point] });
+        page.Selected = page.Rows.First(r => r.Metric.IsExternalNetwork);
+        var network = page.Network!;
+        var visible = network.Rows.ToArray();
+        await Assert.That(visible.Length).IsEqualTo(limit);
+        await Assert.That(visible.Count(r => r.Entry != null)).IsEqualTo(apps);
+        await Assert.That(visible[^1].Divider).IsEqualTo(apps < limit);
+        await Assert.That(network.ToggleText).IsEqualTo($"Ещё {13 - limit}");
+        network.Expanded = true;
+        await Assert.That(network.Rows.Count).IsEqualTo(13);
+        await Assert.That(network.Rows.Select(r => r.Pid).Distinct().Count()).IsEqualTo(13);
+        await Assert.That(network.Rows[^1].IsRelay).IsTrue();
+        await Assert.That(network.Rows[^1].Divider).IsTrue();
+        network.Expanded = false;
+        await Assert.That(network.Rows.SequenceEqual(visible)).IsTrue();
+    }
+
+    [Test]
+    public async Task NetworkRatesAreIndependentOfTheOptionalSumAndAdapterDetails()
+    {
+        var report = Report(Guid.NewGuid(), 1);
+        var page = new DashboardViewModel(new ClipboardDouble(), new());
+        page.Display(report with { Samples = [Sample(report.Samples[0])] });
+        page.Selected = page.Rows.First(r => r.Metric.IsExternalNetwork);
+        await Assert.That(page.Cards.Select(c => c.RateKey).SequenceEqual(["receive", "send"])).IsTrue();
+        var sum = page.Selected.Fields.Cards.Single(c => c.Key == "sum");
+        page.SetCard(sum, true);
+        await Assert.That(page.Cards[2].Value).IsEqualTo(Metric.Speed(150));
+        page.Selected = page.Rows.Last(r => r.Metric.Kind == ResourceKind.Network);
+        await Assert.That(page.Cards.Any(c => c.Title == "Подключение")).IsTrue();
+        await Assert.That(page.Cards.Take(3).Select(c => c.RateKey).SequenceEqual(["receive", "send", "sum"])).IsTrue();
+        page.Selected = page.Rows[0];
+        await Assert.That(page.Cards.All(c => c.RateKey == null)).IsTrue();
     }
 
     [Test]
@@ -72,24 +131,27 @@ public sealed class NetworkDashboardTests
         page.Display(report with { Samples = [initial], LastSequence = initial.Sequence });
         page.Selected = page.Rows.First(r => r.Metric.IsExternalNetwork);
         var ranking = page.Leaders;
-        var details = page.Network!.Additional;
+        var details = page.Network!.Rows;
+        page.Network.Expanded = true;
         List<NotifyCollectionChangedAction> changes = [];
         ((INotifyCollectionChanged)ranking).CollectionChanged += (_, e) => changes.Add(e.Action);
         page.HoldLeaders(true);
         page.Display(report with { Samples = [initial, next] });
         await Assert.That(page.Leaders.Single().Entry.Pid).IsEqualTo(8);
-        await Assert.That(page.Network!.Additional.Single().Pid).IsEqualTo(9);
+        await Assert.That(details[1].Pid).IsEqualTo(9);
         await Assert.That(changes.Count).IsEqualTo(0);
         page.HoldLeaders(false);
         await Assert.That(ReferenceEquals(ranking, page.Leaders)).IsTrue();
         await Assert.That(changes.Single()).IsEqualTo(NotifyCollectionChangedAction.Replace);
         await Assert.That(page.Leaders.Single().Entry).IsEqualTo(leader);
         await Assert.That(page.LeaderTime).IsEqualTo(next.CapturedAtUtc);
-        await Assert.That(ReferenceEquals(details, page.Network!.Additional)).IsTrue();
-        await Assert.That(details.Count).IsEqualTo(0);
+        await Assert.That(ReferenceEquals(details, page.Network!.Rows)).IsTrue();
+        await Assert.That(details.Count).IsEqualTo(2);
+        await Assert.That(details[0].Entry).IsEqualTo(leader);
+        await Assert.That(page.Network.Expanded).IsFalse();
         await Assert.That(page.Network.HasAdditional).IsFalse();
         await Assert.That(page.Network.Unattributed!.Speed).IsEqualTo(10d);
-        await Assert.That(page.Network!.HasRelays).IsFalse();
+        await Assert.That(details.Any(r => r.IsRelay)).IsFalse();
     }
 
     [Test]
@@ -155,8 +217,8 @@ public sealed class NetworkDashboardTests
         });
         var row = new NetworkReading("VPN", 4, traffic.TotalBitsPerSec, traffic, scale.Divisor);
         await Assert.That(scale.Label).IsEqualTo("Мбит/с");
-        await Assert.That(row.Receive).IsEqualTo("10");
-        await Assert.That(row.Send).IsEqualTo($"<{0.001:0.000}");
+        await Assert.That(row.Receive).IsEqualTo($"{10:0.0}");
+        await Assert.That(row.Send).IsEqualTo($"<{0.1:0.0}");
         await Assert.That(row.Hint).Contains(Metric.Speed(1));
     }
 
@@ -177,11 +239,13 @@ public sealed class NetworkDashboardTests
             Devices = next.Devices with { Traffic = new(NetworkSource.EventsLost, null) }
         };
         page.Display(report with { Samples = [first, next] });
-        await Assert.That(page.Network!.HasRelays).IsTrue();
+        await Assert.That(page.Network!.Rows.Single().IsRelay).IsTrue();
         await Assert.That(page.EmptyLeaders).IsEqualTo("Нет данных о приложениях");
         await Assert.That(page.Network.Notice).IsNull();
         page.HoldLeaders(false);
         await Assert.That(page.Network!.HasDetails).IsFalse();
+        await Assert.That(page.Network.HasDirections).IsFalse();
+        await Assert.That(page.Network.Unit).IsEqualTo("");
         await Assert.That(page.Network.Notice).Contains("потеряна");
         await Assert.That(page.Network.Unattributed).IsNull();
         page.Reset();

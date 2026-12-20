@@ -44,7 +44,7 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
         shell.NavigateByKey("monitor");
         var dashboard = shell.Dashboard;
         dashboard.Reset();
-        if (item.Name != "waiting") dashboard.Display(_report);
+        if (item.Name != "waiting") dashboard.Display(NetworkGallery.Samples(_report, item.Name));
         if (item.Name.StartsWith("update-", StringComparison.Ordinal))
         {
             preview.Show(item.Name switch
@@ -87,12 +87,14 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
             case "network":
             case "network-leaders":
             case "network-rates":
+            case "network-compact":
+            case "network-limited":
                 dashboard.Selected = dashboard.Rows.FirstOrDefault(r => r.Metric.Send != null) ?? dashboard.Selected;
                 dashboard.Seek(dashboard.LastIndex / 2);
                 break;
             case "offline": dashboard.ShowError("Нет связи со сборщиком. Повторяем подключение…"); break;
         }
-        shell.Preferences.ShowTimeline = item.Name != "memory";
+        shell.Preferences.ShowTimeline = item.Name is not ("memory" or "cpu-cards" or "network-leaders");
         shell.Preferences.CompactProcesses = item.Name == "compact";
         shell.Preferences.ShowTitleThemes = item.Name != "title-hidden";
         foreach (var button in shell.Preferences.TitleThemes.Buttons)
@@ -247,24 +249,8 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
             }
         }
         await context.SettleAsync();
-        if (item.Name is "network-leaders" or "network-rates" && dashboard.Network != null)
-        {
-            var scroll = (ScrollViewer)(ViewCapture.Find(window, "DashboardScroll") ?? throw new InvalidOperationException("DashboardScroll"));
-            var details = (Expander)(ViewCapture.Find(window, "TrafficDetails") ?? throw new InvalidOperationException("TrafficDetails"));
-            try
-            {
-                details.IsExpanded = item.Name == "network-rates";
-                await context.SettleAsync();
-                scroll.ScrollToEnd();
-                await context.SettleAsync(preserveScroll: true);
-                return context.Save(item.Name);
-            }
-            finally
-            {
-                details.IsExpanded = false;
-                scroll.ScrollToHome();
-            }
-        }
+        if (item.Name.StartsWith("network-", StringComparison.Ordinal))
+            return await NetworkGallery.CaptureAsync(window, context, item.Name, shell);
         if (item.Name is "leaders" or "cpu-cards" && dashboard.Selected is { } selected)
         {
             var cards = selected.Fields.Cards.Select(field => (Field: field, Visible: dashboard.Visible(field))).ToArray();

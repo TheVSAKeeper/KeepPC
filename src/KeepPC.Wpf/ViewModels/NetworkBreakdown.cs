@@ -6,7 +6,10 @@ namespace KeepPC.Wpf.ViewModels;
 
 public sealed record NetworkReading(string Name, int? Pid, double? Speed, NetworkTraffic? Traffic, double Divisor = 1)
 {
-    public string Value => Metric.Speed(Speed);
+    public ProcessLiveEntry? Entry { get; init; }
+    public bool IsRelay => Traffic?.IsRelay == true;
+    public bool Divider { get; init; }
+    private string Value => Metric.Speed(Speed);
     public string Receive => Amount(Traffic?.ReceiveBitsPerSec / Divisor);
     public string Send => Amount(Traffic?.SendBitsPerSec / Divisor);
     public bool TotalOnly => Speed.HasValue && Traffic?.ReceiveBitsPerSec == null && Traffic?.SendBitsPerSec == null;
@@ -23,91 +26,129 @@ public sealed record NetworkReading(string Name, int? Pid, double? Speed, Networ
     private static string Amount(double? rate) => rate switch
     {
         null => "–",
-        > 0 and < 0.001 => $"<{0.001:0.000}",
-        >= 100 => $"{rate:0.#}",
-        _ => $"{rate:0.###}"
+        0 => "0",
+        > 0 and < 0.1 => $"<{0.1:0.0}",
+        _ => $"{rate:0.0}"
     };
 }
 
 public sealed class NetworkBreakdown : ObservableObject
 {
-    private readonly RankingRows<NetworkReading> _relays = [];
-    private readonly RankingRows<NetworkReading> _additional = [];
+    private readonly RankingRows<NetworkReading> _rows = [];
     private readonly IReadOnlyList<Leader> _leaders;
     private IReadOnlyList<NetworkProcess> _processes = [];
-    private bool _refreshDetails;
     private string? _notice;
-    private NetworkReading? _unattributed;
     private string _unit = "";
     private double _divisor;
+    private int _limit;
+    private int _more;
+    private bool _expanded;
+    private bool _activeRelay;
+
+    public IReadOnlyList<NetworkReading> Rows => _rows;
     public string Unit => _unit;
+    public bool HasDirections => _unit.Length != 0;
     public string? Notice => _notice;
-    public NetworkReading? Unattributed => _unattributed;
-    public IReadOnlyList<NetworkReading> Relays => _relays;
-    public bool HasRelays => Relays.Count > 0;
-    public bool HasDetails => _processes.Count > 0 || Unattributed != null;
-    public bool HasAdditional { get; private set; }
+    public NetworkReading? Unattributed { get; private set; }
+    public bool HasDetails => _rows.Count != 0;
+    public bool HasAdditional => _more > 0;
+    public string ToggleText => Expanded ? "Скрыть" : $"Ещё {_more}";
+
+    public bool Expanded
+    {
+        get => _expanded;
+        set
+        {
+            if (!SetProperty(ref _expanded, value && HasAdditional)) return;
+            OnPropertyChanged(nameof(ToggleText));
+            _rows.Update(VisibleRows());
+        }
+    }
 
     internal static (double Divisor, string Label) Scale(HistoryPoint point)
     {
-        double largest = 0;
-        void Include(NetworkTraffic? traffic) =>
-            largest = Math.Max(largest, Math.Max(traffic?.ReceiveBitsPerSec ?? 0, traffic?.SendBitsPerSec ?? 0));
+        double? largest = null;
+        void Include(NetworkTraffic? traffic)
+        {
+            if (traffic?.ReceiveBitsPerSec is double receive) largest = Math.Max(largest ?? 0, receive);
+            if (traffic?.SendBitsPerSec is double send) largest = Math.Max(largest ?? 0, send);
+        }
         Include(point.Devices.Traffic?.Unattributed);
         for (int i = 0; i < point.TopNetwork.Count; i++) Include(point.TopNetwork[i].Traffic);
         for (int i = 0; i < point.NetworkProcesses.Count; i++) Include(point.NetworkProcesses[i].Traffic);
-        return Metric.SpeedUnit(largest);
+        return largest.HasValue ? Metric.SpeedUnit(largest.Value) : (1, "");
     }
 
-    internal NetworkBreakdown(HistoryPoint point, IReadOnlyList<Leader> leaders, (double Divisor, string Label) scale)
-    {
-        _leaders = leaders;
-        Update(point, scale);
-    }
+    internal NetworkBreakdown(IReadOnlyList<Leader> leaders) => _leaders = leaders;
 
-    private NetworkReading From(NetworkProcess process) =>
-        new(process.Name, process.Pid, process.NetworkBitsPerSec, process.Traffic, _divisor);
-
-    internal void Update(HistoryPoint point, (double Divisor, string Label) scale)
+    internal void Update(HistoryPoint point, (double Divisor, string Label) scale, int limit)
     {
+        _limit = limit;
         _divisor = scale.Divisor;
-        SetProperty(ref _unit, scale.Label, nameof(Unit));
-        bool hadRelays = HasRelays, hadDetails = HasDetails;
-        _processes = point.NetworkProcesses;
+        if (SetProperty(ref _unit, scale.Label, nameof(Unit))) OnPropertyChanged(nameof(HasDirections));
         SetProperty(ref _notice, point.NetworkNotice, nameof(Notice));
-        SetProperty(ref _unattributed, point.Devices.Traffic?.Unattributed is { TotalBitsPerSec: > 0 } unknown
-            ? new NetworkReading("Не распределено", null, unknown.TotalBitsPerSec, unknown, _divisor) : null, nameof(Unattributed));
-        _relays.Update(_processes.Where(p => p.Traffic?.IsRelay == true).Select(From));
-        if (hadRelays != HasRelays) OnPropertyChanged(nameof(HasRelays));
-        if (hadDetails != HasDetails) OnPropertyChanged(nameof(HasDetails));
-        bool more = _processes.Any(IsAdditional);
-        if (more != HasAdditional)
-        {
-            HasAdditional = more;
-            OnPropertyChanged(nameof(HasAdditional));
-        }
-        _refreshDetails = true;
-        OnPropertyChanged(nameof(Additional));
-    }
+        Unattributed = point.Devices.Traffic?.Unattributed is { TotalBitsPerSec: > 0 } unknown
+            ? new NetworkReading("Не распределено", null, unknown.TotalBitsPerSec, unknown, _divisor) : null;
 
-    private bool IsAdditional(NetworkProcess process)
-    {
-        if (process.Traffic?.IsRelay == true) return false;
-        for (int i = 0; i < _leaders.Count; i++)
-            if (_leaders[i].Pid == process.Pid) return false;
-        return true;
-    }
-
-    public IReadOnlyList<NetworkReading> Additional
-    {
-        get
+        _processes = point.NetworkProcesses;
+        _activeRelay = false;
+        int count = _leaders.Count + (Unattributed == null ? 0 : 1);
+        for (int i = 0; i < _processes.Count; i++)
         {
-            if (_refreshDetails)
+            var process = _processes[i];
+            if (process.Traffic?.IsRelay == true)
             {
-                _refreshDetails = false;
-                _additional.Update(_processes.Where(IsAdditional).Select(From));
+                _activeRelay |= process.NetworkBitsPerSec > 0;
+                count++;
             }
-            return _additional;
+            else if (!IsLeader(process.Pid)) count++;
+        }
+        bool more = HasAdditional;
+        if (SetProperty(ref _more, Math.Max(0, count - limit), nameof(ToggleText)) && more != HasAdditional)
+            OnPropertyChanged(nameof(HasAdditional));
+        if (!HasAdditional && Expanded) Expanded = false;
+        else _rows.Update(VisibleRows());
+    }
+
+    private bool IsLeader(int pid)
+    {
+        for (int i = 0; i < _leaders.Count; i++)
+            if (_leaders[i].Pid == pid) return true;
+        return false;
+    }
+
+    private IEnumerable<NetworkReading> VisibleRows()
+    {
+        int count = 0;
+        int apps = _activeRelay && _limit > 1 ? _limit - 1 : _limit;
+        for (int i = 0; i < _leaders.Count && (Expanded || count < apps); i++)
+        {
+            yield return _leaders[i].Reading!;
+            count++;
+        }
+        for (int i = 0; i < _processes.Count && (Expanded || count < apps); i++)
+        {
+            var process = _processes[i];
+            if (process.Traffic?.IsRelay == true || IsLeader(process.Pid)) continue;
+            yield return From(process);
+            count++;
+        }
+        if (Unattributed != null && (Expanded || count < apps))
+        {
+            yield return Unattributed;
+            count++;
+        }
+        bool divider = count > 0;
+        for (int i = 0; i < _processes.Count && (Expanded || count < _limit); i++)
+        {
+            var process = _processes[i];
+            if (process.Traffic?.IsRelay != true) continue;
+            yield return From(process, divider);
+            divider = false;
+            count++;
         }
     }
+
+    private NetworkReading From(NetworkProcess process, bool divider = false) =>
+        new(process.Name, process.Pid, process.NetworkBitsPerSec, process.Traffic, _divisor) { Divider = divider };
 }

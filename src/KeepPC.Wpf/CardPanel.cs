@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using KeepPC.Wpf.ViewModels;
 
 namespace KeepPC.Wpf;
 
@@ -20,42 +21,52 @@ public sealed class CardPanel : Panel
     public bool Narrow => (bool)GetValue(NarrowProperty);
 
     private int _columns;
+    private int _rates;
     private double[] _heights = [];
 
     protected override Size MeasureOverride(Size availableSize)
     {
         int count = InternalChildren.Count;
         if (count == 0) return default;
+        _rates = 0;
+        while (_rates < count && InternalChildren[_rates] is ContentPresenter { Content: DashboardCard { RateKey: not null } })
+            _rates++;
+        int remaining = count - _rates;
         int maximum = Math.Max(1, (int)(availableSize.Width / (6.7 * FontSize)));
-        int rows = (count + maximum - 1) / maximum;
-        _columns = (count + rows - 1) / rows;
+        int rows = (remaining + maximum - 1) / maximum;
+        _columns = rows == 0 ? 0 : (remaining + rows - 1) / rows;
+        if (_rates > 0) rows++;
         // Choose captions from the available column width, independently of the current readings.
-        bool narrow = availableSize.Width / _columns < 10 * FontSize;
+        bool narrow = availableSize.Width / Math.Max(_rates, _columns) < 10 * FontSize;
         if (Narrow != narrow) SetValue(NarrowProperty, narrow);
         if (_heights.Length != rows) _heights = new double[rows];
         else Array.Clear(_heights);
         for (int i = 0; i < count; i++)
         {
             var child = InternalChildren[i];
-            child.Measure(new Size(WidthAt(i, availableSize.Width), double.PositiveInfinity));
-            int row = i / _columns;
+            var (row, _, width) = Cell(i, availableSize.Width);
+            child.Measure(new Size(width, double.PositiveInfinity));
             _heights[row] = Math.Max(_heights[row], child.DesiredSize.Height);
         }
         return new Size(0, _heights.Sum());
     }
 
-    private double WidthAt(int index, double width) =>
-        width / Math.Min(_columns, InternalChildren.Count - index / _columns * _columns);
+    private (int Row, int Column, double Width) Cell(int index, double width)
+    {
+        if (index < _rates) return (0, index, width / _rates);
+        int row = (index - _rates) / _columns;
+        int count = Math.Min(_columns, InternalChildren.Count - _rates - row * _columns);
+        return (row + (_rates > 0 ? 1 : 0), (index - _rates) % _columns, width / count);
+    }
 
     protected override Size ArrangeOverride(Size finalSize)
     {
         double top = 0;
         for (int i = 0; i < InternalChildren.Count; i++)
         {
-            double width = WidthAt(i, finalSize.Width);
-            int row = i / _columns;
-            if (i > 0 && i % _columns == 0) top += _heights[row - 1];
-            InternalChildren[i].Arrange(new Rect(i % _columns * width, top, width, _heights[row]));
+            var (row, column, width) = Cell(i, finalSize.Width);
+            if (i > 0 && column == 0) top += _heights[row - 1];
+            InternalChildren[i].Arrange(new Rect(column * width, top, width, _heights[row]));
         }
         return finalSize;
     }

@@ -11,6 +11,20 @@ public partial class DashboardView : UserControl, IView<DashboardViewModel>
 {
     public DashboardView() => InitializeComponent();
 
+    public static readonly DependencyProperty NarrowLeadersProperty = DependencyProperty.Register(
+        nameof(NarrowLeaders), typeof(bool), typeof(DashboardView));
+    public bool NarrowLeaders => (bool)GetValue(NarrowLeadersProperty);
+
+    private void FitLeaderHeading(object sender, SizeChangedEventArgs args) =>
+        SetValue(NarrowLeadersProperty, args.NewSize.Width < 24 * FontSize);
+
+    private void ToggleTraffic(object sender, RoutedEventArgs args)
+    {
+        if (DataContext is not DashboardViewModel { Network: { } network }) return;
+        network.Expanded = !network.Expanded;
+        LeaderList.ScrollToHome();
+    }
+
     private void FitHeader(object sender, SizeChangedEventArgs args)
     {
         bool stacked = args.NewSize.Width < 21 * FontSize;
@@ -21,7 +35,8 @@ public partial class DashboardView : UserControl, IView<DashboardViewModel>
     private void FitScale(object sender, SizeChangedEventArgs args)
     {
         var panel = (DockPanel)sender;
-        DockPanel.SetDock(panel.Children[0], args.NewSize.Width < 18 * FontSize ? Dock.Bottom : Dock.Right);
+        var scale = (TextBlock)panel.Children[0];
+        DockPanel.SetDock(scale, args.NewSize.Width < 18 * scale.FontSize ? Dock.Bottom : Dock.Right);
     }
 
     private void FitPlotLabel(object sender, SizeChangedEventArgs args)
@@ -251,16 +266,21 @@ public partial class DashboardView : UserControl, IView<DashboardViewModel>
     private void FitLeaders(object sender, SizeChangedEventArgs args)
     {
         if (LeaderList == null || LeaderMeasure.ActualHeight <= 0) return;
-        var height = DashboardScroll.ActualHeight - GraphPanel.RowDefinitions[2].MinHeight;
-        foreach (UIElement element in GraphPanel.Children)
-            if (Grid.GetRow(element) is not (2 or 6)) height -= element.DesiredSize.Height;
-        LeaderList.MaxHeight = Math.Max(LeaderMeasure.ActualHeight, height);
+        double height = DashboardScroll.ActualHeight - PlotRow.MinHeight - PlotHeader.ActualHeight - PlotFooter.ActualHeight;
+        double row = LeaderMeasure.ActualHeight;
+        LeaderList.MaxHeight = Math.Max(1, Math.Floor(height / row)) * row;
     }
 
     private void OpenLeader(object sender, RoutedEventArgs args)
     {
-        if (sender is Button { DataContext: Leader leader } && DataContext is DashboardViewModel vm)
-            _ = ProcessPropertiesWindow.OpenAsync(this, leader.Entry, vm.LeaderTime, vm.Paused);
+        if (sender is not Button button || DataContext is not DashboardViewModel vm) return;
+        var entry = button.DataContext switch
+        {
+            Leader leader => leader.Entry,
+            NetworkReading reading => reading.Entry,
+            _ => null
+        };
+        if (entry != null) _ = ProcessPropertiesWindow.OpenAsync(this, entry, vm.LeaderTime, vm.Paused);
     }
 
     private void Pick(object sender, MouseButtonEventArgs e)

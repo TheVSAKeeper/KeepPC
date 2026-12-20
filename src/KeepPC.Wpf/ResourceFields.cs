@@ -9,6 +9,7 @@ internal sealed record PlotMode(string Title, Func<HistoryPoint, double?> Read, 
 
 internal sealed record ResourceField(string Key, string Title, Func<HistoryPoint, string?> Value, bool DefaultVisible = true)
 {
+    internal bool NetworkRate => Key is "receive" or "send" or "sum";
     internal string ShortTitle => Key switch
     {
         "temperature" => "Темп.",
@@ -21,6 +22,7 @@ internal sealed record ResourceField(string Key, string Title, Func<HistoryPoint
         "writes" => "Запись стр.",
         "logical" => "Логич. ЦП",
         "link" => "Скорость",
+        "sum" => "Сумма",
         "uptime" => "Работает",
         "cache" => "Кеш",
         _ => Title
@@ -33,8 +35,9 @@ internal sealed record ResourceField(string Key, string Title, Func<HistoryPoint
         var value = primaryValue ?? Value(point) ?? Metric.Number(null);
         var display = ReadMb?.Invoke(point) is >= 1024 and double mb ? $"{mb / 1024:0.00} ГБ" : null;
         return new(Title, value, Primary: primaryValue != null, ShortTitle: ShortTitle, DisplayValue: display,
-            Compact: Key is "uptime" or "read" or "write" or "transfer" or "receive" or "send" or "sum" or "link",
-            Descriptive: Key is "adapter" or "model" or "ipv4" or "type" or "medium" or "bus");
+            Compact: Key is "uptime" or "read" or "write" or "transfer" or "link",
+            Descriptive: Key is "adapter" or "model" or "ipv4" or "type" or "medium" or "bus")
+        { RateKey = NetworkRate ? Key : null };
     }
 }
 
@@ -133,7 +136,7 @@ internal sealed class ResourceFields
             case ResourceKind.Network:
                 Field("receive", "Приём", metric.Read, "", format: Metric.Speed);
                 Field("send", "Отправка", metric.Send!, "", format: Metric.Speed);
-                Field("sum", "Суммарно", p => metric.Read(p) + metric.Send!(p), "", format: Metric.Speed);
+                Field("sum", "Суммарно", p => metric.Read(p) + metric.Send!(p), "", false, format: Metric.Speed);
                 if (metric.IsExternalNetwork) break;
                 var name = metric.AdapterName;
                 NetworkActivity? Net(HistoryPoint p) => p.Devices.Network.FirstOrDefault(n => n.Name == name);

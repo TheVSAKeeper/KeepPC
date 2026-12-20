@@ -31,12 +31,22 @@
     </MultiDataTrigger>
    </Style.Triggers>
   </Style>
-  <Style x:Key="LeaderButton" TargetType="Button" BasedOn="{StaticResource Monitor.Button}">
+  <Style x:Key="LeaderRow" TargetType="Border">
    <Setter Property="Padding" Value="4,5"/>
+   <Setter Property="MinHeight" Value="{DynamicResource Control.Height.Compact}"/>
+   <Style.Triggers>
+    <DataTrigger Binding="{Binding DataContext.Preferences.DenseLeaders, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+     <Setter Property="Padding" Value="4,1"/>
+     <Setter Property="MinHeight" Value="0"/>
+    </DataTrigger>
+   </Style.Triggers>
+  </Style>
+  <Style x:Key="LeaderButton" TargetType="Button" BasedOn="{StaticResource Monitor.Button}">
+   <Setter Property="MinHeight" Value="0"/>
    <Setter Property="Template">
     <Setter.Value>
      <ControlTemplate TargetType="Button">
-      <Border x:Name="Row" Background="Transparent" CornerRadius="{DynamicResource Radius.S}" Padding="{TemplateBinding Padding}">
+      <Border x:Name="Row" Background="Transparent" CornerRadius="{DynamicResource Radius.S}">
        <ContentPresenter/>
       </Border>
       <ControlTemplate.Triggers>
@@ -46,20 +56,17 @@
      </ControlTemplate>
     </Setter.Value>
    </Setter>
-   <Style.Triggers>
-    <DataTrigger Binding="{Binding DataContext.Preferences.DenseLeaders, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
-     <Setter Property="Padding" Value="4,1"/>
-    </DataTrigger>
-   </Style.Triggers>
   </Style>
   <DataTemplate x:Key="LeaderEntry">
-   <Button HorizontalContentAlignment="Stretch" Click="OpenLeader" ToolTip="{Binding Hint}"
+   <Button HorizontalContentAlignment="Stretch" Click="OpenLeader" ToolTip="Свойства процесса"
            Style="{StaticResource LeaderButton}" AutomationProperties.Name="{Binding Name, StringFormat=Свойства процесса {0}}">
-    <DockPanel>
-     <TextBlock DockPanel.Dock="Right" Text="{Binding Value}" Typography.NumeralAlignment="Tabular" FontWeight="SemiBold"/>
-     <TextBlock DockPanel.Dock="Right" Text="{Binding Pid}" Margin="8,0" Visibility="{Binding DataContext.Preferences.LeaderPid, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibility}}" Style="{DynamicResource Monitor.Sub}"/>
-     <TextBlock Text="{Binding Name}" Foreground="{DynamicResource Fg.Primary}" ToolTip="{Binding Name}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
-    </DockPanel>
+    <Border Style="{StaticResource LeaderRow}">
+     <DockPanel>
+      <TextBlock DockPanel.Dock="Right" Text="{Binding Value}" Typography.NumeralAlignment="Tabular" FontWeight="SemiBold"/>
+      <TextBlock DockPanel.Dock="Right" Text="{Binding Pid}" Margin="8,0" Visibility="{Binding DataContext.Preferences.LeaderPid, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibility}}" Style="{DynamicResource Monitor.Sub}"/>
+      <TextBlock Text="{Binding Name}" Foreground="{DynamicResource Fg.Primary}" ToolTip="{Binding Name}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
+     </DockPanel>
+    </Border>
    </Button>
   </DataTemplate>
   <Style x:Key="LeaderEntries" TargetType="ItemsControl">
@@ -75,33 +82,38 @@
   <Style x:Key="TrafficSpeed" TargetType="TextBlock">
    <Setter Property="HorizontalAlignment" Value="Right"/>
    <Setter Property="VerticalAlignment" Value="Center"/>
-   <Setter Property="Margin" Value="8,0,0,0"/>
-   <Setter Property="FontSize" Value="{DynamicResource Font.Size.Caption}"/>
+   <Setter Property="FontWeight" Value="SemiBold"/>
    <Setter Property="Typography.NumeralAlignment" Value="Tabular"/>
+   <Setter Property="TextWrapping" Value="NoWrap"/>
   </Style>
   <DataTemplate x:Key="TrafficRow">
    <Grid ToolTip="{Binding Hint}" AutomationProperties.Name="{Binding Hint}">
-    <Grid.ColumnDefinitions>
-     <ColumnDefinition Width="*"/>
-     <ColumnDefinition Width="Auto" SharedSizeGroup="ReceiveSpeed"/>
-     <ColumnDefinition Width="Auto" SharedSizeGroup="SendSpeed"/>
-    </Grid.ColumnDefinitions>
-    <TextBlock VerticalAlignment="Center" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" Foreground="{DynamicResource Fg.Primary}">
-     <Run Text="{Binding Name, Mode=OneWay}"/><Run Foreground="{DynamicResource Fg.Secondary}" FontSize="{DynamicResource Font.Size.XS}">
-      <Run.Style>
-       <Style TargetType="Run">
-        <Style.Triggers>
-         <DataTrigger Binding="{Binding DataContext.Preferences.LeaderPid, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
-          <Setter Property="Text" Value="{Binding Pid, StringFormat={}  {0}, Mode=OneWay}"/>
-         </DataTrigger>
-        </Style.Triggers>
-       </Style>
-      </Run.Style>
-     </Run>
-    </TextBlock>
-    <TextBlock x:Name="Received" Grid.Column="1" Text="{Binding Receive}" Style="{StaticResource TrafficSpeed}"/>
-    <TextBlock x:Name="Sent" Grid.Column="2" Text="{Binding Send}" Style="{StaticResource TrafficSpeed}"/>
-    <TextBlock x:Name="Total" Grid.Column="1" Grid.ColumnSpan="2" Text="{Binding Total}" Visibility="Collapsed" Style="{StaticResource TrafficSpeed}"/>
+    <Border x:Name="Divider" Height="1" Background="{DynamicResource Border.Subtle}" VerticalAlignment="Top" Visibility="Collapsed"/>
+    <Border Style="{StaticResource LeaderRow}">
+     <Grid>
+      <Grid.ColumnDefinitions>
+       <ColumnDefinition Width="*"/>
+       <ColumnDefinition Width="0.36*"/>
+       <ColumnDefinition Width="0.36*"/>
+      </Grid.ColumnDefinitions>
+      <DockPanel VerticalAlignment="Center">
+       <TextBlock x:Name="Pid" DockPanel.Dock="Right" Text="{Binding Pid}" Margin="6,0,0,0" Style="{StaticResource Monitor.Sub}"
+                  Visibility="{Binding DataContext.Preferences.LeaderPid, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibility}}"/>
+       <Border x:Name="Role" DockPanel.Dock="Right" Background="{DynamicResource Accent.Soft}" CornerRadius="{DynamicResource Radius.S}" Padding="4,0"
+               Margin="4,0,0,0" Visibility="Collapsed" ToolTip="Посредник может пересылать трафик приложений. Его скорость учитывается отдельно.">
+        <TextBlock Text="Посредник" Style="{StaticResource Monitor.Sub}" Foreground="{DynamicResource Accent.Text}" FontSize="{DynamicResource Font.Size.XS}"/>
+       </Border>
+       <ks:VectorIcon x:Name="RelayIcon" Kind="Network" DockPanel.Dock="Right" Width="14" Height="14" Margin="3,0,0,0"
+                      Foreground="{DynamicResource Accent.Text}" Visibility="Collapsed" ToolTip="Посредник" AutomationProperties.Name="Посредник"/>
+       <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" Foreground="{DynamicResource Fg.Primary}"/>
+      </DockPanel>
+      <TextBlock x:Name="Received" Grid.Column="1" Text="{Binding Receive}" Style="{StaticResource TrafficSpeed}"/>
+      <TextBlock x:Name="Sent" Grid.Column="2" Text="{Binding Send}" Style="{StaticResource TrafficSpeed}"/>
+      <Viewbox x:Name="Total" Grid.Column="1" Grid.ColumnSpan="2" Visibility="Collapsed" StretchDirection="DownOnly" HorizontalAlignment="Right">
+       <TextBlock Text="{Binding Total}" Style="{StaticResource TrafficSpeed}"/>
+      </Viewbox>
+     </Grid>
+    </Border>
    </Grid>
    <DataTemplate.Triggers>
     <DataTrigger Binding="{Binding TotalOnly}" Value="True">
@@ -109,16 +121,29 @@
      <Setter TargetName="Sent" Property="Visibility" Value="Collapsed"/>
      <Setter TargetName="Total" Property="Visibility" Value="Visible"/>
     </DataTrigger>
+    <DataTrigger Binding="{Binding Pid}" Value="{x:Null}">
+     <Setter TargetName="Pid" Property="Visibility" Value="Collapsed"/>
+    </DataTrigger>
+    <DataTrigger Binding="{Binding Divider}" Value="True">
+     <Setter TargetName="Divider" Property="Visibility" Value="Visible"/>
+    </DataTrigger>
+    <DataTrigger Binding="{Binding IsRelay}" Value="True">
+     <Setter TargetName="Role" Property="Visibility" Value="Visible"/>
+    </DataTrigger>
+    <MultiDataTrigger>
+     <MultiDataTrigger.Conditions>
+      <Condition Binding="{Binding IsRelay}" Value="True"/>
+      <Condition Binding="{Binding NarrowLeaders, RelativeSource={RelativeSource AncestorType=views:DashboardView}}" Value="True"/>
+     </MultiDataTrigger.Conditions>
+     <Setter TargetName="Role" Property="Visibility" Value="Collapsed"/>
+     <Setter TargetName="RelayIcon" Property="Visibility" Value="Visible"/>
+    </MultiDataTrigger>
    </DataTemplate.Triggers>
   </DataTemplate>
-  <Style x:Key="TrafficEntries" TargetType="ItemsControl">
-   <Setter Property="ItemTemplate" Value="{StaticResource TrafficRow}"/>
-   <Setter Property="ItemContainerStyle">
-    <Setter.Value>
-     <Style TargetType="ContentPresenter"><Setter Property="Margin" Value="4,3"/></Style>
-    </Setter.Value>
-   </Setter>
-  </Style>
+  <DataTemplate x:Key="TrafficLink">
+   <Button Content="{Binding}" ContentTemplate="{StaticResource TrafficRow}" Click="OpenLeader" HorizontalContentAlignment="Stretch"
+           ToolTip="{Binding Hint}" Style="{StaticResource LeaderButton}" AutomationProperties.Name="{Binding Hint}"/>
+  </DataTemplate>
  </UserControl.Resources>
  <Grid>
   <Grid.ColumnDefinitions>
@@ -181,31 +206,28 @@
    <Grid x:Name="GraphPanel">
     <Grid.RowDefinitions>
      <RowDefinition Height="Auto"/>
-     <RowDefinition Height="Auto"/>
-     <RowDefinition Height="*" MinHeight="110"/>
-     <RowDefinition Height="Auto"/>
-     <RowDefinition Height="Auto"/>
+     <RowDefinition x:Name="PlotRow" Height="*" MinHeight="110"/>
      <RowDefinition Height="Auto"/>
      <RowDefinition Height="Auto"/>
     </Grid.RowDefinitions>
-    <DockPanel Margin="0,0,0,6" SizeChanged="FitHeader">
-     <StackPanel x:Name="PlotButtons" DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-     <Button Style="{DynamicResource Monitor.Button}" Content="{Binding RangeLabel}" Command="{Binding ToggleRangeCommand}" IsEnabled="{Binding Ready}" ToolTip="Период графика"/>
-     <Button Margin="4,0,0,0" Content="{Binding ModeLabel}" Command="{Binding NextModeCommand}" IsEnabled="{Binding Ready}" Tag="Следующий график. Колесо меняет режимы, правая кнопка над графиком открывает настройки.">
-      <Button.Style>
-       <Style TargetType="Button" BasedOn="{StaticResource SampleButton}">
-        <Style.Triggers>
-         <DataTrigger Binding="{Binding DataContext.Preferences.ShowLeaders, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
-          <Setter Property="ToolTip" Value="{Binding RelativeSource={RelativeSource Self}, Path=Tag}"/>
-         </DataTrigger>
-        </Style.Triggers>
-       </Style>
-      </Button.Style>
-     </Button>
-     </StackPanel>
-     <TextBlock Text="{Binding Heading}" ToolTip="{Binding Heading}" Style="{DynamicResource TextBlock.Heading}" VerticalAlignment="Center" Margin="0,0,6,0" TextTrimming="CharacterEllipsis" TextWrapping="Wrap"/>
-    </DockPanel>
-    <StackPanel Grid.Row="1" SizeChanged="FitLeaders">
+    <StackPanel x:Name="PlotHeader" SizeChanged="FitLeaders">
+     <DockPanel Margin="0,0,0,6" SizeChanged="FitHeader">
+      <StackPanel x:Name="PlotButtons" DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+       <Button Style="{DynamicResource Monitor.Button}" Content="{Binding RangeLabel}" Command="{Binding ToggleRangeCommand}" IsEnabled="{Binding Ready}" ToolTip="Период графика"/>
+       <Button Margin="4,0,0,0" Content="{Binding ModeLabel}" Command="{Binding NextModeCommand}" IsEnabled="{Binding Ready}" Tag="Следующий график. Колесо меняет режимы, правая кнопка над графиком открывает настройки.">
+        <Button.Style>
+         <Style TargetType="Button" BasedOn="{StaticResource SampleButton}">
+          <Style.Triggers>
+           <DataTrigger Binding="{Binding DataContext.Preferences.ShowLeaders, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+            <Setter Property="ToolTip" Value="{Binding RelativeSource={RelativeSource Self}, Path=Tag}"/>
+           </DataTrigger>
+          </Style.Triggers>
+         </Style>
+        </Button.Style>
+       </Button>
+      </StackPanel>
+      <TextBlock Text="{Binding Heading}" ToolTip="{Binding Heading}" Style="{DynamicResource TextBlock.Heading}" VerticalAlignment="Center" Margin="0,0,6,0" TextTrimming="CharacterEllipsis" TextWrapping="Wrap"/>
+     </DockPanel>
      <TextBlock Text="{Binding Description}" Margin="0,0,0,6" TextWrapping="Wrap">
       <TextBlock.Style>
        <Style TargetType="TextBlock" BasedOn="{StaticResource Monitor.Sub}">
@@ -214,7 +236,7 @@
       </TextBlock.Style>
      </TextBlock>
     </StackPanel>
-    <local:TraceGraph Grid.Row="2" x:Name="Graph" AutomationProperties.Name="График выбранного ресурса" Series="{Binding Chart}" Detail="True" Cursor="Cross" MouseLeftButtonDown="Pick" MouseMove="Hover" MouseLeave="LeaveGraph" PreviewMouseWheel="Cycle"
+    <local:TraceGraph Grid.Row="1" x:Name="Graph" AutomationProperties.Name="График выбранного ресурса" Series="{Binding Chart}" Detail="True" Cursor="Cross" MouseLeftButtonDown="Pick" MouseMove="Hover" MouseLeave="LeaveGraph" PreviewMouseWheel="Cycle"
                      ContextMenuOpening="OpenGraph" CpuGridTintStrength="{Binding DataContext.Preferences.CpuGridTintStrength, RelativeSource={RelativeSource AncestorType=Window}}">
      <local:TraceGraph.CpuGridTintMode>
       <MultiBinding Converter="{StaticResource AvailableCpuGridTintMode}" Mode="OneWay">
@@ -229,7 +251,7 @@
      </local:TraceGraph.Style>
      <local:TraceGraph.ContextMenu><ContextMenu/></local:TraceGraph.ContextMenu>
     </local:TraceGraph>
-    <ItemsControl Grid.Row="2" ItemsSource="{Binding GraphicsPlots}" Visibility="{Binding MultiGraph, Converter={StaticResource BoolToVisibility}}" PreviewMouseWheel="Cycle" Background="Transparent">
+    <ItemsControl Grid.Row="1" ItemsSource="{Binding GraphicsPlots}" Visibility="{Binding MultiGraph, Converter={StaticResource BoolToVisibility}}" PreviewMouseWheel="Cycle" Background="Transparent">
      <ItemsControl.ContextMenu><ContextMenu Opened="OpenCards"/></ItemsControl.ContextMenu>
      <ItemsControl.ItemsPanel><ItemsPanelTemplate><local:GraphicsPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
      <ItemsControl.ItemTemplate>
@@ -247,33 +269,47 @@
       </DataTemplate>
      </ItemsControl.ItemTemplate>
     </ItemsControl>
-    <DockPanel Grid.Row="3" Margin="0,5,0,0" SizeChanged="FitScale">
-     <TextBlock DockPanel.Dock="Right" Text="{Binding Scale}" Margin="6,0,0,0" HorizontalAlignment="Right" Style="{DynamicResource Monitor.Sub}"/>
-     <TextBlock Text="{Binding Time}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Style="{DynamicResource Monitor.Sub}"/>
-    </DockPanel>
-    <Slider Grid.Row="4" Visibility="{Binding DataContext.Preferences.ShowTimeline, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibility}}" Minimum="0" Maximum="{Binding LastIndex, Mode=OneWay}" Value="{Binding Cursor, Mode=TwoWay}"
-      IsEnabled="{Binding Ready}" SmallChange="1" LargeChange="5" IsSnapToTickEnabled="True" Margin="0,2,0,8"
-      AutomationProperties.Name="Выбор замера" IsMoveToPointEnabled="True"/>
-    <StackPanel Grid.Row="5" SizeChanged="FitLeaders">
-     <ItemsControl x:Name="Cards" ItemsSource="{Binding Cards}" Background="Transparent" Margin="0,6,0,6" MinHeight="4">
+    <StackPanel x:Name="PlotFooter" Grid.Row="2" SizeChanged="FitLeaders">
+     <DockPanel Margin="0,5,0,0" SizeChanged="FitScale">
+      <TextBlock DockPanel.Dock="Right" Text="{Binding Scale}" Margin="6,0,0,0" HorizontalAlignment="Right" Style="{DynamicResource Monitor.Sub}"/>
+      <TextBlock Text="{Binding Time}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Style="{DynamicResource Monitor.Sub}"/>
+     </DockPanel>
+     <Slider Visibility="{Binding DataContext.Preferences.ShowTimeline, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibility}}" Minimum="0" Maximum="{Binding LastIndex, Mode=OneWay}" Value="{Binding Cursor, Mode=TwoWay}"
+       IsEnabled="{Binding Ready}" SmallChange="1" LargeChange="5" IsSnapToTickEnabled="True"
+       AutomationProperties.Name="Выбор замера" IsMoveToPointEnabled="True"/>
+     <ItemsControl x:Name="Cards" ItemsSource="{Binding Cards}" Background="Transparent" MinHeight="4">
+      <ItemsControl.Style>
+       <Style TargetType="ItemsControl">
+        <Setter Property="Margin" Value="0,6,0,6"/>
+        <Style.Triggers>
+         <Trigger Property="HasItems" Value="False"><Setter Property="Visibility" Value="Collapsed"/></Trigger>
+         <DataTrigger Binding="{Binding DataContext.Preferences.ShowTimeline, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+          <Setter Property="Margin" Value="0,0,0,6"/>
+         </DataTrigger>
+        </Style.Triggers>
+       </Style>
+      </ItemsControl.Style>
       <ItemsControl.ContextMenu><ContextMenu Opened="OpenCards"/></ItemsControl.ContextMenu>
       <ItemsControl.ItemsPanel><ItemsPanelTemplate><local:CardPanel FontSize="{DynamicResource Font.Size.Caption}"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
       <ItemsControl.ItemTemplate>
        <DataTemplate>
         <Border Background="{DynamicResource Bg.Surface}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="1" CornerRadius="{DynamicResource Radius.S}" Padding="4,3" Margin="0,0,4,4">
          <StackPanel>
-          <TextBlock ToolTip="{Binding Title}" AutomationProperties.Name="{Binding Title}" FontSize="{DynamicResource Font.Size.XS}" TextWrapping="NoWrap">
-           <TextBlock.Style>
-            <Style TargetType="TextBlock" BasedOn="{StaticResource Monitor.Sub}">
-             <Setter Property="Text" Value="{Binding Title}"/>
-             <Style.Triggers>
-              <DataTrigger Binding="{Binding Narrow, RelativeSource={RelativeSource AncestorType=local:CardPanel}}" Value="True">
-               <Setter Property="Text" Value="{Binding Caption}"/>
-              </DataTrigger>
-             </Style.Triggers>
-            </Style>
-           </TextBlock.Style>
-          </TextBlock>
+          <DockPanel>
+           <ks:VectorIcon x:Name="Direction" Kind="ArrowUpDown" Width="12" Height="12" Margin="0,0,3,0" VerticalAlignment="Center"/>
+           <TextBlock ToolTip="{Binding Title}" AutomationProperties.Name="{Binding Title}" FontSize="{DynamicResource Font.Size.XS}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis">
+            <TextBlock.Style>
+             <Style TargetType="TextBlock" BasedOn="{StaticResource Monitor.Sub}">
+              <Setter Property="Text" Value="{Binding Title}"/>
+              <Style.Triggers>
+               <DataTrigger Binding="{Binding Narrow, RelativeSource={RelativeSource AncestorType=local:CardPanel}}" Value="True">
+                <Setter Property="Text" Value="{Binding Caption}"/>
+               </DataTrigger>
+              </Style.Triggers>
+             </Style>
+            </TextBlock.Style>
+           </TextBlock>
+          </DockPanel>
           <Grid ToolTip="{Binding Value}">
            <TextBlock Visibility="Hidden" Text="0" FontSize="{DynamicResource Font.Size.Title}" FontWeight="Bold"/>
            <Viewbox x:Name="Number" StretchDirection="DownOnly" HorizontalAlignment="Left" VerticalAlignment="Center">
@@ -301,6 +337,17 @@
          </StackPanel>
         </Border>
         <DataTemplate.Triggers>
+         <DataTrigger Binding="{Binding RateKey}" Value="{x:Null}">
+          <Setter TargetName="Direction" Property="Visibility" Value="Collapsed"/>
+         </DataTrigger>
+         <DataTrigger Binding="{Binding RateKey}" Value="receive">
+          <Setter TargetName="Direction" Property="Kind" Value="ArrowDown"/>
+          <Setter TargetName="Direction" Property="Foreground" Value="{DynamicResource Chart.Receive}"/>
+         </DataTrigger>
+         <DataTrigger Binding="{Binding RateKey}" Value="send">
+          <Setter TargetName="Direction" Property="Kind" Value="ArrowUp"/>
+          <Setter TargetName="Direction" Property="Foreground" Value="{DynamicResource Chart.Send}"/>
+         </DataTrigger>
          <DataTrigger Binding="{Binding Descriptive}" Value="True">
           <Setter TargetName="Number" Property="Visibility" Value="Collapsed"/>
           <Setter TargetName="DescriptionValue" Property="Visibility" Value="Visible"/>
@@ -309,123 +356,146 @@
        </DataTemplate>
       </ItemsControl.ItemTemplate>
      </ItemsControl>
-     <Border x:Name="LeaderHeader" Background="Transparent" Visibility="{Binding DataContext.Preferences.ShowLeaders, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibility}}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="0,1,0,0" Padding="0,12,0,8">
+     <Border x:Name="LeaderHeader" Background="Transparent" Visibility="{Binding DataContext.Preferences.ShowLeaders, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibility}}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="0,1,0,0">
+      <Border.Style>
+       <Style TargetType="Border">
+        <Setter Property="Padding" Value="0,12,0,8"/>
+        <Style.Triggers>
+         <DataTrigger Binding="{Binding DataContext.Preferences.DenseLeaders, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+          <Setter Property="Padding" Value="0,5,0,3"/>
+         </DataTrigger>
+        </Style.Triggers>
+       </Style>
+      </Border.Style>
       <Border.ContextMenu><ContextMenu Opened="OpenLeaders"/></Border.ContextMenu>
-      <WrapPanel x:Name="LeaderHeading" Background="Transparent" ToolTipService.IsEnabled="{Binding DataContext.Preferences.ShowHints, RelativeSource={RelativeSource AncestorType=Window}}">
-       <WrapPanel.ToolTip>
+      <Grid x:Name="LeaderHeading" Background="Transparent" SizeChanged="FitLeaderHeading" ToolTipService.IsEnabled="{Binding DataContext.Preferences.ShowHints, RelativeSource={RelativeSource AncestorType=Window}}">
+       <Grid.ToolTip>
         <ToolTip MaxWidth="360" DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
          <TextBlock Text="{Binding SampleHint}" TextWrapping="Wrap"/>
         </ToolTip>
-       </WrapPanel.ToolTip>
-       <TextBlock Text="{Binding LeaderTitle}" Margin="0,0,10,0" VerticalAlignment="Center" FontSize="{DynamicResource Font.Size.L}" FontWeight="SemiBold"/>
-       <Button Style="{StaticResource Monitor.Button}" Margin="0,0,8,0" Padding="6,2" Click="HistoryAtPoint" IsEnabled="{Binding CanCopy}"
-               ToolTip="Все процессы в этом замере" AutomationProperties.Name="Все процессы в этом замере">
-        <ks:VectorIcon Kind="History" Width="15" Height="15" VerticalAlignment="Center"/>
-       </Button>
-       <TextBlock Text="{Binding LeaderLabel}" Style="{StaticResource Monitor.Sub}" TextWrapping="Wrap"/>
-      </WrapPanel>
-     </Border>
-    </StackPanel>
-    <Grid Grid.Row="6" x:Name="Rankings" Background="Transparent" MouseEnter="HoldLeaders" MouseLeave="HoldLeaders"
-          Visibility="{Binding DataContext.Preferences.ShowLeaders, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibility}}">
-     <Grid.ContextMenu><ContextMenu Opened="OpenLeaders"/></Grid.ContextMenu>
-     <ScrollViewer x:Name="LeaderList" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-      <ScrollViewer.Style>
-       <Style TargetType="ScrollViewer">
-        <Setter Property="Visibility" Value="Collapsed"/>
-        <Style.Triggers><DataTrigger Binding="{Binding Network}" Value="{x:Null}"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers>
-       </Style>
-      </ScrollViewer.Style>
-      <Grid>
-       <UniformGrid Columns="1" Rows="{Binding DataContext.Preferences.LeaderCount, RelativeSource={RelativeSource AncestorType=Window}}" Visibility="Hidden" IsHitTestVisible="False">
-        <TextBlock x:Name="LeaderMeasure" Text="0" FontSize="{DynamicResource Font.Size.Button}" SizeChanged="FitLeaders">
+       </Grid.ToolTip>
+       <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="4"/>
+        <ColumnDefinition Width="*"/>
+        <ColumnDefinition Width="0.36*"/>
+        <ColumnDefinition Width="0.36*"/>
+        <ColumnDefinition Width="16"/>
+       </Grid.ColumnDefinitions>
+       <ks:VectorIcon x:Name="SendColumn" Grid.Column="3" Kind="ArrowUp" Width="16" Height="16" HorizontalAlignment="Right" VerticalAlignment="Center"
+                      Visibility="{Binding Network.HasDirections, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}"
+                      Foreground="{DynamicResource Chart.Send}" AutomationProperties.Name="Отправка" ToolTip="Отправка"/>
+       <DockPanel>
+        <DockPanel.Style>
+         <Style TargetType="DockPanel">
+          <Setter Property="Grid.ColumnSpan" Value="5"/>
+          <Style.Triggers><DataTrigger Binding="{Binding Network.HasDirections}" Value="True"><Setter Property="Grid.ColumnSpan" Value="3"/></DataTrigger></Style.Triggers>
+         </Style>
+        </DockPanel.Style>
+        <ks:VectorIcon x:Name="ReceiveColumn" DockPanel.Dock="Right" Kind="ArrowDown" Width="16" Height="16" Margin="4,0,0,0" VerticalAlignment="Center"
+                       Visibility="{Binding Network.HasDirections, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}"
+                       Foreground="{DynamicResource Chart.Receive}" AutomationProperties.Name="Приём" ToolTip="Приём"/>
+        <ks:VectorIcon Kind="ListOrdered" Width="16" Height="16" Margin="0,0,6,0" VerticalAlignment="Center" ToolTip="Процессы ПК" AutomationProperties.Name="Процессы ПК"
+                       Visibility="{Binding NarrowLeaders, ElementName=DashboardPage, Converter={StaticResource BoolToVisibility}}"/>
+        <TextBlock Text="Процессы ПК" Margin="0,0,10,0" VerticalAlignment="Center" FontSize="{DynamicResource Font.Size.L}" FontWeight="SemiBold">
          <TextBlock.Style>
           <Style TargetType="TextBlock">
-           <Setter Property="Padding" Value="4,5"/>
-           <Setter Property="MinHeight" Value="{DynamicResource Control.Height.Compact}"/>
+           <Style.Triggers><DataTrigger Binding="{Binding NarrowLeaders, ElementName=DashboardPage}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers>
+          </Style>
+         </TextBlock.Style>
+        </TextBlock>
+        <Button x:Name="LeaderHistory" Style="{StaticResource Monitor.Button}" Margin="0,0,8,0" Padding="6,2" Click="HistoryAtPoint" IsEnabled="{Binding CanCopy}"
+                ToolTip="Все процессы в этом замере" AutomationProperties.Name="Все процессы в этом замере">
+         <ks:VectorIcon Kind="History" Width="15" Height="15" VerticalAlignment="Center"/>
+        </Button>
+        <TextBlock Margin="0,0,6,0" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip="{Binding LeaderLabel}">
+         <TextBlock.Style>
+          <Style TargetType="TextBlock" BasedOn="{StaticResource Monitor.Sub}">
+           <Setter Property="Text" Value="{Binding Network.Unit}"/>
+           <Style.Triggers><DataTrigger Binding="{Binding Network}" Value="{x:Null}"><Setter Property="Text" Value="{Binding LeaderLabel}"/></DataTrigger></Style.Triggers>
+          </Style>
+         </TextBlock.Style>
+        </TextBlock>
+        <TextBlock DockPanel.Dock="Left" Text="!" Foreground="{DynamicResource State.WarningText}" FontWeight="Bold" VerticalAlignment="Center"
+                   Focusable="True" Margin="4,0" ToolTip="{Binding Network.Notice}" AutomationProperties.LiveSetting="Polite" AutomationProperties.Name="{Binding Network.Notice, TargetNullValue=''}">
+         <TextBlock.Style>
+          <Style TargetType="TextBlock">
            <Style.Triggers>
-            <DataTrigger Binding="{Binding DataContext.Preferences.DenseLeaders, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
-             <Setter Property="Padding" Value="4,1"/>
-            </DataTrigger>
+            <DataTrigger Binding="{Binding Network}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+            <DataTrigger Binding="{Binding Network.Notice}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+            <DataTrigger Binding="{Binding Network.Rows.Count}" Value="0"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
            </Style.Triggers>
           </Style>
          </TextBlock.Style>
         </TextBlock>
-       </UniformGrid>
-       <TextBlock Text="{Binding EmptyLeaders}" Style="{StaticResource EmptyRanking}" Margin="4,0" VerticalAlignment="Top" Height="{Binding ActualHeight, ElementName=LeaderMeasure}"/>
-       <ItemsControl VerticalAlignment="Top" Style="{StaticResource LeaderEntries}"/>
+        <Button x:Name="TrafficDetails" Visibility="{Binding Network.HasAdditional, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}" AutomationProperties.Name="{Binding Network.ToggleText}"
+                Style="{StaticResource Monitor.Button}" Padding="5,2" HorizontalAlignment="Left" Click="ToggleTraffic" ToolTip="Показать или скрыть остальные строки">
+         <TextBlock Text="{Binding Network.ToggleText}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
+        </Button>
+       </DockPanel>
+      </Grid>
+     </Border>
+    </StackPanel>
+    <Grid Grid.Row="3" x:Name="Rankings" Background="Transparent" MouseEnter="HoldLeaders" MouseLeave="HoldLeaders"
+          Visibility="{Binding DataContext.Preferences.ShowLeaders, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibility}}">
+     <Grid.ContextMenu><ContextMenu Opened="OpenLeaders"/></Grid.ContextMenu>
+     <Canvas Visibility="Hidden" IsHitTestVisible="False">
+      <UniformGrid x:Name="LeaderSpace" Columns="1" Rows="{Binding DataContext.Preferences.LeaderCount, RelativeSource={RelativeSource AncestorType=Window}}">
+       <Border x:Name="LeaderMeasure" Style="{StaticResource LeaderRow}" SizeChanged="FitLeaders">
+        <TextBlock Text="0" FontSize="{DynamicResource Font.Size.Button}"/>
+       </Border>
+      </UniformGrid>
+     </Canvas>
+     <ScrollViewer x:Name="LeaderList" Height="{Binding ActualHeight, ElementName=LeaderSpace}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+      <Grid VerticalAlignment="Top">
+       <Grid.Style>
+        <Style TargetType="Grid">
+         <Setter Property="Margin" Value="0,0,12,0"/>
+         <Style.Triggers>
+          <DataTrigger Binding="{Binding ComputedVerticalScrollBarVisibility, ElementName=LeaderList}" Value="Visible"><Setter Property="Margin" Value="0"/></DataTrigger>
+         </Style.Triggers>
+        </Style>
+       </Grid.Style>
+       <Grid>
+        <Grid.Style>
+         <Style TargetType="Grid">
+          <Setter Property="Visibility" Value="Collapsed"/>
+          <Style.Triggers><DataTrigger Binding="{Binding Network}" Value="{x:Null}"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers>
+         </Style>
+        </Grid.Style>
+        <TextBlock Text="{Binding EmptyLeaders}" Style="{StaticResource EmptyRanking}" Margin="4,0" VerticalAlignment="Top" Height="{Binding ActualHeight, ElementName=LeaderMeasure}"/>
+        <ItemsControl x:Name="ResourceLeaders" VerticalAlignment="Top" Style="{StaticResource LeaderEntries}"/>
+       </Grid>
+       <Grid x:Name="NetworkList">
+        <Grid.Style>
+         <Style TargetType="Grid">
+          <Style.Triggers><DataTrigger Binding="{Binding Network}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers>
+         </Style>
+        </Grid.Style>
+        <TextBlock Margin="4,0" VerticalAlignment="Top" MaxHeight="{Binding ActualHeight, ElementName=LeaderList}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" ToolTip="{Binding Network.Notice}">
+         <TextBlock.Style>
+          <Style TargetType="TextBlock" BasedOn="{StaticResource Monitor.Sub}">
+           <Setter Property="Visibility" Value="Collapsed"/>
+           <Setter Property="Text" Value="{Binding Network.Notice}"/>
+           <Style.Triggers>
+            <DataTrigger Binding="{Binding Network.Rows.Count}" Value="0"><Setter Property="Visibility" Value="Visible"/></DataTrigger>
+            <DataTrigger Binding="{Binding Network.Notice}" Value="{x:Null}"><Setter Property="Text" Value="{Binding EmptyLeaders}"/></DataTrigger>
+           </Style.Triggers>
+          </Style>
+         </TextBlock.Style>
+        </TextBlock>
+        <ItemsControl ItemsSource="{Binding Network.Rows}" VerticalAlignment="Top" FontSize="{DynamicResource Font.Size.Button}">
+         <ItemsControl.ItemContainerStyle>
+          <Style TargetType="ContentPresenter">
+           <Setter Property="ContentTemplate" Value="{StaticResource TrafficLink}"/>
+           <Style.Triggers>
+            <DataTrigger Binding="{Binding Entry}" Value="{x:Null}"><Setter Property="ContentTemplate" Value="{StaticResource TrafficRow}"/></DataTrigger>
+           </Style.Triggers>
+          </Style>
+         </ItemsControl.ItemContainerStyle>
+        </ItemsControl>
+       </Grid>
       </Grid>
      </ScrollViewer>
-     <StackPanel x:Name="NetworkList" Grid.IsSharedSizeScope="True">
-      <StackPanel.Style>
-       <Style TargetType="StackPanel">
-        <Style.Triggers><DataTrigger Binding="{Binding Network}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers>
-       </Style>
-      </StackPanel.Style>
-      <TextBlock Text="{Binding Network.Notice}" TextWrapping="Wrap" Margin="0,0,0,6" Foreground="{DynamicResource State.WarningText}" AutomationProperties.LiveSetting="Polite">
-       <TextBlock.Style>
-        <Style TargetType="TextBlock">
-         <Style.Triggers><DataTrigger Binding="{Binding Network.Notice}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers>
-        </Style>
-       </TextBlock.Style>
-      </TextBlock>
-      <Grid Margin="4,0,4,3" TextElement.Foreground="{DynamicResource Fg.Secondary}">
-       <Grid.ColumnDefinitions>
-        <ColumnDefinition Width="*"/>
-        <ColumnDefinition Width="Auto" SharedSizeGroup="ReceiveSpeed"/>
-        <ColumnDefinition Width="Auto" SharedSizeGroup="SendSpeed"/>
-       </Grid.ColumnDefinitions>
-       <TextBlock Text="{Binding Network.Unit}" Style="{StaticResource Monitor.Sub}" ToolTip="Единицы скорости для всех строк таблицы"/>
-       <TextBlock Grid.Column="1" Text="Приём" Foreground="{DynamicResource Chart.Receive}" Style="{StaticResource TrafficSpeed}"/>
-       <TextBlock Grid.Column="2" Text="Отправка" Foreground="{DynamicResource Chart.Send}" Style="{StaticResource TrafficSpeed}"/>
-      </Grid>
-      <TextBlock Text="{Binding EmptyLeaders}" Style="{StaticResource EmptyRanking}" Margin="4,0"/>
-      <ItemsControl>
-       <ItemsControl.Style>
-        <Style TargetType="ItemsControl" BasedOn="{StaticResource LeaderEntries}">
-         <Setter Property="ItemTemplate">
-          <Setter.Value>
-           <DataTemplate>
-            <Button Content="{Binding Reading}" ContentTemplate="{StaticResource TrafficRow}" Click="OpenLeader"
-                    HorizontalContentAlignment="Stretch" ToolTip="{Binding Hint}" AutomationProperties.Name="{Binding Hint}"
-                    Style="{StaticResource LeaderButton}"/>
-           </DataTemplate>
-          </Setter.Value>
-         </Setter>
-        </Style>
-       </ItemsControl.Style>
-      </ItemsControl>
-      <Expander x:Name="TrafficDetails" Header="Остальные приложения" AutomationProperties.Name="Показать остальные сетевые приложения"
-                Style="{StaticResource Expander.Section}" Visibility="{Binding Network.HasAdditional, Converter={StaticResource BoolToVisibility}}">
-       <ItemsControl>
-        <ItemsControl.Style>
-         <Style TargetType="ItemsControl" BasedOn="{StaticResource TrafficEntries}">
-          <Style.Triggers>
-           <DataTrigger Binding="{Binding IsExpanded, ElementName=TrafficDetails}" Value="True">
-            <Setter Property="ItemsSource" Value="{Binding Network.Additional}"/>
-           </DataTrigger>
-          </Style.Triggers>
-         </Style>
-        </ItemsControl.Style>
-       </ItemsControl>
-      </Expander>
-      <ContentControl Content="{Binding Network.Unattributed}" ContentTemplate="{StaticResource TrafficRow}" Margin="4,3"
-                      HorizontalContentAlignment="Stretch" Foreground="{DynamicResource Fg.Secondary}">
-       <ContentControl.Style>
-        <Style TargetType="ContentControl">
-         <Style.Triggers><DataTrigger Binding="{Binding Network.Unattributed}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers>
-        </Style>
-       </ContentControl.Style>
-      </ContentControl>
-      <Border Visibility="{Binding Network.HasRelays, Converter={StaticResource BoolToVisibility}}"
-              Margin="0,6,0,0" Padding="0,5,0,0" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="0,1,0,0"
-              ToolTip="Посредники могут пересылать трафик приложений. Их скорости учитываются отдельно.">
-       <StackPanel>
-        <TextBlock Text="VPN и прокси" Margin="4,0,0,2" Style="{StaticResource Monitor.Sub}" FontWeight="SemiBold"/>
-        <ItemsControl ItemsSource="{Binding Network.Relays}" Style="{StaticResource TrafficEntries}"/>
-       </StackPanel>
-      </Border>
-     </StackPanel>
     </Grid>
    </Grid>
   </ScrollViewer>

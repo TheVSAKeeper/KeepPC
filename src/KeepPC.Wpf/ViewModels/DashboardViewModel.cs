@@ -7,25 +7,10 @@ using KeepShell.Bootstrap;
 
 namespace KeepPC.Wpf.ViewModels;
 
-public sealed record ResourceCard(string Title, string Value, bool Primary = false, bool Compact = false,
-    string? ShortTitle = null, string? DisplayValue = null, bool Descriptive = false)
-{
-    public string Caption => ShortTitle ?? Title;
-    private string Reading => DisplayValue ?? Value;
-    public string Prefix => Reading.StartsWith("≈ ", StringComparison.Ordinal) ? "≈ " : "";
-    public string Unit { get; } = UnitOf(DisplayValue ?? Value);
-    private static string UnitOf(string value) => value.LastIndexOf(' ') is > 0 and var split &&
-        value[(split + 1)..] is "%" or "МГц" or "об/мин" or "ГГц" or "ГБ" or "МБ" or "КБ" or "°C" or "мс" or "оп/с"
-            or "Б/с" or "КБ/с" or "МБ/с" or "ГБ/с" or "ТБ/с" or "бит/с" or "кбит/с" or "Мбит/с" or "Гбит/с"
-        ? value[split..] : "";
-    public string Amount => Reading[Prefix.Length..^Unit.Length];
-}
-
 public sealed record Leader(ProcessLiveEntry Entry, string Value, NetworkReading? Reading = null)
 {
     public string Name => Entry.Name;
     public int Pid => Entry.Pid;
-    public string Hint => Reading == null ? "Свойства процесса" : $"{Reading.Hint}\nОткрыть свойства процесса";
 }
 
 public sealed partial class DashboardViewModel(IClipboardService clipboard, AgentCommand agent, ISettingsStore? settings = null) : ObservableObject
@@ -146,15 +131,14 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
         if (Selected == null || Point == null) return;
         var mode = Selected.Mode;
         string key = mode.Overview || mode.Split ? Selected.Fields.Cards[0].Key : mode.Key;
-        _cards.Update(Selected.Fields.Cards.Where(c => Visible(c) || c.Key == key && !mode.Overview && !mode.Split)
-            .Where(c => c.Key != "temperature" || Selected.Metric.Kind == ResourceKind.Graphics ||
-                Selected.HasTemperature)
-            .OrderByDescending(c => c.Key == key)
-            .Select((c, i) =>
-            {
-                var reading = c.Card(Point, c.Key == key ? Current : null);
-                return i < _cards.Count ? _cards[i].Update(reading) : new DashboardCard(reading);
-            }));
+        var fields = Selected.Fields.Cards.Where(c => Visible(c) || c.Key == key && !mode.Overview && !mode.Split)
+            .Where(c => c.Key != "temperature" || Selected.Metric.Kind == ResourceKind.Graphics || Selected.HasTemperature);
+        if (Selected.Metric.Kind != ResourceKind.Network) fields = fields.OrderByDescending(c => c.Key == key);
+        _cards.Update(fields.Select((c, i) =>
+        {
+            var reading = c.Card(Point, c.Key == key ? Current : null);
+            return i < _cards.Count ? _cards[i].Update(reading) : new DashboardCard(reading);
+        }));
     }
 
     private bool _hidden;
@@ -182,7 +166,6 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
     public bool Paused => _pause.Paused;
     public string PauseLabel => _pause.Label;
     public string RangeLabel => _seconds switch { 0 => "Весь сеанс", 60 => "60 с", _ => $"{_seconds / 60} мин" };
-    public string LeaderTitle => Selected?.Metric.Kind == ResourceKind.Network ? "Приложения" : "Процессы ПК";
     public string LeaderLabel => Selected?.Metric.Kind switch
     {
         ResourceKind.Disk => "Все диски",
@@ -371,14 +354,13 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
             ResourceKind.Memory => entries.Where(p => p.PrivateMemoryMb > 0).Select(p => new Leader(p, $"{p.PrivateMemoryMb:N1} МБ")),
             ResourceKind.Disk => entries.Where(p => p.DiskBytesPerSec > 0).Select(p => new Leader(p, ProcessRate.Bytes(p.DiskBytesPerSec))),
             ResourceKind.Network => entries.Where(p => p.NetworkBitsPerSec > 0).Select(p => new Leader(p, Metric.Speed(p.NetworkBitsPerSec),
-                new(p.Name, p.Pid, p.NetworkBitsPerSec, p.Traffic, scale.Divisor))),
+                new(p.Name, p.Pid, p.NetworkBitsPerSec, p.Traffic, scale.Divisor) { Entry = p })),
             ResourceKind.Graphics => entries.Where(p => p.Gpu?.Adapters.GetValueOrDefault(metric.Key) > 0)
                 .Select(p => new Leader(p, $"{Metric.Number(p.Gpu!.Adapters[metric.Key])} %")),
             _ => entries.Where(p => p.CpuPct > 0).Select(p => new Leader(p, $"{p.CpuPct:0.0} %"))
         });
         if (metric.Kind != ResourceKind.Network) Network = null;
-        else if (Network == null) Network = new(point, Leaders, scale);
-        else Network.Update(point, scale);
+        else (Network ??= new(Leaders)).Update(point, scale, _leaderCount);
         EmptyLeaders = entries.Count > 0 ? "Нет активности" :
             Network?.HasDetails == true ? "Нет данных о приложениях" : "Нет данных за этот замер";
     }
@@ -434,12 +416,12 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
         var hint = Chart.Processors.Count > 0 ? "Наведите на график, чтобы увидеть номер ЦП и нагрузку. Нажмите для паузы." :
             metric.Send != null && mode.Overview ? "Сплошная линия показывает приём, пунктирная – отправку." :
             "Выберите точку на графике для просмотра процессов.";
+        if (Network != null) hint = $"{LeaderLabel}\n{hint}";
         SampleHint = point.Anomalies.Count == 0 ? hint :
             $"{hint}\n\nПредупреждения: {point.Anomalies.Count}\n" +
             string.Join("\n", point.Anomalies.Select(a => $"• {a.Summary}"));
         OnPropertyChanged(nameof(Heading));
         OnPropertyChanged(nameof(Current));
-        OnPropertyChanged(nameof(LeaderTitle));
         OnPropertyChanged(nameof(RangeLabel));
         OnPropertyChanged(nameof(Cursor));
         NotifyStatus();
@@ -462,7 +444,7 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
         {
             Time = (source ?? Chart)?.Reading(i, processor) ?? "";
         }
-        else Time = $"{_shown[0].CapturedAtUtc.LocalDateTime:HH:mm:ss}   –   {_shown[^1].CapturedAtUtc.LocalDateTime:HH:mm:ss}";
+        else Time = $"{_shown[0].CapturedAtUtc.LocalDateTime:HH:mm:ss} – {_shown[^1].CapturedAtUtc.LocalDateTime:HH:mm:ss}";
     }
 
     [RelayCommand]
