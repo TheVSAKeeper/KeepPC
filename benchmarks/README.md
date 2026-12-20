@@ -18,7 +18,7 @@
 ./tools/run-probes.ps1 -Probe launch
 ```
 
-Каждая проба выполняется в новом процессе. Каталог `bin/probes/<дата-время>-<идентификатор>/` содержит общую сводку `summary.json`. У каждой пробы есть каталог со своим `result.json` и журналом `run.log`. Ошибка любой проверки даёт ненулевой код выхода. Для сравнения двух ревизий выполни одинаковую команду на обеих. Сравнивай одинаковые наборы данных и режимы окна.
+Каждая проба выполняется в новом процессе. Каталог `bin/probes/<дата-время>-<идентификатор>/` содержит общую сводку `summary.json`. У каждой пробы есть каталог со своим `result.json` и журналом `run.log`. Ошибка любой проверки даёт ненулевой код выхода.
 
 Полная проверка получает статус `passed`. Если часть измерений недоступна на этом компьютере, статус будет `partial`, а причины попадут в `Unavailable` и в консоль. Такой запуск завершается без ошибки. Нарушение ожидаемого поведения даёт `failed`. Остальные выбранные сценарии выполняются до конца.
 
@@ -73,6 +73,15 @@ $after = ./tools/run-probes.ps1 -Probe table
 
 Время `ElapsedSeconds` отсчитывается от начала наблюдения. `CpuMs` и `AllocatedBytes` накоплены за это время. Для вычисления скорости раздели разность двух значений на разницу во времени. `Gen0`, `Gen1`, `Gen2` и `PauseMs` накоплены с запуска процесса. `ManagedBytes` снимается без принудительной сборки мусора. В `Activity` указано действие в момент записи, если оно измерялось отдельно. Границы интервалов для итогов по режимам берутся непосредственно из `ObserveAsync`.
 
+Чтобы построить график по завершённой записи, передай путь к её `result.json`. [plot-probe.ps1](../tools/plot-probe.ps1) создаст рядом `timeline.png`. Для повторного построения укажи новый файл через `-OutputPath`.
+
+```powershell
+$window = ./tools/run-probes.ps1 -Probe desktop -Seconds 30 -Timeline
+./tools/plot-probe.ps1 -ResultFile $window.ResultFile
+```
+
+Фоновые полосы показывают промежутки от первой до последней точки каждого режима окна, если хватает места для подписи. На графике ЦП 1000 мс/с соответствует полной загрузке одного логического процессора. Средняя нагрузка вычисляется по всему времени записи, включая запуск и закрытие окна. Сравнивай отдельные режимы по итогам в `result.json`.
+
 Ключ `-Trace` включает EventPipe в процессе самой пробы. Для разбора затрат окна выбирай `desktop`, `reader`, `table` или `replay`. В `reader` профиль охватывает только окно. Отдельно запущенные приложения и компиляторы в него не входят.
 
 В `Results.trace` счётчики `Managed` и `External` показывают, где находились потоки в моменты опроса. Внешний код включает ожидание вызовов Windows. `Allocations` и `Types` описывают выборку событий выделения памяти. `Entries` группирует стеки по ближайшему методу KeepPC или KeepShell. Проверь `EventsLost` и долю `WithStack` в `Total`. После разбора проба удаляет исходную трассу и её индекс.
@@ -94,15 +103,21 @@ $after = ./tools/run-probes.ps1 -Probe table
 | `demo`, `private-gallery`, `gallery-startup`, `feature-guide-visual`, карточки и сетка ЦП | `gallery`, `startup`, `replay`, `FeatureGuideNavigationTests` и `CpuGridTests` |
 | `window-probe`, `monitor-desktop`, `coverage`, `ownership`, `window-allocations` | `desktop`, `reader`, `launch`, по необходимости добавь `-Trace` |
 | `heap`, `runtime`, `summarize-runtime`, анализ сборок мусора | `-Trace` и раздел `Results.trace.Collections` |
-| `measure-session`, `quiet-session`, `group-usage`, `check-session`, `summarize-cpu` | `desktop` и `reader` с `-Timeline`, для частоты изменений процессов используй `windows` |
+| `measure-session`, `quiet-session`, `group-usage`, `check-session`, `plot-session`, `summarize-cpu` | `desktop` и `reader` с `-Timeline`, `tools/plot-probe.ps1`, для частоты изменений процессов используй `windows` |
 | `selection`, `process-replay`, `sorted-live`, `sensor`, свойства и пауза | `table`, `launch`, `ProcessRefreshTests`, `ProcessReadingsTests` и `ResourceTests` |
 | `phases`, `disk-status`, `pdh-compare`, `gpu-real`, `gpu-caps`, разметка x64 | `windows`, `pdh`, `sdk`, `core`, `GraphicsBenchmarks` и `DeviceActivityTests` |
 | `network`, `loopback-exercise`, `proxy-check`, обработка событий, адаптеры и права | `loopback`, `sdk`, `NetworkEventTests`, `NetworkAdapterTests` и `ProcessTrafficTests` |
-| `compare-native`, `verified-native`, запуск CLI, сравнение версий | `native`, цель `NativeAot` и [сравнение запусков](#сравнение-запусков) |
+| `compare-native`, `verified-native`, запуск CLI, сравнение версий | `native`, [проверка сборки CLI](../CONTRIBUTING.md) и [сравнение запусков](#сравнение-запусков) |
 | Проверка пакета, встроенной CLI, зеркала, миграции, блокировок и отката | [Проверка выпуска](../CONTRIBUTING.md), `EmbeddedCliTests`, `InstallationMigrationTests`, `UpdateTests`, `tools/test-local-install.ps1` и `tools/test-release-plan.ps1` |
 | Запрещённые ссылки проектов, владение кодом, правила интерфейса | `verify.ps1`, `tools/forbidden-reference.targets`, `SourceOwnershipTests` и `ShellTests` |
 
-Тесты TUnit находятся в [tests/KeepPC.Tests](../tests/KeepPC.Tests/). Цели `HistoryBudget`, `Benchmark` и `NativeAot` запускаются через [tools/quality.proj](../tools/quality.proj). При проверке установки используются копии файлов в изолированных каталогах. Воспроизведение личных настроек, старых снимков компьютера или команд управления действующей установкой в набор не входит.
+Тесты TUnit находятся в [tests/KeepPC.Tests](../tests/KeepPC.Tests/). Цели запускаются через [tools/quality.proj](../tools/quality.proj). При проверке установки используются копии файлов в изолированных каталогах. Воспроизведение личных настроек, старых снимков компьютера или команд управления действующей установкой в набор не входит.
+
+```powershell
+dotnet msbuild tools/quality.proj -t:HistoryBudget
+dotnet msbuild tools/quality.proj -t:Benchmark
+dotnet msbuild tools/quality.proj -t:NativeAot
+```
 
 ## Как устроен запуск
 

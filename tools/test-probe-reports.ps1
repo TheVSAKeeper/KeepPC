@@ -11,6 +11,8 @@ $compare = Join-Path $PSScriptRoot 'compare-probes.ps1'
 $directory = [IO.Directory]::CreateDirectory((Join-Path $root ('bin/probes/check-' + [guid]::NewGuid().ToString('N'))))
 $before = Join-Path $directory.FullName 'before.json'
 $after = Join-Path $directory.FullName 'after.json'
+$timeline = Join-Path $directory.FullName 'timeline.jsonl'
+$picture = Join-Path $directory.FullName 'timeline.png'
 try {
   $sample = @{
     Scenario = $cases[0].Name
@@ -33,6 +35,29 @@ try {
   if ($notices.Count -ne 1 -or $notices[0].Message -notlike '*Timeline*') {
     throw 'Сравнение не предупредило о разных режимах записи.'
   }
+  $plot = Join-Path $PSScriptRoot 'plot-probe.ps1'
+  $sample.Results.timeline = @{ Points = 3 }
+  $sample | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $after
+  $points = foreach ($second in 0,1,3600) {
+    @{ ElapsedSeconds = $second; CpuMs = 0; AllocatedBytes = $second * 128
+       PrivateBytes = 2MB; WorkingSetBytes = 1MB; ManagedBytes = 0; Handles = 3; Activity = 'processes' }
+  }
+  $points | ForEach-Object { $_ | ConvertTo-Json -Compress } | Set-Content -LiteralPath $timeline
+  $path = & $plot -ResultFile $after
+  $image = [Drawing.Image]::FromFile($path)
+  try {
+    if ($path -ne $picture -or $image.RawFormat.Guid -ne [Drawing.Imaging.ImageFormat]::Png.Guid) {
+      throw 'Не удалось прочитать график пробы.'
+    }
+  }
+  finally { $image.Dispose() }
+  [IO.File]::Delete($picture)
+  $points[1].Remove('CpuMs')
+  $points | ForEach-Object { $_ | ConvertTo-Json -Compress } | Set-Content -LiteralPath $timeline
+  $missing = $false
+  try { & $plot -ResultFile $after }
+  catch { if ($_.Exception.Message -notlike '*CpuMs*') { throw }; $missing = $true }
+  if (!$missing -or (Test-Path -LiteralPath $picture)) { throw 'Пропуск в показаниях стал точкой графика.' }
   $sample.Scenario = 'other'
   $sample | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $after
   try { & $compare -Before $before -After $after }
@@ -42,5 +67,7 @@ try {
 finally {
   [IO.File]::Delete($before)
   [IO.File]::Delete($after)
+  [IO.File]::Delete($picture)
+  [IO.File]::Delete($timeline)
   $directory.Delete()
 }
