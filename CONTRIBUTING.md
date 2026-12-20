@@ -101,7 +101,7 @@ dotnet restore src/KeepPC.Wpf -r win-x64 -p:KeepPCRelease=true --artifacts-path 
 
 1. Согласуй `VersionPrefix` в `Directory.Build.props` с заголовками в [CHANGELOG.md](CHANGELOG.md) и [CHANGELOG.en.md](CHANGELOG.en.md).
 2. Выполни `./verify.ps1` и `./publish.ps1 -Package`.
-3. Запусти `./.github/release-notes.ps1`. Скрипт проверит версии, обе редакции ZIP и суммы всех четырёх загрузок. Проверь текст в `bin/release-body.md`. Для проверки установки из архивов задай `$env:KEEPPC_RELEASE_DIR` равным полному пути к каталогу выпуска и повтори `./verify.ps1`.
+3. Запусти `./.github/release-notes.ps1`. Скрипт проверит версии, обе редакции ZIP и суммы всех четырёх загрузок. Проверь текст в `bin/release-body.md`. Для проверки установки из архивов задай `$env:KEEPPC_RELEASE_DIR` равным полному пути к каталогу выпуска и повтори `./verify.ps1`. Сохрани рядом в `bin/desktop-framework` результат той же сборки. Тогда `EmbeddedCliTests` дополнительно сверит встроенную в установщик CLI с отдельной `keeppc.exe`.
 4. В `feature-catalog.json` обнови `latestRelease` и замени «В разработке» номером выпуска для вошедших в него изменений. Для отметок на карточках укажи в `release` версию и тип изменения (`new` или `updated`). Запусти `./tools/generate-feature-registry.ps1`. Собери версию, оба журнала, каталог и реестр в коммит `Версия X.Y.Z`.
 5. После согласованной отправки в `master` успешный Verify KeepPC запускает Release. Для новой версии он создаёт тег `vX.Y.Z` на проверенном коммите и публикует выпуск. Повторный запуск пропускает существующий выпуск.
 6. Для повтора после сбоя запусти Release вручную из `master`. Параметр `force` позволяет заменить файлы существующего выпуска только на том же коммите.
