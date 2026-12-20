@@ -9,7 +9,8 @@ internal sealed class ProbeRun(string directory, int seconds)
     private readonly Dictionary<string, object> _results = new(StringComparer.Ordinal);
 
     internal int Seconds { get; } = seconds;
-    internal string FileName(string name) => Path.Combine(directory, name);
+    internal string Folder { get; } = directory;
+    internal string FileName(string name) => Path.Combine(Folder, name);
     internal void Record(string name, object value) => _results.Add(name, value);
 
     internal static void Require(bool condition, string message)

@@ -8,7 +8,8 @@ internal static class ProbeCatalog
 
     private static readonly Scenario[] Cases =
     [
-        new("history", "Десять часов, утренний пик и повторное использование PID", HistoryProbe.RunAsync)
+        new("history", "Десять часов, утренний пик и повторное использование PID", HistoryProbe.RunAsync),
+        new("gallery", "Интерфейс в двух темах и двух размерах окна", GalleryProbe.RunAsync)
     ];
 
     internal static async Task<int> RunAsync(string[] args)
@@ -30,6 +31,11 @@ internal static class ProbeCatalog
         var run = new ProbeRun(directory, seconds);
         try
         {
+            // Child profiles and extraction directories belong to this invocation.
+            string scratch = Directory.CreateDirectory(run.FileName("scratch")).FullName;
+            Environment.SetEnvironmentVariable("TEMP", scratch);
+            Environment.SetEnvironmentVariable("TMP", scratch);
+            Environment.SetEnvironmentVariable("DOTNET_BUNDLE_EXTRACT_BASE_DIR", scratch);
             await scenario.Check(run);
             run.Save(name, null);
             return 0;

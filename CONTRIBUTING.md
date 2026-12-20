@@ -44,12 +44,10 @@ dotnet msbuild tools/quality.proj -t:NativeAot
 
 ## Проверка интерфейса
 
-Собери демонстрационный файл истории без личных данных. При работающем сборщике
-`./publish/keeppc.exe history --json` показывает его структуру.
-Не добавляй исходную выгрузку компьютера в Git.
+Сценарий `gallery` создаёт вымышленные показания, открывает окно на отдельном рабочем столе Windows и проверяет снимки в двух темах. Размеры окна составляют 671×828 и 530×620. Для узкого окна текст увеличен до 125 %. Не добавляй исходную выгрузку компьютера в Git.
 
 ```powershell
-./publish/desktop/KeepPC.Desktop.exe --gallery demo.json bin/gallery --themes keeppc --size 530x620 --font-scale 1.25
+./tools/run-probes.ps1 -Probe gallery
 ```
 
 Проверь `gallery.html`, `smoke-checks.json` и `binding-errors.json`.
