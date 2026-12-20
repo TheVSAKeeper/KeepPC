@@ -64,7 +64,13 @@ internal static class GalleryProbe
         };
         var report = await SmokeReport.RunAsync(info, folder);
         if (!report.Succeeded || report.Checks is not { WindowClosed: true } checks)
-            throw new InvalidOperationException($"Ошибка галереи {size} ({report.FailureStage}).", report.Error);
+        {
+            var failed = report.Checks?.States.Where(s => !s.Passed).Select(s => $"{s.Name}/{s.Theme}") ?? [];
+            throw new InvalidOperationException($"Ошибка галереи {size} ({report.FailureStage}). {string.Join(", ", failed)} " +
+                $"Журнал в {Path.Combine(folder, "logs")}.", report.Error);
+        }
+        Require(!Directory.EnumerateDirectories(run.FileName("scratch"), "keeppc-*").Any(),
+            "После закрытия галереи остался временный профиль.");
         var pages = checks.States.GroupBy(s => s.Name).ToArray();
         IEnumerable<string> expected = page != null ? [page] : GalleryPages.StandardCases.Select(c => c.Name);
         Require(pages.Select(p => p.Key).Order().SequenceEqual(expected.Order()) && pages.All(group =>

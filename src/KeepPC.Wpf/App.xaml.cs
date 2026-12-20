@@ -139,7 +139,7 @@ public partial class App : Application
                     directory = new InstallationPaths(Environment.ProcessPath!).Data;
                 }
             }
-            _logging = KeepShellLogging.Bootstrap(new() { LogsDirectory = Path.Combine(directory, "logs"), FileNamePrefix = "keeppc-" });
+            _logging = KeepShellLogging.Bootstrap(new() { LogsDirectory = Path.Combine(gallery?.Directory ?? directory, "logs"), FileNamePrefix = "keeppc-" });
             if (startupError != null) _logging.CreateLogger<App>().LogError(startupError, "Не удалось распаковать CLI");
             _settings = new SettingsStore(Path.Combine(directory, "monitor.toml"));
             if (AdministratorStart.ShouldRequest(_settings.GetBool("wpf.window.startElevated"), AdministratorStart.IsElevated, e.Args)
@@ -172,7 +172,7 @@ public partial class App : Application
             {
                 var host = new MonitorGallery(window, _services.GetRequiredService<MonitorShellViewModel>(), e.Args[1],
                     gallery.Pages, preview!);
-                Shutdown(await GalleryRunner.RunAsync(host, gallery));
+                Shutdown(await GalleryRunner.RunAsync(host, gallery, new GalleryJournal(_logging.CreateLogger<GalleryJournal>())));
                 return;
             }
             ShutdownMode = ShutdownMode.OnMainWindowClose;
@@ -304,12 +304,12 @@ public partial class App : Application
             (Environment.ProcessPath is not { } exe || !_services.GetRequiredService<IShellLauncher>().Start(exe)))
             _services.GetRequiredService<IDialogService>().Error("Перезапуск KeepPC", "Запустите KeepPC вручную.");
         _services?.Dispose();
+        _logging?.Dispose();
         try { _temporaryProfile?.Delete(recursive: true); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            _logging?.CreateLogger<App>().LogWarning(ex, "Не удалось удалить временный профиль KeepPC");
+            Console.Error.WriteLine($"Не удалось удалить временный профиль KeepPC. {ex.Message}");
         }
-        _logging?.Dispose();
         base.OnExit(e);
     }
 
