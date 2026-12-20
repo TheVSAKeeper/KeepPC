@@ -19,6 +19,7 @@ internal static class ProbeCatalog
         new("native", "Запуск CLI через .NET и NativeAOT с проверкой вывода", NativeProbe.RunAsync),
         new("loopback", "Учёт TCP и UDP через локального посредника по IPv4 и IPv6", LoopbackProbe.RunAsync),
         new("gallery", "Интерфейс в двух темах и двух размерах окна", GalleryProbe.RunAsync),
+        new("startup", "Пять запусков окна до снимка одной и той же страницы", GalleryProbe.StartupAsync),
         Window("replay", "Обновление монитора с десятью часами показаний", ReplayProbe.RunAsync),
         Window("table", "Обновление таблицы, прокрутка и выбор процесса", TableProbe.RunAsync),
         Window("desktop", "Окно со своим сборщиком во всех режимах", LiveWindowProbe.OwnerAsync),

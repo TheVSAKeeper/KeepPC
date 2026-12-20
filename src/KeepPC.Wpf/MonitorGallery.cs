@@ -10,7 +10,7 @@ using KeepShell.Services.Platform;
 
 namespace KeepPC.Wpf;
 
-internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel shell, string input, bool catalogOnly,
+internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel shell, string input, IReadOnlyList<string> pages,
     GalleryUpdates preview) : IGalleryHost
 {
     private static readonly JsonSerializerOptions Options = new() { Converters = { new JsonStringEnumConverter() } };
@@ -21,23 +21,7 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
     public string AppName => "KeepPC";
     public string AppVersion => typeof(App).Assembly.GetName().Version!.ToString();
     public Window Window => window;
-    public IReadOnlyList<GalleryCase> Cases { get; } = catalogOnly ? [new("settings", "theme-catalog")] :
-    [
-        new("monitor", "waiting"), new("monitor", "overview"), new("monitor", "cpu-cards"), new("monitor", "sample-hint"), new("monitor", "leaders"), new("monitor", "network"),
-        new("monitor", "network-leaders"), new("monitor", "network-rates"),
-        new("monitor", "total"), new("monitor", "graphics"), new("monitor", "disk"),
-        new("processes", "traffic"), new("processes", "traffic-role"), new("processes", "traffic-limited"),
-        new("processes", "history"), new("processes", "history-moment"), new("processes", "history-group"),
-        new("processes", "history-family"), new("processes", "origins"),
-        new("monitor", "leaders-menu"), new("monitor", "cpu-activity"), new("monitor", "cpu-menu"),
-        new("monitor", "resource-list"), new("monitor", "resource-item"), new("monitor", "memory"), new("monitor", "cards"), new("monitor", "hover"), new("monitor", "cpu-hover"),
-        new("monitor", "offline"), new("processes", "properties"), new("processes", "properties-paused"), new("processes", "properties-unavailable"), new("processes", "compact"), new("processes", "processes"), new("processes", "expanded"), new("processes", "flat"), new("processes", "columns"), new("processes", "resources"), new("processes", "older-collector"), new("processes", "handles"), new("processes", "pinned"), new("processes", "compare"), new("processes", "comparison-network"), new("processes", "comparison-replace"), new("processes", "comparison-waiting"), new("processes", "differences"), new("processes", "comparison-options"), new("comparison", "empty-comparison"), new("settings", "appearance"),
-        new("settings", "title-filtered"), new("settings", "title-hidden"), new("settings", "window"),
-        new("settings", "updates"), new("settings", "sampling"), new("settings", "sampling-session"), new("settings", "monitor"), new("logs", "logs"), new("diagnostics", "diagnostics"), new("about", "about"),
-        new("features", "features"), new("features", "navigation"), new("features", "features-try"), new("features", "features-search"),
-        new("features", "features-selected"), new("features", "features-release"), new("features", "features-empty"), new("features", "features-settings"),
-        new("monitor", "update-pill"), new("monitor", "update-dialog"), new("monitor", "update-ready"), new("monitor", "update-error")
-    ];
+    public IReadOnlyList<GalleryCase> Cases { get; } = pages.Select(GalleryPages.Get).ToArray();
 
     public async Task<GalleryShot> CaptureAsync(GalleryCase item, GalleryContext context)
     {

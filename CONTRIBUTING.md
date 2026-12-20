@@ -47,10 +47,10 @@ dotnet msbuild tools/quality.proj -t:NativeAot
 Сценарий `gallery` создаёт вымышленные показания, открывает окно на отдельном рабочем столе Windows и проверяет снимки в двух темах. Размеры окна составляют 671×828 и 530×620. Для узкого окна текст увеличен до 125 %. Не добавляй исходную выгрузку компьютера в Git.
 
 ```powershell
-./tools/run-probes.ps1 -Probe gallery
+./tools/run-probes.ps1 -Probe gallery,startup
 ```
 
-Проверь `gallery.html`, `smoke-checks.json` и `binding-errors.json`.
+Проверь `gallery.html`, `smoke-checks.json` и `binding-errors.json`. Для выборочной съёмки передай приложению `--gallery <demo.json> <каталог> --pages network,history`. Используй имена из [перечня состояний](src/KeepPC.Wpf/GalleryPages.cs). Неизвестные имена попадут в `unopenedPages`. Каталог тем открывается только по явному запросу `theme-catalog`.
 Для замера нагрузки доступен режим `--measure <секунды> <новый-файл.json>`.
 Убедись, что номер замера увеличивается, и укажи, какое приложение владело сборщиком.
 

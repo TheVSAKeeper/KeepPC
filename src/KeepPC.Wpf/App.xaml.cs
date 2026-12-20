@@ -117,7 +117,7 @@ public partial class App : Application
                     Themes = ThemeManager.Themes.Select(theme => theme.Key).ToArray(),
                     Width = 670,
                     Height = 830
-                }, (pages, _) => pages);
+                }, GalleryPages.Resolve);
             else if (e.Args is ["--measure", var duration, _] && (!int.TryParse(duration, out seconds) || seconds <= 0))
                 throw new ArgumentException("Укажите длительность замера в секундах.", nameof(e));
 
@@ -171,7 +171,7 @@ public partial class App : Application
             if (gallery != null)
             {
                 var host = new MonitorGallery(window, _services.GetRequiredService<MonitorShellViewModel>(), e.Args[1],
-                    gallery.Pages is ["theme-catalog"], preview!);
+                    gallery.Pages, preview!);
                 Shutdown(await GalleryRunner.RunAsync(host, gallery));
                 return;
             }
