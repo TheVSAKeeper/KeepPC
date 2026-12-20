@@ -14,7 +14,8 @@ internal static class ProbeCatalog
         new("history", "Десять часов, утренний пик и повторное использование PID", HistoryProbe.RunAsync),
         new("gallery", "Интерфейс в двух темах и двух размерах окна", GalleryProbe.RunAsync),
         Window("desktop", "Окно со своим сборщиком во всех режимах", LiveWindowProbe.OwnerAsync),
-        Window("reader", "Второе окно и работа отдельного сборщика после его закрытия", LiveWindowProbe.ReaderAsync)
+        Window("reader", "Второе окно и работа отдельного сборщика после его закрытия", LiveWindowProbe.ReaderAsync),
+        Window("launch", "История завершённого процесса и переходы с графика", LaunchProbe.RunAsync)
     ];
 
     internal static async Task<int> RunAsync(string[] args)

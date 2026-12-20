@@ -12,7 +12,7 @@ internal static class Program
     private static int Main(string[] args)
     {
         if (args is ["--probe", ..]) return ProbeCatalog.RunAsync(args).GetAwaiter().GetResult();
-        if (args is ["--probe-collector", var id]) return ProbeCollector.RunAsync(Guid.ParseExact(id, "N")).GetAwaiter().GetResult();
+        if (args is ["--probe-worker", var mode]) return ProbeWorker.RunAsync(mode).GetAwaiter().GetResult();
         if (args is ["--check-history"]) return HistoryBudget.Check();
 
         // BenchmarkDotNet 0.15.8 cannot resolve the .NET 11 runtime moniker for its generated project.

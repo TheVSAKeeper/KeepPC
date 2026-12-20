@@ -1,30 +1,35 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using KeepPC.Monitor;
 
 namespace KeepPC.Benchmarks.Probes;
 
-// A reader is measured in its own process. Closing the control pipe releases our private collector.
-internal sealed class ProbeCollector : IAsyncDisposable
+// Both the independent collector and the short-lived dotnet fixture exit on control pipe closure.
+internal sealed class ProbeWorker : IAsyncDisposable
 {
     private readonly Process _worker;
 
     internal static string Name(Guid id) => "KeepPC-Probe-" + id.ToString("N");
 
-    internal ProbeCollector(Guid id)
+    internal int Pid => _worker.Id;
+    internal DateTimeOffset Started => new DateTimeOffset(_worker.StartTime).ToUniversalTime();
+
+    internal ProbeWorker(Guid? collector = null)
     {
-        var start = new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, "KeepPC.Benchmarks.exe"))
+        var dotnet = Path.GetFullPath("../../../dotnet.exe", RuntimeEnvironment.GetRuntimeDirectory());
+        var start = new ProcessStartInfo(dotnet)
         {
             CreateNoWindow = true,
             UseShellExecute = false,
             RedirectStandardInput = true,
             RedirectStandardOutput = true,
-            ArgumentList = { "--probe-collector", id.ToString("N") }
+            ArgumentList = { typeof(ProbeWorker).Assembly.Location, "--probe-worker", collector?.ToString("N") ?? "fixture" }
         };
-        _worker = Process.Start(start) ?? throw new InvalidOperationException("Не запущен сборщик пробы.");
+        _worker = Process.Start(start) ?? throw new InvalidOperationException("Не запущен процесс пробы.");
     }
 
-    internal async Task WaitForSampleAsync() =>
-        ProbeRun.Require(await _worker.StandardOutput.ReadLineAsync() == "ready", "Сборщик пробы не выдал первый замер.");
+    internal async Task WaitForReadyAsync() =>
+        ProbeRun.Require(await _worker.StandardOutput.ReadLineAsync() == "ready", "Процесс пробы не готов.");
 
     public async ValueTask DisposeAsync()
     {
@@ -32,12 +37,19 @@ internal sealed class ProbeCollector : IAsyncDisposable
         {
             _worker.StandardInput.Close();
             await _worker.WaitForExitAsync();
-            ProbeRun.Require(_worker.ExitCode == 0, "Ошибка отдельного сборщика пробы.");
+            ProbeRun.Require(_worker.ExitCode == 0, "Ошибка дочернего процесса пробы.");
         }
     }
 
-    internal static async Task<int> RunAsync(Guid id)
+    internal static async Task<int> RunAsync(string mode)
     {
+        if (mode == "fixture")
+        {
+            Console.WriteLine("ready");
+            Console.ReadLine();
+            return 0;
+        }
+        var id = Guid.ParseExact(mode, "N");
         var session = new MonitorSession(Name(id));
         using var stop = new CancellationTokenSource();
         var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

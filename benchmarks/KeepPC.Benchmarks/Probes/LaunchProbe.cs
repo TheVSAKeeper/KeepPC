@@ -1,0 +1,108 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Threading;
+using KeepPC.Core;
+using KeepPC.Monitor;
+using KeepPC.Wpf;
+using KeepPC.Wpf.ViewModels;
+using KeepPC.Wpf.Views;
+using KeepShell.Services.Platform;
+using static KeepPC.Benchmarks.Probes.ProbeRun;
+
+namespace KeepPC.Benchmarks.Probes;
+
+internal static class LaunchProbe
+{
+    internal static async Task RunAsync(WindowHost host)
+    {
+        await host.StartAsync(owner: true);
+        var page = host.Shell.Dashboard;
+        var labels = new LaunchLabels();
+        labels.Enable(true);
+        ProcessLiveEntry entry;
+        await using (var worker = new ProbeWorker())
+        {
+            await worker.WaitForReadyAsync();
+            await host.NextAsync(page.LastSequence + 1);
+            var report = page.Report!;
+            entry = report.LatestProcesses!.Single(p => p.Pid == worker.Pid && p.StartedAtUtc == worker.Started);
+            // Only inspect the command of this child, even on a machine with other dotnet hosts.
+            await labels.ObserveAsync(report with { LatestProcesses = [entry] });
+            Require(labels.For(entry) == "KeepPC.Benchmarks.dll · Запуск" &&
+                ProcessDetails.Purpose(entry with { StartedAtUtc = worker.Started.AddSeconds(-1) }) == null,
+                "Не удалось безопасно определить назначение запуска.");
+        }
+        await host.NextAsync(page.LastSequence + 1);
+        await CheckLaunchAsync(host, entry, labels);
+        labels.Enable(false);
+        Require(labels.For(entry) == null, "Отключение распознавания не удалило подпись.");
+        await CheckMenuAsync(host);
+    }
+
+    private static async Task CheckLaunchAsync(WindowHost host, ProcessLiveEntry entry, LaunchLabels labels)
+    {
+        var model = new ProcessHistoryViewModel(host.Window.Feed.ReadProcessesAsync, ProcessMetric.WorkingSet, labels.For);
+        var dialog = new ProcessHistoryWindow(host.Window, model);
+        dialog.Show();
+        try
+        {
+            await host.Run.ObserveAsync("open", () => model.OpenAsync(ProcessInstance.From(entry)));
+            Require(!model.HasError && model.Selected?.Statistic.Pid == entry.Pid &&
+                model.Selected.Detail == labels.For(entry) && model.Chart?.Values[^1] == null,
+                "Завершённый процесс потерян или его график продолжился.");
+            model.PeakCommand.Execute(null);
+            await model.Pending;
+            Require(model.AtSample && model.Rows.Length > 1 && model.Selected?.Statistic.Pid == entry.Pid,
+                "Неверная таблица на пике.");
+            var details = await model.InspectAsync(model.Selected!);
+            Require(details?.Entry.StartedAtUtc == entry.StartedAtUtc && details?.Entry.Pid == entry.Pid &&
+                details?.Family.ParentName == entry.ParentName, "Свойства относятся к другому запуску.");
+            model.Seek(0);
+            model.Seek(model.LastIndex);
+            await model.Pending;
+            Require(!model.HasError && model.Cursor == model.LastIndex &&
+                model.Rows.All(r => r.Statistic.Pid != entry.Pid || r.Statistic.StartedAtUtc != entry.StartedAtUtc),
+                "Поздний ответ заменил последний замер.");
+            model.Mode = 0;
+            await model.Pending;
+            model.Grouped = true;
+            await model.Pending;
+            Require(!model.HasError && model.Rows.Length > 1 && model.Rows.All(r => r.Statistic.Pid == null),
+                "Не получена сводка по именам.");
+            host.Run.Record("navigation", new { Groups = model.Rows.Length, Samples = model.LastIndex + 1 });
+        }
+        finally { dialog.Close(); }
+    }
+
+    private static async Task CheckMenuAsync(WindowHost host)
+    {
+        var page = host.Shell.Dashboard;
+        var view = (DashboardView)ViewCapture.Find(host.Window, "DashboardPage")!;
+        var graph = (TraceGraph)ViewCapture.Find(host.Window, "Graph")!;
+        var location = new Point(graph.ActualWidth / 2, graph.ActualHeight / 2);
+        var target = page.ProcessesAt(graph.Hit(location, page.LastIndex).Sample)!.Value;
+        view.PrepareGraphMenu(graph, location);
+        string time = target.Time.LocalDateTime.ToString("HH:mm:ss");
+        var item = graph.ContextMenu!.Items.OfType<MenuItem>().Single(i => i.Header is string title &&
+            title.Contains(time, StringComparison.Ordinal));
+        var last = page.LastSequence;
+        await host.NextAsync(last);
+
+        // ShowDialog pumps the dispatcher. Inspect and close this dialog from its own nested loop.
+        var inspect = host.Window.Dispatcher.InvokeAsync(async () =>
+        {
+            var dialog = host.Window.OwnedWindows.OfType<ProcessHistoryWindow>().Single();
+            try
+            {
+                var history = (ProcessHistoryViewModel)dialog.DataContext;
+                await history.Pending;
+                Require(history.AtSample && history.Measure.Key == target.Metric && history.Rows.Length > 1 &&
+                    history.Time.Contains(time, StringComparison.Ordinal), "Меню открыло другой замер.");
+                host.Run.Record("menu", new { Selected = target.Window.First, Current = page.LastSequence });
+            }
+            finally { dialog.Close(); }
+        }, DispatcherPriority.ApplicationIdle);
+        item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent, item));
+        await inspect.Task.Unwrap();
+    }
+}

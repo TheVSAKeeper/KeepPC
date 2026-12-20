@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Windows;
 using System.Windows.Threading;
 using KeepPC.Monitor;
@@ -24,7 +25,7 @@ internal sealed class WindowHost
     private WindowHost(ProbeRun run, IServiceProvider services)
     {
         Run = run;
-        Session = new MonitorSession(ProbeCollector.Name(Id), (period, token) =>
+        Session = new MonitorSession(ProbeWorker.Name(Id), (period, token) =>
         {
             _collecting = true;
             return WindowsSampler.Observe(period, token);
@@ -35,6 +36,38 @@ internal sealed class WindowHost
         Window.Width = 671;
         Window.Height = 828;
         Window.Closed += (_, _) => _closed.TrySetResult();
+    }
+
+    internal async Task<HistoryReport> StartAsync(bool owner)
+    {
+        Window.Start(remember: false);
+        await NextAsync(0);
+        var first = await ReadAsync();
+        ProbeRun.Require(Collecting == owner && first.SessionId == Shell.Dashboard.Report?.SessionId,
+            "Не совпали владелец сборщика и источник данных окна.");
+        Run.Record("collector", new { Owner = owner, PeriodSeconds = first.Period.TotalSeconds });
+        return first;
+    }
+
+    internal Task<HistoryReport> ReadAsync() =>
+        Session.ReadAsync(new HistoryQuery(2, 1, 0), CancellationToken.None);
+
+    internal async Task NextAsync(long previous)
+    {
+        var page = Shell.Dashboard;
+        if (page.LastSequence > previous && !page.Disconnected) return;
+        var next = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        void Changed(object? sender, PropertyChangedEventArgs args)
+        {
+            if (page.Disconnected || page.LastSequence > previous) next.TrySetResult();
+        }
+        page.PropertyChanged += Changed;
+        try
+        {
+            if (!page.Disconnected) await Task.WhenAny(next.Task, _closed.Task);
+            ProbeRun.Require(!page.Disconnected && !_closed.Task.IsCompleted, "Окно потеряло связь со сборщиком.");
+        }
+        finally { page.PropertyChanged -= Changed; }
     }
 
     internal Task CloseAsync()
