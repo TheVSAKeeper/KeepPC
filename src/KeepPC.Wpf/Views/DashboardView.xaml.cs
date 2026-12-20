@@ -121,10 +121,15 @@ public partial class DashboardView : UserControl, IView<DashboardViewModel>
 
     private void OpenGraph(object sender, ContextMenuEventArgs args)
     {
-        if (sender is not TraceGraph { ContextMenu: { } menu } graph || DataContext is not DashboardViewModel vm) return;
+        if (sender is TraceGraph graph) PrepareGraphMenu(graph, args.CursorLeft < 0 ? null : Mouse.GetPosition(graph));
+    }
+
+    internal void PrepareGraphMenu(TraceGraph graph, Point? location)
+    {
+        if (graph.ContextMenu is not { } menu || DataContext is not DashboardViewModel vm) return;
         FillCards(menu, graph: true);
         // Keep the sample under the pointer even if the live chart advances while the menu is open.
-        int index = args.CursorLeft < 0 ? vm.Cursor : graph.Hit(Mouse.GetPosition(graph), vm.LastIndex).Sample;
+        int index = location.HasValue ? graph.Hit(location.Value, vm.LastIndex).Sample : vm.Cursor;
         var history = new MenuItem { Header = "Замер недоступен", IsEnabled = false };
         if (vm.ProcessesAt(index) is { } at)
         {

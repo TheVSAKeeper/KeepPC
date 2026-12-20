@@ -351,6 +351,15 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
                 header = (FrameworkElement)list.ItemContainerGenerator.ContainerFromItem(row);
             }
             var menu = header.ContextMenu!;
+            if (header is TraceGraph menuGraph)
+            {
+                var dashboardPage = (Views.DashboardView)(ViewCapture.Find(window, "DashboardPage")
+                    ?? throw new InvalidOperationException("DashboardPage"));
+                dashboardPage.PrepareGraphMenu(menuGraph, new Point(menuGraph.ActualWidth * 0.3, menuGraph.ActualHeight * 0.5));
+                if (!menu.Items.OfType<MenuItem>().Any(item => item.IsEnabled && item.Header is string title &&
+                    title.StartsWith("Все процессы в ", StringComparison.Ordinal)))
+                    throw new InvalidOperationException("Не найден переход к процессам из графика.");
+            }
             menu.PlacementTarget = header;
             menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
             menu.IsOpen = true;
