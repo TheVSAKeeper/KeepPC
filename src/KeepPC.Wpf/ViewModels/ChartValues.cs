@@ -5,8 +5,8 @@ namespace KeepPC.Wpf.ViewModels;
 
 internal sealed class ChartValues : IReadOnlyList<double?>
 {
-    private const int Page = 64;
-    private readonly double?[][] _pages;
+    internal const int Page = 64;
+    private readonly Block[] _pages;
     private readonly int _offset;
     private readonly HistoryPoint[] _points;
     private readonly Func<HistoryPoint, double?>? _read;
@@ -15,6 +15,40 @@ internal sealed class ChartValues : IReadOnlyList<double?>
     // A continuous run needs no per-point session checks while drawing any of its CPU lines.
     internal Func<int, bool>? BreakBefore => _breaks == null ? null : _breaks.Contains;
 
+    // Samples arrive in order. Only complete blocks can be shared by subsequent frames.
+    private sealed class Block
+    {
+        internal readonly double?[] Values = new double?[Page];
+        internal (int Low, int High)? Range { get; private set; }
+
+        internal void Store(int index, double? value)
+        {
+            Values[index] = value;
+            if (index != Page - 1) return;
+            int low = 0, high = 0;
+            for (int i = 0; i < Page; i++)
+            {
+                if (Values[i] is not double v || !double.IsFinite(v)) return;
+                if (v < Values[low]) low = i;
+                if (v > Values[high]) high = i;
+            }
+            Range = (low, high);
+        }
+    }
+
+    internal bool TryPageExtrema(int index, out int low, out int high)
+    {
+        int position = index + _offset;
+        if (position % Page == 0 && index <= Count - Page && _pages[position / Page].Range is { } range)
+        {
+            low = index + range.Low;
+            high = index + range.High;
+            return true;
+        }
+        low = high = 0;
+        return false;
+    }
+
     public int Count => _points.Length;
     public double? this[int index]
     {
@@ -22,7 +56,7 @@ internal sealed class ChartValues : IReadOnlyList<double?>
         {
             if ((uint)index >= Count) throw new ArgumentOutOfRangeException(nameof(index));
             int position = _offset + index;
-            return _pages[position / Page][position % Page];
+            return _pages[position / Page].Values[position % Page];
         }
     }
 
@@ -43,18 +77,18 @@ internal sealed class ChartValues : IReadOnlyList<double?>
         _read = read;
         int start = previous == null ? 0 : previous._offset + previous.Count - common;
         _offset = start % Page;
-        _pages = new double?[(_offset + Count + Page - 1) / Page][];
+        _pages = new Block[(_offset + Count + Page - 1) / Page];
         int shared = (_offset + common) / Page;
         if (shared > 0) Array.Copy(previous!._pages, start / Page, _pages, 0, shared);
-        for (int i = shared; i < _pages.Length; i++) _pages[i] = new double?[Page];
+        for (int i = shared; i < _pages.Length; i++) _pages[i] = new Block();
         int tail = (_offset + common) % Page;
-        if (tail > 0) Array.Copy(previous!._pages[start / Page + shared], _pages[shared], tail);
+        if (tail > 0) Array.Copy(previous!._pages[start / Page + shared].Values, _pages[shared].Values, tail);
     }
 
     private void SetNew(int index, double? value)
     {
         int position = _offset + index;
-        _pages[position / Page][position % Page] = value;
+        _pages[position / Page].Store(position % Page, value);
     }
 
     internal static ChartValues Project(HistoryPoint[] points, Func<HistoryPoint, double?> read, IReadOnlyList<double?>? old)

@@ -30,6 +30,37 @@ public sealed class CpuGridTests
     }
 
     [Test]
+    [Arguments(1)]
+    [Arguments(9.25)]
+    [Arguments(51)]
+    public async Task CachedExtremesMatchEveryPointAcrossSlidingPagesAndHoles(double width)
+    {
+        var points = ShellTests.Report(Guid.NewGuid(), Enumerable.Range(1, 4200).ToArray()).Samples.ToArray();
+        static double? Read(KeepPC.Monitor.HistoryPoint p) => p.Sequence switch
+        {
+            515 or 1073 => null,
+            63 or 2048 => 100,
+            64 or 2049 => 0,
+            _ => 40 + p.Sequence % 7
+        };
+        var previous = ChartValues.Project(points[..3600], Read, null);
+        var moved = ChartValues.Project(points[37..], Read, previous);
+        foreach (var values in new[] { previous, moved })
+        {
+            var raw = values.ToArray();
+            for (int i = 0; i < raw.Length; i++)
+            {
+                if (raw[i] == null || i > 0 && raw[i - 1] != null) continue;
+                var expected = TraceGraph.PixelExtrema(raw, i, width, null);
+                var actual = TraceGraph.PixelExtrema(values, i, width, null);
+                await Assert.That(actual.SequenceEqual(expected)).IsTrue();
+            }
+            var first = TraceGraph.PixelExtrema(values, 0, width, i => i == 150);
+            await Assert.That(first.Last()).IsEqualTo(149);
+        }
+    }
+
+    [Test]
     public async Task DenseGridStopsAtMissingSamplesAndCollectorBoundariesInsideOnePixel()
     {
         double?[] values = [20, 20, 20, null, 90, 10, 70, 50, 50, 50];

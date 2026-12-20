@@ -273,6 +273,7 @@ public sealed class TraceGraph : Control
         double pixelWidth, Func<int, bool>? breakBefore)
     {
         int lastColumn = (int)Math.Ceiling(pixelWidth) - 1;
+        var pages = breakBefore == null && values.Count > pixelWidth * ChartValues.Page ? values as ChartValues : null;
         int Column(int index) => Math.Min(lastColumn, (int)PlotX(index, values.Count, pixelWidth));
         yield return start;
         int column = Column(start);
@@ -280,6 +281,15 @@ public sealed class TraceGraph : Control
         double minimum = values[start]!.Value, maximum = minimum;
         for (int i = start + 1; ; i++)
         {
+            // Skip a complete page only when it has no gaps and fits inside this pixel.
+            if (pages != null && pages.TryPageExtrema(i, out int pageLow, out int pageHigh) &&
+                Column(i + ChartValues.Page - 1) == column)
+            {
+                if (pages[pageLow]!.Value < minimum) { low = pageLow; minimum = pages[pageLow]!.Value; }
+                if (pages[pageHigh]!.Value > maximum) { high = pageHigh; maximum = pages[pageHigh]!.Value; }
+                i += ChartValues.Page - 1;
+                continue;
+            }
             double? next = i < values.Count ? values[i] : null;
             bool end = !next.HasValue || breakBefore?.Invoke(i) == true;
             double value = next.GetValueOrDefault();
