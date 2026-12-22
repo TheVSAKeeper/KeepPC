@@ -56,27 +56,10 @@
   <Grid.RowDefinitions>
    <RowDefinition Height="Auto"/>
    <RowDefinition Height="Auto"/>
-   <RowDefinition MinHeight="82">
-    <RowDefinition.Style>
-     <Style TargetType="RowDefinition">
-      <Setter Property="Height" Value="1*"/>
-      <Setter Property="MaxHeight" Value="175"/>
-      <Style.Triggers>
-       <DataTrigger Binding="{Binding Multiple}" Value="True">
-        <Setter Property="Height" Value="3*"/>
-        <Setter Property="MaxHeight" Value="Infinity"/>
-       </DataTrigger>
-      </Style.Triggers>
-     </Style>
-    </RowDefinition.Style>
-   </RowDefinition>
-   <RowDefinition Height="Auto"/>
-   <RowDefinition Height="Auto"/>
-   <RowDefinition Height="Auto"/>
-   <RowDefinition Height="2.15*"/>
+   <RowDefinition Height="*"/>
    <RowDefinition Height="Auto"/>
   </Grid.RowDefinitions>
-  <Grid>
+  <Grid x:Name="Filters">
    <Grid.ColumnDefinitions>
     <ColumnDefinition Width="1.25*" MaxWidth="220"/>
     <ColumnDefinition Width="1.2*"/>
@@ -94,124 +77,213 @@
     <ks:VectorIcon Kind="RefreshCw" Width="15" Height="15" VerticalAlignment="Center"/>
    </Button>
   </Grid>
-  <DockPanel Grid.Row="1" Margin="0,13,0,7">
-   <Button DockPanel.Dock="Right" Margin="8,0,0,0" Padding="8,3"
-           Click="ChooseCharts" Content="{Binding ChartTitle}" ToolTip="Выбрать один, несколько или все графики">
+  <DockPanel Grid.Row="1" Margin="0,9,0,7">
+   <Button x:Name="ChartPicker" DockPanel.Dock="Right" Margin="8,0,0,0" Padding="8,3"
+           Click="ChooseCharts" ToolTip="Выбрать графики" AutomationProperties.Name="Выбрать графики">
     <Button.Style>
      <Style TargetType="Button" BasedOn="{StaticResource Monitor.Button}">
       <Style.Triggers><DataTrigger Binding="{Binding Busy}" Value="True"><Setter Property="IsEnabled" Value="False"/></DataTrigger></Style.Triggers>
      </Style>
     </Button.Style>
+    <StackPanel Orientation="Horizontal">
+     <TextBlock Text="{Binding ChartTitle}"/>
+     <ks:VectorIcon Kind="ChevronDown" Width="14" Height="14" Margin="5,0,0,0" VerticalAlignment="Center"/>
+    </StackPanel>
    </Button>
-   <TextBlock Text="{Binding Name}" FontSize="{DynamicResource Font.Size.L}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+   <ToggleButton x:Name="TwoColumns" DockPanel.Dock="Right" Style="{StaticResource ToggleButton.Toolbar}" Padding="7,4"
+                 IsEnabled="{Binding Multiple}" ToolTip="Графики в два столбца" AutomationProperties.Name="Графики в два столбца">
+    <ks:VectorIcon Kind="Columns2" Width="16" Height="16"/>
+   </ToggleButton>
+   <Slider x:Name="ChartHeight" DockPanel.Dock="Right" Minimum="64" Maximum="{Binding ActualHeight, ElementName=HistoryContent}"
+           Value="84" Width="80" Margin="8,0" VerticalAlignment="Center" IsMoveToPointEnabled="True"
+           ToolTip="Минимальная высота каждого графика" AutomationProperties.Name="Минимальная высота графика"/>
+   <ks:VectorIcon DockPanel.Dock="Right" Kind="MoveVertical" Width="14" Height="14" Margin="5,0,0,0" VerticalAlignment="Center" ToolTip="Высота графиков"/>
+   <TextBlock Text="{Binding Name}" FontSize="{DynamicResource Font.Size.L}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
               VerticalAlignment="Center" ToolTip="{Binding Name}"/>
   </DockPanel>
-  <Border Grid.Row="2" Background="{DynamicResource Bg.Surface}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="1" Padding="3">
-   <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-    <ItemsControl ItemsSource="{Binding Charts}">
-     <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="1"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-     <ItemsControl.ItemTemplate>
-      <DataTemplate>
-       <DockPanel MinHeight="74" Margin="3,0">
-        <DockPanel DockPanel.Dock="Top" Margin="0,1,0,2">
-         <TextBlock DockPanel.Dock="Right" Text="{Binding Scale}" Style="{StaticResource Monitor.Sub}" Margin="10,0,0,0"/>
-         <TextBlock DockPanel.Dock="Right" Text="{Binding Reading}" Foreground="{Binding Foreground, ElementName=HistoryGraph}"
-                    FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" Margin="8,0,0,0"/>
-         <TextBlock Text="{Binding Measure.Title}" ToolTip="{Binding Measure.Hint}" TextTrimming="CharacterEllipsis"/>
-        </DockPanel>
-        <local:TraceGraph x:Name="HistoryGraph" Series="{Binding Series}" Detail="True" Cursor="Cross"
-          MouseLeftButtonDown="ChoosePoint" AutomationProperties.Name="{Binding Measure.Title}"/>
-       </DockPanel>
-      </DataTemplate>
-     </ItemsControl.ItemTemplate>
-    </ItemsControl>
-   </ScrollViewer>
-  </Border>
-  <StackPanel Grid.Row="3" Margin="0,6,0,9">
-   <Grid Typography.NumeralAlignment="Tabular">
-    <TextBlock Text="{Binding FirstTime}" Style="{StaticResource Monitor.Sub}" HorizontalAlignment="Left"/>
-    <TextBlock Text="{Binding Time}" HorizontalAlignment="Center" FontWeight="SemiBold" Foreground="{DynamicResource Accent.Text}"/>
-    <TextBlock Text="{Binding LastTime}" Style="{StaticResource Monitor.Sub}" HorizontalAlignment="Right"/>
-   </Grid>
-   <Slider Minimum="0" Maximum="{Binding LastIndex, Mode=OneWay}" Value="{Binding Cursor, Mode=TwoWay}"
-      IsEnabled="{Binding HasPeriod}" SmallChange="1" LargeChange="10" IsSnapToTickEnabled="True"
-      AutomationProperties.Name="Время замера" IsMoveToPointEnabled="True"/>
-  </StackPanel>
-  <DockPanel Grid.Row="4" Margin="0,0,0,6">
-   <Button DockPanel.Dock="Right" Style="{StaticResource Monitor.Button}" Command="{Binding PeakCommand}"
-           IsEnabled="{Binding CanSeekPeak}" ToolTip="Показать все процессы в момент пика выбранной строки" Content="К пику"/>
-   <ToggleButton DockPanel.Dock="Right" Style="{StaticResource ToggleButton.Toolbar}" Padding="9,5" Margin="5,0"
-                 IsChecked="{Binding Grouped}" ToolTip="Группировать по имени" AutomationProperties.Name="Группировать по имени">
-    <ks:VectorIcon Kind="ListTree" Width="16" Height="16" VerticalAlignment="Center"/>
-   </ToggleButton>
-   <TextBlock DockPanel.Dock="Right" Text="{Binding Count}" Style="{StaticResource Monitor.Sub}" Margin="10,0,2,0"
-              ToolTip="Видимые строки из общего числа"/>
+  <Grid Grid.Row="2" x:Name="HistoryContent">
+   <Grid.RowDefinitions>
+    <RowDefinition Height="1.25*" MinHeight="115"/>
+    <RowDefinition Height="12"/>
+    <RowDefinition Height="1*" MinHeight="124"/>
+   </Grid.RowDefinitions>
    <Grid>
-    <TextBox x:Name="Search" Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" Padding="30,4,6,4"
-             AutomationProperties.Name="Поиск по имени, PID или проекту" VerticalContentAlignment="Center"/>
-    <ks:VectorIcon Kind="Search" Width="15" Height="15" VerticalAlignment="Center" HorizontalAlignment="Left"
-                   Foreground="{DynamicResource Fg.Muted}" Margin="9,0,0,0" IsHitTestVisible="False"/>
-    <TextBlock Margin="31,0,0,0" Text="Имя или PID" IsHitTestVisible="False">
-     <TextBlock.Style><Style TargetType="TextBlock" BasedOn="{StaticResource Monitor.Sub}">
-      <Setter Property="Visibility" Value="Collapsed"/>
-      <Style.Triggers><DataTrigger Binding="{Binding Text, ElementName=Search}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers>
-     </Style></TextBlock.Style>
-    </TextBlock>
+    <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+    <Border Grid.Row="0" Background="{DynamicResource Bg.Surface}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="1" Padding="3">
+     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+      <ItemsControl ItemsSource="{Binding Charts}">
+       <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid>
+         <UniformGrid.Style>
+          <Style TargetType="UniformGrid">
+           <Setter Property="Columns" Value="1"/>
+           <Style.Triggers>
+            <MultiDataTrigger>
+             <MultiDataTrigger.Conditions>
+              <Condition Binding="{Binding IsChecked, ElementName=TwoColumns}" Value="True"/>
+              <Condition Binding="{Binding Multiple}" Value="True"/>
+             </MultiDataTrigger.Conditions>
+             <Setter Property="Columns" Value="2"/>
+            </MultiDataTrigger>
+           </Style.Triggers>
+          </Style>
+         </UniformGrid.Style>
+        </UniformGrid></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+       <ItemsControl.ItemTemplate>
+        <DataTemplate>
+         <DockPanel MinHeight="{Binding Value, ElementName=ChartHeight}" Margin="5,0">
+          <DockPanel DockPanel.Dock="Top" Margin="0,1,0,2">
+           <TextBlock Text="{Binding Measure.Title}" ToolTip="{Binding Measure.Hint}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap">
+            <TextBlock.Style>
+             <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+              <Style.Triggers>
+               <DataTrigger Binding="{Binding Columns, RelativeSource={RelativeSource AncestorType=UniformGrid}}" Value="2">
+                <Setter Property="DockPanel.Dock" Value="Top"/>
+               </DataTrigger>
+              </Style.Triggers>
+             </Style>
+            </TextBlock.Style>
+           </TextBlock>
+           <DockPanel>
+            <TextBlock DockPanel.Dock="Right" Text="{Binding Scale}" Style="{StaticResource Monitor.Sub}" Margin="6,0,0,0" TextWrapping="NoWrap"/>
+            <TextBlock Text="{Binding Reading}" Foreground="{Binding Foreground, ElementName=HistoryGraph}" TextAlignment="Right"
+                       FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" TextWrapping="NoWrap"/>
+           </DockPanel>
+          </DockPanel>
+          <local:TraceGraph x:Name="HistoryGraph" Series="{Binding Series}" Detail="True" Cursor="Cross"
+            MouseLeftButtonDown="ChoosePoint" AutomationProperties.Name="{Binding Measure.Title}"/>
+         </DockPanel>
+        </DataTemplate>
+       </ItemsControl.ItemTemplate>
+      </ItemsControl>
+     </ScrollViewer>
+    </Border>
+    <StackPanel Grid.Row="1" Margin="0,4,0,0">
+     <Grid Typography.NumeralAlignment="Tabular">
+      <TextBlock Text="{Binding FirstTime}" Style="{StaticResource Monitor.Sub}" HorizontalAlignment="Left"/>
+      <TextBlock Text="{Binding Time}" HorizontalAlignment="Center" FontWeight="SemiBold" Foreground="{DynamicResource Accent.Text}"/>
+      <TextBlock Text="{Binding LastTime}" Style="{StaticResource Monitor.Sub}" HorizontalAlignment="Right"/>
+     </Grid>
+     <Slider Minimum="0" Maximum="{Binding LastIndex, Mode=OneWay}" Value="{Binding Cursor, Mode=TwoWay}"
+        IsEnabled="{Binding HasPeriod}" SmallChange="1" LargeChange="10" IsSnapToTickEnabled="True"
+        AutomationProperties.Name="Время замера" IsMoveToPointEnabled="True"/>
+    </StackPanel>
    </Grid>
-  </DockPanel>
-  <Border Grid.Row="5" Background="{DynamicResource Bg.Surface}" CornerRadius="{DynamicResource Radius.S}">
-   <Grid Margin="7,0,21,0">
-    <Grid.ColumnDefinitions>
-     <ColumnDefinition Width="2.15*"/><ColumnDefinition Width="1.1*"/><ColumnDefinition Width="*"/>
-     <ColumnDefinition Width="*"/><ColumnDefinition Width="1.06*"/>
-    </Grid.ColumnDefinitions>
-    <Button Style="{StaticResource Header}" Content="{Binding FirstHeader}" CommandParameter="Name" HorizontalContentAlignment="Left"/>
-    <Button Grid.Column="1" Style="{StaticResource Header}" Content="{Binding ValueHeader}" CommandParameter="Value"/>
-    <Button Grid.Column="2" Style="{StaticResource Header}" Content="{Binding PeakHeader}" CommandParameter="Peak" ToolTip="Пик за период"/>
-    <Button Grid.Column="3" Style="{StaticResource Header}" Content="{Binding TimeHeader}" CommandParameter="Time" ToolTip="Время пика за период"/>
-    <Button Grid.Column="4" Style="{StaticResource Header}" Content="{Binding TotalHeader}" CommandParameter="Total" ToolTip="По доступным измерениям за период"/>
-   </Grid>
-  </Border>
-  <ListBox Grid.Row="6" x:Name="Table" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected, Mode=OneWay}"
-           SelectionChanged="SelectRow" ItemContainerStyle="{StaticResource Monitor.Row}" BorderThickness="0" Padding="0"
-           Background="Transparent" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Visible"
-           VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
-           PreviewKeyDown="InspectKey" AutomationProperties.Name="Процессы">
-   <ListBox.ItemTemplate>
-    <DataTemplate>
-     <Grid Background="Transparent" ToolTip="{Binding Value}" MouseLeftButtonDown="InspectClick">
+   <GridSplitter Grid.Row="1" x:Name="ChartSplitter" ResizeDirection="Rows" ResizeBehavior="PreviousAndNext"
+                 HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Background="Transparent" Focusable="True"
+                 ToolTip="Перетащите границу, чтобы изменить высоту графиков и таблицы" AutomationProperties.Name="Высота области графиков">
+    <GridSplitter.Template>
+     <ControlTemplate TargetType="GridSplitter">
+      <Grid Background="Transparent">
+       <Border Height="1" Background="{DynamicResource Border.Subtle}"/>
+       <Border x:Name="Grip" Width="64" Height="4" CornerRadius="2" Background="{DynamicResource Fg.Muted}"/>
+      </Grid>
+      <ControlTemplate.Triggers>
+       <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Grip" Property="Background" Value="{DynamicResource Accent.Text}"/></Trigger>
+       <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Grip" Property="Background" Value="{DynamicResource Accent.Text}"/></Trigger>
+      </ControlTemplate.Triggers>
+     </ControlTemplate>
+    </GridSplitter.Template>
+   </GridSplitter>
+   <Grid Grid.Row="2">
+    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
+    <DockPanel Grid.Row="0" Margin="0,0,0,6">
+     <Button DockPanel.Dock="Right" Style="{StaticResource Monitor.Button}" Command="{Binding PeakCommand}"
+             IsEnabled="{Binding CanSeekPeak}" ToolTip="Показать все процессы в момент пика выбранной строки" Content="К пику"/>
+     <ToggleButton DockPanel.Dock="Right" Style="{StaticResource ToggleButton.Toolbar}" Padding="9,5" Margin="5,0"
+                   IsChecked="{Binding Grouped}" ToolTip="Группировать по имени" AutomationProperties.Name="Группировать по имени">
+      <ks:VectorIcon Kind="ListTree" Width="16" Height="16" VerticalAlignment="Center"/>
+     </ToggleButton>
+     <TextBlock DockPanel.Dock="Right" Text="{Binding Count}" Style="{StaticResource Monitor.Sub}" Margin="10,0,2,0"
+                ToolTip="Видимые строки из общего числа"/>
+     <Grid>
+      <TextBox x:Name="Search" Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" Padding="30,4,6,4"
+               AutomationProperties.Name="Поиск по имени, PID или проекту" VerticalContentAlignment="Center"/>
+      <ks:VectorIcon Kind="Search" Width="15" Height="15" VerticalAlignment="Center" HorizontalAlignment="Left"
+                     Foreground="{DynamicResource Fg.Muted}" Margin="9,0,0,0" IsHitTestVisible="False"/>
+      <TextBlock Margin="31,0,0,0" Text="Имя или PID" IsHitTestVisible="False">
+       <TextBlock.Style><Style TargetType="TextBlock" BasedOn="{StaticResource Monitor.Sub}">
+        <Setter Property="Visibility" Value="Collapsed"/>
+        <Style.Triggers><DataTrigger Binding="{Binding Text, ElementName=Search}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers>
+       </Style></TextBlock.Style>
+      </TextBlock>
+     </Grid>
+    </DockPanel>
+    <Border Grid.Row="1" Background="{DynamicResource Bg.Surface}" CornerRadius="{DynamicResource Radius.S}">
+     <Grid Margin="7,0,21,0">
       <Grid.ColumnDefinitions>
        <ColumnDefinition Width="2.15*"/><ColumnDefinition Width="1.1*"/><ColumnDefinition Width="*"/>
        <ColumnDefinition Width="*"/><ColumnDefinition Width="1.06*"/>
       </Grid.ColumnDefinitions>
-      <StackPanel Margin="0,0,5,0" VerticalAlignment="Center">
-       <TextBlock Text="{Binding Title}" Foreground="{DynamicResource Fg.Primary}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
-       <TextBlock Text="{Binding Detail}" Style="{StaticResource Monitor.Sub}"/>
-      </StackPanel>
-      <TextBlock Grid.Column="1">
-       <TextBlock.Style>
-        <Style TargetType="TextBlock" BasedOn="{StaticResource Number}">
-         <Setter Property="Text" Value="{Binding Average}"/>
-         <Style.Triggers>
-          <DataTrigger Binding="{Binding DataContext.AtSample, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
-           <Setter Property="Text" Value="{Binding Current}"/>
-           <Setter Property="Foreground" Value="{DynamicResource Accent.Text}"/>
-           <Setter Property="FontWeight" Value="SemiBold"/>
-          </DataTrigger>
-         </Style.Triggers>
-        </Style>
-       </TextBlock.Style>
-      </TextBlock>
-      <TextBlock Grid.Column="2" Style="{StaticResource Number}" Text="{Binding Peak}" FontWeight="SemiBold"/>
-      <Button Grid.Column="3" Style="{StaticResource TableButton}" Content="{Binding PeakTime}" IsEnabled="{Binding HasPeak}"
-              Command="{Binding DataContext.PeakCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}"
-              Foreground="{DynamicResource Accent.Text}" ToolTip="Перейти к замеру на пике" AutomationProperties.Name="{Binding PeakTime, StringFormat=Показать замер {0}}"/>
-      <TextBlock Grid.Column="4" Style="{StaticResource Number}" Text="{Binding Total}"/>
+      <Button Style="{StaticResource Header}" Content="{Binding FirstHeader}" CommandParameter="Name" HorizontalContentAlignment="Left"/>
+      <Button Grid.Column="1" Style="{StaticResource Header}" Content="{Binding ValueHeader}" CommandParameter="Value"/>
+      <Button Grid.Column="2" Style="{StaticResource Header}" Content="{Binding PeakHeader}" CommandParameter="Peak" ToolTip="Пик за период"/>
+      <Button Grid.Column="3" Style="{StaticResource Header}" Content="{Binding TimeHeader}" CommandParameter="Time" ToolTip="Время пика за период"/>
+      <Button Grid.Column="4" Style="{StaticResource Header}" Content="{Binding TotalHeader}" CommandParameter="Total" ToolTip="По доступным измерениям за период"/>
      </Grid>
-    </DataTemplate>
-   </ListBox.ItemTemplate>
-  </ListBox>
-  <DockPanel Grid.Row="7" Margin="0,8,0,0">
+    </Border>
+    <ListBox Grid.Row="2" x:Name="Table" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected, Mode=OneWay}"
+             SelectionChanged="SelectRow" ItemContainerStyle="{StaticResource Monitor.Row}" BorderThickness="0" Padding="0"
+             Background="Transparent" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Visible"
+             VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
+             PreviewKeyDown="InspectKey" AutomationProperties.Name="Процессы">
+     <ListBox.ItemTemplate>
+      <DataTemplate>
+       <Grid Background="Transparent" ToolTip="{Binding Value}" MouseLeftButtonDown="InspectClick">
+        <Grid.ColumnDefinitions>
+         <ColumnDefinition Width="2.15*"/><ColumnDefinition Width="1.1*"/><ColumnDefinition Width="*"/>
+         <ColumnDefinition Width="*"/><ColumnDefinition Width="1.06*"/>
+        </Grid.ColumnDefinitions>
+        <StackPanel Margin="0,0,5,0" VerticalAlignment="Center">
+         <TextBlock Text="{Binding Title}" Foreground="{DynamicResource Fg.Primary}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
+         <TextBlock Text="{Binding Detail}" Style="{StaticResource Monitor.Sub}"/>
+        </StackPanel>
+        <TextBlock Grid.Column="1">
+         <TextBlock.Style>
+          <Style TargetType="TextBlock" BasedOn="{StaticResource Number}">
+           <Setter Property="Text" Value="{Binding Average}"/>
+           <Style.Triggers>
+            <DataTrigger Binding="{Binding DataContext.AtSample, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+             <Setter Property="Text" Value="{Binding Current}"/>
+             <Setter Property="Foreground" Value="{DynamicResource Accent.Text}"/>
+             <Setter Property="FontWeight" Value="SemiBold"/>
+            </DataTrigger>
+           </Style.Triggers>
+          </Style>
+         </TextBlock.Style>
+        </TextBlock>
+        <TextBlock Grid.Column="2" Style="{StaticResource Number}" Text="{Binding Peak}" FontWeight="SemiBold"/>
+        <Button Grid.Column="3" Style="{StaticResource TableButton}" Content="{Binding PeakTime}" IsEnabled="{Binding HasPeak}"
+                Command="{Binding DataContext.PeakCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}"
+                Foreground="{DynamicResource Accent.Text}" ToolTip="Перейти к замеру на пике" AutomationProperties.Name="{Binding PeakTime, StringFormat=Показать замер {0}}"/>
+        <TextBlock Grid.Column="4" Style="{StaticResource Number}" Text="{Binding Total}"/>
+       </Grid>
+      </DataTemplate>
+     </ListBox.ItemTemplate>
+    </ListBox>
+   </Grid>
+  </Grid>
+  <Border x:Name="Picker" Grid.Row="2" Visibility="Collapsed" Background="{DynamicResource Bg.Surface}"
+          BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="1" Padding="12" KeyboardNavigation.TabNavigation="Cycle">
+   <Grid>
+    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+    <WrapPanel>
+     <Button x:Name="AllCharts" Style="{StaticResource Monitor.Button}" Content="Все" Click="SelectAllCharts"/>
+     <Button x:Name="ClearSelection" Style="{StaticResource Monitor.Button}" Content="Снять все" Margin="6,0" Click="ClearCharts"/>
+     <Button Style="{StaticResource Monitor.Button}" Content="Как в таблице" Click="MatchTable"/>
+    </WrapPanel>
+    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="0,8">
+     <UniformGrid x:Name="Choices" Columns="2" VerticalAlignment="Top"/>
+    </ScrollViewer>
+    <CheckBox x:Name="FitToPeak" Grid.Row="2" Margin="4,4,0,12" Content="Шкала по пику процесса"
+              ToolTip="Растянуть каждый график до максимума за выбранный период"/>
+    <DockPanel Grid.Row="3">
+     <Button DockPanel.Dock="Right" x:Name="ApplyCharts" Click="ApplySelection" Style="{StaticResource Monitor.Button}" Content="Применить"/>
+     <Button DockPanel.Dock="Right" Click="CancelSelection" Style="{StaticResource Monitor.Button}" Content="Отмена" Margin="6,0"/>
+     <TextBlock x:Name="SelectionCount" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"/>
+    </DockPanel>
+   </Grid>
+  </Border>
+  <DockPanel Grid.Row="3" Margin="0,8,0,0">
    <Button DockPanel.Dock="Right" Style="{StaticResource Monitor.Button}" IsEnabled="{Binding CanInspect}" Click="InspectSelected"
            Margin="8,0,0,0" Content="Свойства" ToolTip="Свойства выбранного запуска в замере"/>
    <TextBlock Text="{Binding Status}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite">

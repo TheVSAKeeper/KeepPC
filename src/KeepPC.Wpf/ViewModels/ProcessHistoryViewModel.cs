@@ -7,12 +7,21 @@ using KeepPC.Monitor;
 
 namespace KeepPC.Wpf.ViewModels;
 
-internal sealed class ProcessHistoryChart(HistoryMeasure measure, ChartSeries series) : ObservableObject
+internal sealed class ProcessHistoryChart(HistoryMeasure measure, ChartSeries series, double? peak) : ObservableObject
 {
     public HistoryMeasure Measure { get; } = measure;
     public ChartSeries Series { get; private set; } = series;
     public string Reading => Measure.Format(Series.Values[Series.Cursor]);
     public string Scale => $"до {Measure.Format(Series.Maximum)}";
+
+    internal void FitScale(bool fit)
+    {
+        double maximum = ChartSeries.UpperBound(peak, fit && peak > 0 ? null : Series.Limit);
+        if (maximum == Series.Maximum) return;
+        Series = Series with { Maximum = maximum };
+        OnPropertyChanged(nameof(Series));
+        OnPropertyChanged(nameof(Scale));
+    }
 
     internal void Seek(int index)
     {
@@ -48,6 +57,7 @@ internal sealed partial class ProcessHistoryViewModel(
     public IReadOnlyList<HistoryMeasure> Chosen => _chosen ?? [Measure];
     public ProcessHistoryChart[] Charts { get; private set; } = [];
     public bool Multiple => Chosen.Count > 1;
+    public bool FitToPeak { get; private set; }
     public string ChartTitle => $"Графики ({Chosen.Count})";
     internal Task Pending { get; private set; } = Task.CompletedTask;
     private ProcessMoment[] Samples => _period?.Samples ?? [];
@@ -277,11 +287,18 @@ internal sealed partial class ProcessHistoryViewModel(
         await LoadChartsAsync(row, token);
     }
 
-    internal void ChooseCharts(IEnumerable<HistoryMeasure> measures)
+    internal void ChooseCharts(IEnumerable<HistoryMeasure> measures, bool? fitToPeak = null)
     {
         var selection = Measures.Intersect(measures).ToArray();
         if (selection.Length == 0 || Busy) return;
+        FitToPeak = fitToPeak ?? FitToPeak;
         _chosen = selection.Length == 1 && selection[0] == Measure ? null : selection;
+        if (selection.SequenceEqual(Charts.Select(chart => chart.Measure)))
+        {
+            foreach (var chart in Charts) chart.FitScale(FitToPeak);
+            Notify();
+            return;
+        }
         if (_tracked is { } row) Pending = RequestAsync(token => LoadChartsAsync(row, token));
         else Notify();
     }
@@ -294,7 +311,9 @@ internal sealed partial class ProcessHistoryViewModel(
         foreach (var measure in Chosen)
         {
             var cached = previous.FirstOrDefault(chart => chart.Measure == measure);
-            charts.Add(cached ?? await LoadChartAsync(row, measure, token));
+            var chart = cached ?? await LoadChartAsync(row, measure, token);
+            chart.FitScale(FitToPeak);
+            charts.Add(chart);
         }
         Charts = charts.ToArray();
     }
@@ -322,7 +341,7 @@ internal sealed partial class ProcessHistoryViewModel(
             Timestamp = i => times[i].CapturedAtUtc.LocalDateTime.ToString("dd.MM HH:mm:ss"),
             Label = i => measure.Format(values[i]),
             BreakBefore = i => i > 0 && times[i].SessionElapsed - times[i - 1].SessionElapsed > times[i].Elapsed * 1.5
-        });
+        }, peak);
     }
 
     private void BuildRows()

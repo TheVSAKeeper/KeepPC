@@ -1,4 +1,6 @@
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using KeepPC.Core;
 using KeepPC.Monitor;
 using KeepPC.Wpf.ViewModels;
@@ -56,8 +58,6 @@ internal static class ProcessHistoryGallery
         await view.OpenAsync();
         if (name == "history-moment") view.PeakCommand.Execute(null);
         if (name == "history-group") view.Grouped = true;
-        if (name == "history-moment") view.ChooseCharts(view.Measures);
-        if (name == "history-group") view.ChooseCharts(view.Measures.Take(2));
         Window dialog;
         if (name == "history-family" && view.Rows.FirstOrDefault(r => r.Statistic.Pid == 48000) is { } row &&
             await view.InspectAsync(row) is { } sample)
@@ -72,9 +72,47 @@ internal static class ProcessHistoryGallery
         dialog.Show();
         try
         {
+            if (dialog is ProcessHistoryWindow window && name is "history-moment" or "history-group" or "history-picker")
+            {
+                Click(window.ChartPicker);
+                Click(window.AllCharts);
+                if (name != "history-moment")
+                {
+                    Click(window.ClearSelection);
+                    if (window.ApplyCharts.IsEnabled) throw new InvalidOperationException("Разрешён пустой выбор.");
+                    foreach (var choice in window.Choices.Children.OfType<CheckBox>().Take(2))
+                    {
+                        choice.IsChecked = true;
+                        Click(choice);
+                    }
+                }
+                if (name != "history-picker")
+                {
+                    window.FitToPeak.IsChecked = name == "history-group";
+                    Click(window.ApplyCharts);
+                    if (view.Charts.Length != (name == "history-moment" ? view.Measures.Count : 2))
+                        throw new InvalidOperationException("Не применён выбор графиков.");
+                    window.TwoColumns.IsChecked = name == "history-moment";
+                    if (name == "history-moment")
+                    {
+                        window.UpdateLayout();
+                        var splitter = window.ChartSplitter;
+                        var top = window.HistoryContent.RowDefinitions[0];
+                        double before = top.ActualHeight;
+                        splitter.RaiseEvent(new DragStartedEventArgs(0, 0) { RoutedEvent = Thumb.DragStartedEvent });
+                        splitter.RaiseEvent(new DragDeltaEventArgs(0, 32) { RoutedEvent = Thumb.DragDeltaEvent });
+                        splitter.RaiseEvent(new DragCompletedEventArgs(0, 32, false) { RoutedEvent = Thumb.DragCompletedEvent });
+                        window.UpdateLayout();
+                        if (top.ActualHeight <= before) throw new InvalidOperationException("Высота графиков не изменилась.");
+                        window.ChartHeight.Value = 94;
+                    }
+                }
+            }
             await context.SettleAsync();
             return context.Save(dialog, name);
         }
         finally { dialog.Close(); }
     }
+
+    private static void Click(ButtonBase button) => button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
 }

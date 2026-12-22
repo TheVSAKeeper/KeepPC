@@ -133,6 +133,22 @@ public sealed class ProcessHistoryViewTests
     }
 
     [Test]
+    public async Task FittingScalesKeepsValuesAndFollowsTheSelectedRun()
+    {
+        await _page.OpenAsync(ProcessInstance.From(_editor));
+        var values = _page.Charts.Single().Series.Values;
+        _page.ChooseCharts(_page.Measures.Take(2), fitToPeak: true);
+        await Assert.That(_page.Charts[0].Series.Maximum).IsEqualTo(24d);
+        await Assert.That(_page.Charts[1].Series.Maximum).IsEqualTo(_editor.WorkingSetMb);
+        await Assert.That(ReferenceEquals(values, _page.Charts[0].Series.Values)).IsTrue();
+        _page.Select(_page.Rows.Single(row => row.Statistic.Pid == 9));
+        await Assert.That(_page.Charts[0].Series.Maximum).IsEqualTo(9d);
+        _page.ChooseCharts(_page.Chosen, fitToPeak: false);
+        await Assert.That(_page.Charts[0].Series.Maximum).IsEqualTo(100d);
+        await Assert.That(_page.Charts[1].Series.Maximum).IsEqualTo(32768d);
+    }
+
+    [Test]
     public async Task LateChartCannotMixTwoProcesses()
     {
         var delayed = new TaskCompletionSource<ProcessReport>(TaskCreationOptions.RunContinuationsAsynchronously);
