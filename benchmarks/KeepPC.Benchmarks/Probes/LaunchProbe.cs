@@ -83,7 +83,7 @@ internal static class LaunchProbe
         {
             await host.Run.ObserveAsync("open", () => model.OpenAsync(ProcessInstance.From(entry)));
             Require(!model.HasError && model.Selected?.Statistic.Pid == entry.Pid &&
-                model.Selected.Detail == labels.For(entry) && model.Chart?.Values[^1] == null,
+                model.Selected.Detail == labels.For(entry) && model.Charts.Single().Series.Values[^1] == null,
                 "Завершённый процесс потерян или его график продолжился.");
             model.PeakCommand.Execute(null);
             await model.Pending;

@@ -7,6 +7,22 @@ using KeepPC.Monitor;
 
 namespace KeepPC.Wpf.ViewModels;
 
+internal sealed class ProcessHistoryChart(HistoryMeasure measure, ChartSeries series) : ObservableObject
+{
+    public HistoryMeasure Measure { get; } = measure;
+    public ChartSeries Series { get; private set; } = series;
+    public string Reading => Measure.Format(Series.Values[Series.Cursor]);
+    public string Scale => $"до {Measure.Format(Series.Maximum)}";
+
+    internal void Seek(int index)
+    {
+        if (Series.Cursor == index) return;
+        Series = Series with { Cursor = index };
+        OnPropertyChanged(nameof(Series));
+        OnPropertyChanged(nameof(Reading));
+    }
+}
+
 internal sealed partial class ProcessHistoryViewModel(
     Func<ProcessQuery, CancellationToken, Task<ProcessReport>> read,
     ProcessMetric metric = ProcessMetric.Cpu, Func<Guid, ProcessStatistic, string?>? caption = null) : ObservableObject
@@ -28,7 +44,11 @@ internal sealed partial class ProcessHistoryViewModel(
     public IReadOnlyList<string> Modes { get; } = ["Период", "Замер"];
     public ProcessHistoryRow[] Rows { get; private set; } = [];
     public ProcessHistoryRow? Selected { get; private set; }
-    public ChartSeries? Chart { get; private set; }
+    private HistoryMeasure[]? _chosen;
+    public IReadOnlyList<HistoryMeasure> Chosen => _chosen ?? [Measure];
+    public ProcessHistoryChart[] Charts { get; private set; } = [];
+    public bool Multiple => Chosen.Count > 1;
+    public string ChartTitle => $"Графики ({Chosen.Count})";
     internal Task Pending { get; private set; } = Task.CompletedTask;
     private ProcessMoment[] Samples => _period?.Samples ?? [];
     private ProcessMoment? Point => Samples.Length > _cursor ? Samples[_cursor] : null;
@@ -41,8 +61,6 @@ internal sealed partial class ProcessHistoryViewModel(
     public bool HasError => _error != null;
     public string Name => _tracked == null ? "Выберите процесс" : _tracked.Title +
         (_tracked.LastSeen is { } time && !AtSample ? $"  ·  Виден до {time}" : "");
-    public string Scale => Chart == null ? "" : $"до {Measure.Format(Chart.Maximum)}";
-    public string Reading => Chart == null ? "" : Measure.Format(Chart.Values[_cursor]);
     public string Time => Point is { } point ? (!AtSample && point.Sequence == _tracked?.Statistic.PeakSequence
         ? $"Пик в {Stamp(point)}" : Stamp(point)) : "";
     public string FirstTime => HasPeriod ? Stamp(Samples[0]) : "";
@@ -182,7 +200,7 @@ internal sealed partial class ProcessHistoryViewModel(
         _period = _snapshot = null;
         _tracked = Selected = null;
         _all = Rows = [];
-        Chart = null;
+        Charts = [];
         _notice = null;
         _missingSelection = false;
         _cursor = 0;
@@ -224,13 +242,13 @@ internal sealed partial class ProcessHistoryViewModel(
         _snapshot = null;
         _all = Rows = [];
         Selected = null;
-        if (Chart != null) Chart = Chart with { Cursor = index };
+        foreach (var chart in Charts) chart.Seek(index);
         return RequestAsync(async token =>
         {
             if (AtSample) await LoadMomentAsync(token);
             BuildRows();
             var target = focus ?? _tracked;
-            if (target != null && (Chart == null || _tracked?.Id != target.Id)) await PlotAsync(target, token);
+            if (target != null && (Charts.Length == 0 || _tracked?.Id != target.Id)) await PlotAsync(target, token);
         });
     }
 
@@ -244,7 +262,7 @@ internal sealed partial class ProcessHistoryViewModel(
 
     internal void Select(ProcessHistoryRow row)
     {
-        if (_notifying || !Rows.Contains(row) || _tracked?.Id == row.Id && Chart != null) return;
+        if (_notifying || !Rows.Contains(row) || _tracked?.Id == row.Id && Charts.Length != 0) return;
         Pending = RequestAsync(token => PlotAsync(row, token));
     }
 
@@ -254,9 +272,36 @@ internal sealed partial class ProcessHistoryViewModel(
         _tracked = row;
         if (!AtSample) _cursor = Index(row.Statistic.PeakSequence ?? row.Statistic.LastSequence);
         Selected = Rows.FirstOrDefault(r => r.Id == row.Id);
-        Chart = null;
+        Charts = [];
         Notify();
-        var report = await FetchAsync(new(Measure.Key, ByName: Grouped)
+        await LoadChartsAsync(row, token);
+    }
+
+    internal void ChooseCharts(IEnumerable<HistoryMeasure> measures)
+    {
+        var selection = Measures.Intersect(measures).ToArray();
+        if (selection.Length == 0 || Busy) return;
+        _chosen = selection.Length == 1 && selection[0] == Measure ? null : selection;
+        if (_tracked is { } row) Pending = RequestAsync(token => LoadChartsAsync(row, token));
+        else Notify();
+    }
+
+    private async Task LoadChartsAsync(ProcessHistoryRow row, CancellationToken token)
+    {
+        var previous = Charts;
+        Charts = [];
+        var charts = new List<ProcessHistoryChart>();
+        foreach (var measure in Chosen)
+        {
+            var cached = previous.FirstOrDefault(chart => chart.Measure == measure);
+            charts.Add(cached ?? await LoadChartAsync(row, measure, token));
+        }
+        Charts = charts.ToArray();
+    }
+
+    private async Task<ProcessHistoryChart> LoadChartAsync(ProcessHistoryRow row, HistoryMeasure measure, CancellationToken token)
+    {
+        var report = await FetchAsync(new(measure.Key, ByName: Grouped)
         {
             Window = _period!.Window,
             Series = row.Statistic.Anchor
@@ -270,15 +315,14 @@ internal sealed partial class ProcessHistoryViewModel(
         }
         if (report.Window != _period.Window) _notice = "Начало периода уже вышло за пределы истории";
         var times = Samples;
-        var measure = Measure;
-        Chart = new(measure.Brush, values, [], ChartSeries.UpperBound(peak, report.UpperBound), Cursor)
+        return new(measure, new ChartSeries(measure.Brush, values, [], ChartSeries.UpperBound(peak, report.UpperBound), Cursor)
         {
             Limit = report.UpperBound,
             SpeedScale = measure.Network,
             Timestamp = i => times[i].CapturedAtUtc.LocalDateTime.ToString("dd.MM HH:mm:ss"),
             Label = i => measure.Format(values[i]),
             BreakBefore = i => i > 0 && times[i].SessionElapsed - times[i - 1].SessionElapsed > times[i].Elapsed * 1.5
-        };
+        });
     }
 
     private void BuildRows()
@@ -331,7 +375,7 @@ internal sealed partial class ProcessHistoryViewModel(
         (ProcessLiveEntry, DateTimeOffset, ProcessFamily)? result = null;
         await RequestAsync(async token =>
         {
-            if (Chart == null || _tracked?.Id != row.Id) await PlotAsync(row, token);
+            if (Charts.Length == 0 || _tracked?.Id != row.Id) await PlotAsync(row, token);
             var data = _snapshot ?? await FetchAsync(new ProcessQuery(Measure.Key)
                 .At(_period.SampleKey(row.Statistic.PeakSequence ?? row.Statistic.LastSequence)), token);
             var entry = data.Snapshot?.FirstOrDefault(p => p.Pid == row.Statistic.Pid && p.StartedAtUtc == row.Statistic.StartedAtUtc);

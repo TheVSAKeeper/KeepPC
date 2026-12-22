@@ -36,6 +36,53 @@ public partial class ProcessHistoryWindow : Window
         if (IsVisible && _view.Selected != null) Table.ScrollIntoView(_view.Selected);
     }
 
+    private void ChooseCharts(object sender, RoutedEventArgs args)
+    {
+        var menu = new ContextMenu
+        {
+            PlacementTarget = (Button)sender,
+            Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom
+        };
+        var choices = _view.Measures.Select(measure => new MenuItem
+        {
+            Header = measure.Title,
+            ToolTip = measure.Hint,
+            Tag = measure,
+            IsCheckable = true,
+            IsChecked = _view.Chosen.Contains(measure),
+            StaysOpenOnClick = true
+        }).ToArray();
+        var all = new MenuItem { Header = "Все графики", StaysOpenOnClick = true };
+        var single = new MenuItem { Header = $"Только показатель таблицы ({_view.Measure.Title})", StaysOpenOnClick = true };
+        menu.Items.Add(all);
+        menu.Items.Add(single);
+        menu.Items.Add(new Separator());
+        foreach (var choice in choices)
+        {
+            menu.Items.Add(choice);
+            choice.Click += (_, _) =>
+            {
+                if (!choices.Any(item => item.IsChecked)) choice.IsChecked = true;
+            };
+        }
+        all.Click += (_, _) =>
+        {
+            foreach (var item in choices) item.IsChecked = true;
+            menu.IsOpen = false;
+        };
+        single.Click += (_, _) =>
+        {
+            foreach (var item in choices) item.IsChecked = Equals(item.Tag, _view.Measure);
+            menu.IsOpen = false;
+        };
+        menu.Closed += (_, _) =>
+        {
+            var selected = choices.Where(item => item.IsChecked).Select(item => (HistoryMeasure)item.Tag).ToArray();
+            if (!selected.SequenceEqual(_view.Chosen)) _view.ChooseCharts(selected);
+        };
+        menu.IsOpen = true;
+    }
+
     private void ChoosePoint(object sender, MouseButtonEventArgs args)
     {
         if (sender is TraceGraph graph && _view.HasPeriod)

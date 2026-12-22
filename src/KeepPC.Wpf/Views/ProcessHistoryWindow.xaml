@@ -56,7 +56,20 @@
   <Grid.RowDefinitions>
    <RowDefinition Height="Auto"/>
    <RowDefinition Height="Auto"/>
-   <RowDefinition Height="1*" MinHeight="54" MaxHeight="175"/>
+   <RowDefinition MinHeight="82">
+    <RowDefinition.Style>
+     <Style TargetType="RowDefinition">
+      <Setter Property="Height" Value="1*"/>
+      <Setter Property="MaxHeight" Value="175"/>
+      <Style.Triggers>
+       <DataTrigger Binding="{Binding Multiple}" Value="True">
+        <Setter Property="Height" Value="3*"/>
+        <Setter Property="MaxHeight" Value="Infinity"/>
+       </DataTrigger>
+      </Style.Triggers>
+     </Style>
+    </RowDefinition.Style>
+   </RowDefinition>
    <RowDefinition Height="Auto"/>
    <RowDefinition Height="Auto"/>
    <RowDefinition Height="Auto"/>
@@ -82,15 +95,37 @@
    </Button>
   </Grid>
   <DockPanel Grid.Row="1" Margin="0,13,0,7">
-   <TextBlock DockPanel.Dock="Right" Text="{Binding Scale}" Style="{StaticResource Monitor.Sub}" Margin="10,0,0,0"/>
-   <TextBlock DockPanel.Dock="Right" Text="{Binding Reading}" Foreground="{Binding Foreground, ElementName=HistoryGraph}"
-              FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" Margin="8,0,0,0"/>
+   <Button DockPanel.Dock="Right" Margin="8,0,0,0" Padding="8,3"
+           Click="ChooseCharts" Content="{Binding ChartTitle}" ToolTip="Выбрать один, несколько или все графики">
+    <Button.Style>
+     <Style TargetType="Button" BasedOn="{StaticResource Monitor.Button}">
+      <Style.Triggers><DataTrigger Binding="{Binding Busy}" Value="True"><Setter Property="IsEnabled" Value="False"/></DataTrigger></Style.Triggers>
+     </Style>
+    </Button.Style>
+   </Button>
    <TextBlock Text="{Binding Name}" FontSize="{DynamicResource Font.Size.L}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
               VerticalAlignment="Center" ToolTip="{Binding Name}"/>
   </DockPanel>
   <Border Grid.Row="2" Background="{DynamicResource Bg.Surface}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="1" Padding="3">
-   <local:TraceGraph x:Name="HistoryGraph" Series="{Binding Chart}" Detail="True" Cursor="Cross"
-     MouseLeftButtonDown="ChoosePoint" AutomationProperties.Name="График запуска. Нажмите для перехода к замеру"/>
+   <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+    <ItemsControl ItemsSource="{Binding Charts}">
+     <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="1"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+     <ItemsControl.ItemTemplate>
+      <DataTemplate>
+       <DockPanel MinHeight="74" Margin="3,0">
+        <DockPanel DockPanel.Dock="Top" Margin="0,1,0,2">
+         <TextBlock DockPanel.Dock="Right" Text="{Binding Scale}" Style="{StaticResource Monitor.Sub}" Margin="10,0,0,0"/>
+         <TextBlock DockPanel.Dock="Right" Text="{Binding Reading}" Foreground="{Binding Foreground, ElementName=HistoryGraph}"
+                    FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" Margin="8,0,0,0"/>
+         <TextBlock Text="{Binding Measure.Title}" ToolTip="{Binding Measure.Hint}" TextTrimming="CharacterEllipsis"/>
+        </DockPanel>
+        <local:TraceGraph x:Name="HistoryGraph" Series="{Binding Series}" Detail="True" Cursor="Cross"
+          MouseLeftButtonDown="ChoosePoint" AutomationProperties.Name="{Binding Measure.Title}"/>
+       </DockPanel>
+      </DataTemplate>
+     </ItemsControl.ItemTemplate>
+    </ItemsControl>
+   </ScrollViewer>
   </Border>
   <StackPanel Grid.Row="3" Margin="0,6,0,9">
    <Grid Typography.NumeralAlignment="Tabular">

@@ -56,6 +56,8 @@ internal static class ProcessHistoryGallery
         await view.OpenAsync();
         if (name == "history-moment") view.PeakCommand.Execute(null);
         if (name == "history-group") view.Grouped = true;
+        if (name == "history-moment") view.ChooseCharts(view.Measures);
+        if (name == "history-group") view.ChooseCharts(view.Measures.Take(2));
         Window dialog;
         if (name == "history-family" && view.Rows.FirstOrDefault(r => r.Statistic.Pid == 48000) is { } row &&
             await view.InspectAsync(row) is { } sample)

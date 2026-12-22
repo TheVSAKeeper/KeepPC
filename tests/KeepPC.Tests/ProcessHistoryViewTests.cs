@@ -44,8 +44,8 @@ public sealed class ProcessHistoryViewTests
         await Assert.That(_page.Selected!.Statistic.PeakSequence).IsEqualTo(2L);
         var properties = await _page.InspectAsync(_page.Selected);
         await Assert.That(properties?.Entry.CpuRate).IsEqualTo(24d);
-        await Assert.That(_page.Chart!.Maximum).IsEqualTo(100d);
-        await Assert.That(_page.Chart.Values.ToArray()).IsEquivalentTo(new double?[] { 4, 24, null });
+        await Assert.That(_page.Charts.Single().Series.Maximum).IsEqualTo(100d);
+        await Assert.That(_page.Charts.Single().Series.Values.ToArray()).IsEquivalentTo(new double?[] { 4, 24, null });
         _page.Search = "8";
         _page.SortCommand.Execute("Name");
         await Assert.That(_page.Selected!.Statistic.StartedAtUtc).IsEqualTo(_editor.StartedAtUtc);
@@ -60,7 +60,7 @@ public sealed class ProcessHistoryViewTests
         _page.Seek(2);
         await Assert.That(_page.Selected).IsNull();
         await Assert.That(_page.Rows.Single().AtSample).IsEqualTo(3d);
-        await Assert.That(_page.Reading).IsEqualTo("–");
+        await Assert.That(_page.Charts.Single().Reading).IsEqualTo("–");
         _page.Mode = 0;
         await Assert.That(_page.Selected!.Statistic.Peak).IsEqualTo(24d);
     }
@@ -76,7 +76,7 @@ public sealed class ProcessHistoryViewTests
         await Assert.That(_page.Selected!.Statistic.Peak).IsEqualTo(36d);
         _page.Measure = _page.Measures.Single(m => m.Key == ProcessMetric.WorkingSet);
         await Assert.That(_page.Selected!.Statistic.Peak).IsEqualTo(20d);
-        await Assert.That(_page.Chart!.Maximum).IsEqualTo(32768d);
+        await Assert.That(_page.Charts.Single().Series.Maximum).IsEqualTo(32768d);
         await Assert.That(_page.TotalTitle).IsEqualTo("Замеры");
         await _page.RefreshCommand.ExecuteAsync(null);
         await Assert.That(_page.LastIndex).IsEqualTo(3);
@@ -107,8 +107,52 @@ public sealed class ProcessHistoryViewTests
         await _page.RefreshCommand.ExecuteAsync(null);
         await Assert.That(_page.Rows.Single().Statistic.Pid).IsEqualTo(8);
         await Assert.That(_page.Selected).IsNull();
-        await Assert.That(_page.Chart).IsNull();
+        await Assert.That(_page.Charts.Length).IsEqualTo(0);
         await Assert.That(_page.Status).Contains("недоступен");
+    }
+
+    [Test]
+    public async Task ChartsShareOneRunAndCursorAndKeepIndividualScales()
+    {
+        await _page.OpenAsync(ProcessInstance.From(_editor));
+        var cpu = _page.Charts.Single();
+        _page.ChooseCharts(_page.Measures);
+        await Assert.That(_page.Charts.Length).IsEqualTo(_page.Measures.Count);
+        await Assert.That(ReferenceEquals(cpu, _page.Charts[0])).IsTrue();
+        await Assert.That(_page.Charts[1].Series.Maximum).IsEqualTo(32768d);
+        _page.Seek(2);
+        await Assert.That(_page.Charts.All(chart => chart.Series.Cursor == 2 && chart.Reading == "–")).IsTrue();
+        _page.ChooseCharts(_page.Measures.Take(2));
+        _page.Mode = 0;
+        _page.Select(_page.Rows.Single(row => row.Statistic.Pid == 9));
+        await Assert.That(_page.Charts.Length).IsEqualTo(2);
+        await Assert.That(_page.Charts[0].Series.Values[0]).IsEqualTo(9d);
+        await Assert.That(_page.Charts.All(chart => chart.Series.Values[1] == null)).IsTrue();
+        _page.ChooseCharts([_page.Measure]);
+        await Assert.That(_page.Multiple).IsFalse();
+    }
+
+    [Test]
+    public async Task LateChartCannotMixTwoProcesses()
+    {
+        var delayed = new TaskCompletionSource<ProcessReport>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var page = new ProcessHistoryViewModel((query, token) =>
+            query.Series?.Pid == _editor.Pid && query.Metric == ProcessMetric.WorkingSet
+                ? delayed.Task : Task.FromResult(Read(query, token)));
+        await page.OpenAsync(ProcessInstance.From(_editor));
+        var reply = Read(new(ProcessMetric.WorkingSet)
+        {
+            Window = Read(new(ProcessMetric.Cpu), CancellationToken.None).Window,
+            Series = page.Selected!.Statistic.Anchor
+        }, CancellationToken.None);
+        page.ChooseCharts(page.Measures.Take(2));
+        var loading = page.Pending;
+        page.Select(page.Rows.Single(row => row.Statistic.Pid == 9));
+        delayed.SetResult(reply);
+        await loading;
+        await Assert.That(page.Selected!.Statistic.Pid).IsEqualTo(9);
+        await Assert.That(page.Charts.Length).IsEqualTo(2);
+        await Assert.That(page.Charts.All(chart => chart.Series.Values[1] == null)).IsTrue();
     }
 
     [Test]
