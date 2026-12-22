@@ -1,10 +1,11 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using KeepPC.Core;
 using Microsoft.Win32.SafeHandles;
 
 namespace KeepPC.Windows;
 
-internal sealed class DeviceInventory : IDisposable
+internal sealed class DeviceInventory(ISamplerObserver? observer = null) : IDisposable
 {
     private readonly Dictionary<string, (string? Media, string? Bus, long? Capacity)> _disks = [];
     private readonly Dictionary<string, GraphicsAdapter> _graphics = [];
@@ -65,7 +66,10 @@ internal sealed class DeviceInventory : IDisposable
                 adapter = new GraphicsAdapter(g.Id);
                 _graphics.Add(g.Id, adapter);
             }
-            return adapter.Describe(g);
+            long start = observer == null ? 0 : Stopwatch.GetTimestamp();
+            var result = adapter.Describe(g);
+            observer?.GraphicsAdapter(Stopwatch.GetElapsedTime(start));
+            return result;
         }).ToArray());
     }
 
@@ -94,10 +98,32 @@ internal sealed class DeviceInventory : IDisposable
     private (double? Value, double? Limit) ReadTemperature(string name)
     {
         if (!uint.TryParse(name.Split(' ')[0], out var number)) return default;
-        using var handle = CreateFileW($@"\\.\PhysicalDrive{number}", 0, FileShare.ReadWrite, 0, FileMode.Open, 0, 0);
-        if (handle.IsInvalid || !DeviceIoControl(handle, 0x2D1400, [52, 0, 0], 12, _temperature,
-            _temperature.Length, out uint size, 0) || size > _temperature.Length) return default;
-        return ReadSensor(_temperature.AsSpan(0, (int)size));
+        long start = observer == null ? 0 : Stopwatch.GetTimestamp();
+        var handle = CreateFileW($@"\\.\PhysicalDrive{number}", 0, FileShare.ReadWrite, 0, FileMode.Open, 0, 0);
+        int error = observer != null && handle.IsInvalid ? Marshal.GetLastPInvokeError() : 0;
+        long opened = observer == null ? 0 : Stopwatch.GetTimestamp();
+        double? query = null;
+        (double? Value, double? Limit) result = default;
+        try
+        {
+            if (handle.IsInvalid) return default;
+            bool success = DeviceIoControl(handle, 0x2D1400, [52, 0, 0], 12, _temperature,
+                _temperature.Length, out uint size, 0);
+            if (observer != null)
+            {
+                if (!success) error = Marshal.GetLastPInvokeError();
+                query = Stopwatch.GetElapsedTime(opened).TotalMilliseconds;
+            }
+            if (success && size <= _temperature.Length) result = ReadSensor(_temperature.AsSpan(0, (int)size));
+            return result;
+        }
+        finally
+        {
+            long closing = observer == null ? 0 : Stopwatch.GetTimestamp();
+            handle.Dispose();
+            observer?.DiskTemperature(new(number, Stopwatch.GetElapsedTime(start, opened).TotalMilliseconds,
+                query, query.HasValue ? Stopwatch.GetElapsedTime(closing).TotalMilliseconds : null, error, result.Value.HasValue));
+        }
     }
 
     internal static (double? Value, double? Limit) ReadSensor(ReadOnlySpan<byte> data)
@@ -138,11 +164,11 @@ internal sealed class DeviceInventory : IDisposable
         return (media, bus, capacity);
     }
 
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
     private static extern SafeFileHandle CreateFileW(string path, uint access, FileShare share, nint security,
         FileMode mode, uint flags, nint template);
 
-    [DllImport("kernel32.dll")]
+    [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool DeviceIoControl(SafeFileHandle device, uint code, uint[] query, int inputSize,
         [Out] byte[] buffer, int size, out uint returned, nint overlapped);
 }

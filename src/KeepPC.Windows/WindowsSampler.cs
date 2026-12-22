@@ -45,12 +45,12 @@ public static class WindowsSampler
     }
 
     internal static IEnumerable<LiveSample> Observe(TimeSpan period, CancellationToken token, string kind,
-        Action<SamplerStage>? begin = null)
+        ISamplerObserver? observer = null)
     {
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(period, TimeSpan.Zero);
         token.ThrowIfCancellationRequested();
         var cores = Environment.ProcessorCount;
-        using var inventory = new DeviceInventory();
+        using var inventory = new DeviceInventory(observer);
         using var pdh = new PdhSampler();
         AddCounters(pdh);
 
@@ -70,17 +70,17 @@ public static class WindowsSampler
                 yield break;
             }
 
-            begin?.Invoke(SamplerStage.Counters);
+            observer?.Begin(SamplerStage.Counters);
             pdh.Collect();
             var captured = DateTimeOffset.UtcNow;
-            begin?.Invoke(SamplerStage.NetworkEvents);
+            observer?.Begin(SamplerStage.NetworkEvents);
             var (timestamp, source, events) = capture.Cut(token);
-            begin?.Invoke(SamplerStage.ProcessSnapshot);
-            ProcessAccounting.Read(ref buffer, previous, current);
-            begin?.Invoke(SamplerStage.Devices);
+            observer?.Begin(SamplerStage.ProcessSnapshot);
+            ProcessAccounting.Read(ref buffer, previous, current, observer);
+            observer?.Begin(SamplerStage.Devices);
             var sample = BuildSample(inventory, pdh, cores, previous, current, captured,
-                Stopwatch.GetElapsedTime(previousTime, timestamp), traffic, source, events, begin);
-            begin?.Invoke(SamplerStage.None);
+                Stopwatch.GetElapsedTime(previousTime, timestamp), traffic, source, events, observer);
+            observer?.Begin(SamplerStage.None);
             if (token.IsCancellationRequested)
             {
                 yield break;
@@ -94,7 +94,7 @@ public static class WindowsSampler
 
     private static LiveSample BuildSample(DeviceInventory inventory, PdhSampler pdh, int cores, Dictionary<int, ProcessSnapshot> t1,
         Dictionary<int, ProcessSnapshot> t2, DateTimeOffset captured, TimeSpan elapsed, ProcessTraffic traffic,
-        NetworkSource source, NetworkEvents events, Action<SamplerStage>? begin)
+        NetworkSource source, NetworkEvents events, ISamplerObserver? observer)
     {
 
         Dictionary<int, ProcessActivity> activities = new(t2.Count);
@@ -103,7 +103,7 @@ public static class WindowsSampler
         var devices = inventory.Describe(DeviceActivity.FromCounters(pdh.ReadArray("net_rx"), pdh.ReadArray("net_tx"),
             engines, pdh.ReadArray("gpu_memory")));
         var shared = pdh.ReadArray("gpu_shared");
-        begin?.Invoke(SamplerStage.Traffic);
+        observer?.Begin(SamplerStage.Traffic);
         devices = devices with
         {
             Traffic = traffic.Update(source, events, elapsed.TotalSeconds, t1, t2, inventory.Network.Owners),
@@ -112,9 +112,9 @@ public static class WindowsSampler
                 SharedMb = shared.TryGetValue(g.Id, out double bytes) ? Math.Round(bytes / Mb, 1) : null
             }).ToArray()
         };
-        begin?.Invoke(SamplerStage.Graphics);
+        observer?.Begin(SamplerStage.Graphics);
         var gpu = ProcessGpu.Read(engines, devices);
-        begin?.Invoke(SamplerStage.Processes);
+        observer?.Begin(SamplerStage.Processes);
         var liveProcs = new List<ProcessLiveEntry>(t2.Count);
         double decay = Math.Exp(-elapsed.TotalSeconds / 120);
         foreach (int pid in t2.Keys)
@@ -141,7 +141,7 @@ public static class WindowsSampler
                 gpu.GetValueOrDefault(pid), before.Published));
         }
 
-        begin?.Invoke(SamplerStage.Memory);
+        observer?.Begin(SamplerStage.Memory);
         var memStatus = Win32.GetMemoryStatus();
         var totalRam = memStatus.TotalPhys / Gb;
         var freeRam = memStatus.AvailPhys / Gb;
@@ -159,8 +159,10 @@ public static class WindowsSampler
             Diagnostics.Round(pdh.ReadScalar("pool_nonpaged") / Mb, 1),
             Diagnostics.Round(pdh.ReadScalar("cache") / Mb, 1));
 
-        begin?.Invoke(SamplerStage.Processor);
+        observer?.Begin(SamplerStage.Processor);
+        long start = observer == null ? 0 : Stopwatch.GetTimestamp();
         var temperature = CoreTemperature.Read();
+        observer?.ProcessorTemperature(Stopwatch.GetElapsedTime(start));
         var cpu = new CpuSummary(
             Diagnostics.Round(pdh.ReadScalar("cpu_time"), 1),
             Diagnostics.Round(pdh.ReadScalar("cpu_util"), 1),
@@ -176,7 +178,7 @@ public static class WindowsSampler
             Uptime = TimeSpan.FromMilliseconds(Environment.TickCount64)
         };
 
-        begin?.Invoke(SamplerStage.Disks);
+        observer?.Begin(SamplerStage.Disks);
         var diskRead = pdh.ReadArray("disk_read");
         var diskWrite = pdh.ReadArray("disk_write");
         var diskQueue = pdh.ReadArray("disk_queue");

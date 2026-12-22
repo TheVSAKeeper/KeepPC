@@ -22,7 +22,7 @@ public readonly record struct ProcessAccounting(long Created, ulong? Disk, ulong
             ? (Cycles - previous.Cycles) / seconds / 1e6 : null;
 
     internal static Dictionary<int, ProcessSnapshot> Read(ref byte[]? data, Dictionary<int, ProcessSnapshot>? previous,
-        Dictionary<int, ProcessSnapshot>? destination = null)
+        Dictionary<int, ProcessSnapshot>? destination = null, ISamplerObserver? observer = null)
     {
         if (RuntimeInformation.ProcessArchitecture != Architecture.X64) throw new PlatformNotSupportedException();
         const int Extended = 57;
@@ -31,9 +31,21 @@ public readonly record struct ProcessAccounting(long Created, ulong? Disk, ulong
             var pin = GCHandle.Alloc(data, GCHandleType.Pinned);
             try
             {
+                long start = observer == null ? 0 : Stopwatch.GetTimestamp();
                 int status = NtQuerySystemInformation(Extended, data, data?.Length ?? 0, out int used);
+                long read = Stopwatch.GetTimestamp();
                 if (status == 0)
-                    return Parse(data.AsSpan(0, used), pin.AddrOfPinnedObject(), Stopwatch.GetTimestamp(), previous, destination);
+                {
+                    var result = Parse(data.AsSpan(0, used), pin.AddrOfPinnedObject(), read, previous, destination);
+                    if (observer != null)
+                    {
+                        var parse = Stopwatch.GetElapsedTime(read);
+                        observer.ProcessQuery(Stopwatch.GetElapsedTime(start, read));
+                        observer.ProcessParse(used, parse);
+                    }
+                    return result;
+                }
+                observer?.ProcessQuery(Stopwatch.GetElapsedTime(start, read));
                 if (status != unchecked((int)0xc0000004) || used <= (data?.Length ?? 0))
                     throw new InvalidOperationException($"Не удалось получить список процессов Windows (0x{status:X8}).");
                 data = new byte[checked(used + used / 4)];

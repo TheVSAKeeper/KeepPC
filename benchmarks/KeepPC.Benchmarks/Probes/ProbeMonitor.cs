@@ -16,12 +16,12 @@ internal static class ProbeMonitor
         });
 
     internal static IEnumerable<LiveSample> Observe(TimeSpan period, CancellationToken token,
-        Action<SamplerStage>? begin = null)
+        ISamplerObserver? observer = null)
     {
         string kind = NewTraceKind();
         try
         {
-            foreach (var sample in WindowsSampler.Observe(period, token, kind, begin)) yield return sample;
+            foreach (var sample in WindowsSampler.Observe(period, token, kind, observer)) yield return sample;
         }
         finally { CheckReleased(kind); }
     }

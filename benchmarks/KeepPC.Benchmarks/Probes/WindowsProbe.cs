@@ -1,6 +1,5 @@
 using KeepPC.Core;
 using KeepPC.Monitor;
-using KeepPC.Windows;
 using static KeepPC.Benchmarks.Probes.ProbeRun;
 
 namespace KeepPC.Benchmarks.Probes;
@@ -9,36 +8,23 @@ internal static class WindowsProbe
 {
     internal static async Task RunAsync(ProbeRun run)
     {
-        var stages = Enum.GetValues<SamplerStage>().Where(stage => stage != SamplerStage.None)
-            .ToDictionary(stage => stage, _ => new List<double>());
+        var timings = new WindowsTimings();
         var packed = new List<double>();
         var sources = new Dictionary<NetworkSource, int>();
         var history = new ProcessHistory();
         var changes = new ProcessTransitions();
-        long rows = 0, gpuRows = 0, stageBytes = 0, packBytes = 0;
-        var current = SamplerStage.None;
-        ThreadTimer stageTimer = default;
-        void Begin(SamplerStage stage)
-        {
-            if (current != SamplerStage.None)
-            {
-                var cost = stageTimer.Read();
-                stageBytes += cost.ThreadBytes;
-                stages[current].Add(cost.ElapsedMs);
-            }
-            current = stage;
-            stageTimer = new();
-        }
+        long rows = 0, gpuRows = 0, packBytes = 0;
 
         await run.ObserveAsync("capture", () =>
         {
-            foreach (var sample in ProbeMonitor.Observe(MonitorFixture.Period, CancellationToken.None, Begin).Take(run.Seconds))
+            foreach (var sample in ProbeMonitor.Observe(MonitorFixture.Period, CancellationToken.None, timings).Take(run.Seconds))
             {
                 var timer = new ThreadTimer();
                 var batch = history.Pack(sample.Processes);
                 var cost = timer.Read();
                 packBytes += cost.ThreadBytes;
                 packed.Add(cost.ElapsedMs);
+                timings.Capture(sample);
                 CheckRows(sample.Processes, batch);
                 changes.Observe(sample.Processes, batch);
                 rows += batch.Count;
@@ -57,12 +43,10 @@ internal static class WindowsProbe
             }
             return Task.CompletedTask;
         });
-        Require(packed.Count == run.Seconds && stages.Values.All(t => t.Count == packed.Count),
-            "Не все этапы сбора были измерены.");
-        foreach (var (stage, times) in stages) run.Timings("stage-" + stage, times.ToArray());
+        timings.Save(run);
         run.Timings("pack", packed.ToArray());
         run.Record("transitions", changes);
-        run.Record("totals", new { Rows = rows, GpuRows = gpuRows, Sources = sources, StageBytes = stageBytes, PackBytes = packBytes });
+        run.Record("totals", new { Rows = rows, GpuRows = gpuRows, Sources = sources, timings.StageBytes, PackBytes = packBytes });
     }
 
     private static void CheckRows(IReadOnlyList<ProcessLiveEntry> entries, ProcessBatch batch)

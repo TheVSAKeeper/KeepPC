@@ -29,8 +29,10 @@ internal sealed class ProbeRun(string directory, int seconds, bool trace, bool t
         Record(name, new
         {
             Count = count,
+            MeanMs = milliseconds.Average(),
             MedianMs = (milliseconds[(count - 1) / 2] + milliseconds[count / 2]) / 2,
             P95Ms = milliseconds[(int)Math.Ceiling(count * 0.95) - 1],
+            P99Ms = milliseconds[(int)Math.Ceiling(count * 0.99) - 1],
             MaximumMs = milliseconds[^1]
         });
     }
