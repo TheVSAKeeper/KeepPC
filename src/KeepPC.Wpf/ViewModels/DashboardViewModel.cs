@@ -336,7 +336,9 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
 
     private void UpdateLeaders(HistoryPoint point, Metric metric)
     {
-        bool held = ReferenceEquals(_heldMetric, metric);
+        bool held = metric.Kind == ResourceKind.Network
+            ? _heldMetric is { Kind: ResourceKind.Network } network && network.Key == metric.Key
+            : ReferenceEquals(_heldMetric, metric);
         if (held && metric.Kind != ResourceKind.Network) return;
         if (!held) _heldMetric = null;
         LeaderTime = point.CapturedAtUtc;

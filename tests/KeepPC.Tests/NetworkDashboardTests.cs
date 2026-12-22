@@ -272,6 +272,31 @@ public sealed class NetworkDashboardTests
     }
 
     [Test]
+    public async Task HoverSurvivesTunnelRemovalUntilTheUserSelectsAnotherAdapter()
+    {
+        var report = Report(Guid.NewGuid(), 1, 2);
+        var first = Sample(report.Samples[0]);
+        var second = Sample(report.Samples[1]);
+        var leader = second.TopNetwork[0] with { Pid = 10, Name = "download", Traffic = new(800, 200) };
+        second = second with
+        {
+            Devices = second.Devices with { Network = [second.Devices.Network[0]] },
+            TopNetwork = [leader],
+            NetworkProcesses = [.. NetworkProcess.Measured([leader]), .. second.NetworkProcesses]
+        };
+        var page = new DashboardViewModel(new ClipboardDouble(), new());
+        page.Display(report with { Samples = [first], LastSequence = first.Sequence });
+        page.Selected = page.Rows.First(r => r.Metric.IsExternalNetwork);
+        page.HoldLeaders(true);
+        page.Display(report with { Samples = [second] });
+        await Assert.That(page.Selected!.Metric.IsExternalNetwork).IsTrue();
+        await Assert.That(page.Network!.Rows[0].Pid).IsEqualTo(8);
+        await Assert.That(page.Network.Rows[0].Speed).IsEqualTo(200d);
+        page.Selected = page.Rows.Single(r => r.Metric.AdapterName == "LAN");
+        await Assert.That(page.Network.Rows[0].Pid).IsEqualTo(10);
+    }
+
+    [Test]
     public async Task HoverCannotTransferTrafficOrPropertiesToAnotherLaunch()
     {
         var report = Report(Guid.NewGuid(), 1, 2);
