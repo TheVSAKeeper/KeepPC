@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using KeepPC.Core;
 using KeepPC.Monitor;
+using KeepPC.Wpf;
 using KeepPC.Wpf.ViewModels;
 using static KeepPC.Benchmarks.Probes.ProbeRun;
 
@@ -44,6 +45,51 @@ internal static class TableProbe
         page.Search = "";
         await CheckSelectionAsync(host, page, MonitorFixture.Processes(count), points, windows);
         await TableActions.RunAsync(host, null);
+        await CheckCellsAsync(host, page, MonitorFixture.Processes(count), points, windows);
+    }
+
+    private static async Task CheckCellsAsync(WindowHost host, ProcessesViewModel page, ProcessLiveEntry[] rows,
+        IReadOnlyList<HistoryPoint> points, IReadOnlySet<int> windows)
+    {
+        static TextBlock[] Values(ListBoxItem item) =>
+            Children<TextBlock>(item).Where(t => t.DataContext is ProcessCell).ToArray();
+
+        const string prefix = "example-command-";
+        var column = page.Columns.Single(c => c.Key == "Command");
+        var table = Children<ListBox>(host.Window).Single(list => list.ItemsSource == page.Rows);
+        var scroll = Children<ScrollViewer>(table).First();
+        var details = rows.ToDictionary(p => p.Pid, p => new ProcessDetail(null, null, prefix + p.Pid, null, null, null, null));
+        column.Visible = true;
+        page.Display(rows, points[0], windows, details);
+        scroll.ScrollToTop();
+        await host.SettleAsync();
+        var before = Children<ListBoxItem>(table).Where(item => item.IsVisible && item.DataContext is ProcessRow)
+            .ToDictionary(item => item, item => (((ProcessRow)item.DataContext).Instance, Values(item)));
+        scroll.PageDown();
+        await host.SettleAsync();
+        int recycled = 0, cells = 0, reused = 0;
+        foreach (var (item, (previous, values)) in before)
+        {
+            if (!item.IsVisible || item.DataContext is not ProcessRow row || row.Instance == previous) continue;
+            var current = Values(item);
+            Require(current.Length == row.Cells.Count && current.Zip(row.Cells).All(pair =>
+                pair.First.DataContext == pair.Second && pair.First.Text == pair.Second.Text &&
+                Equals(pair.First.ToolTip, pair.Second.Text)), "После прокрутки остались данные прежнего процесса.");
+            Require(current.Single(t => t.DataContext is ProcessCell { Key: "Command" }).Text == prefix + row.Pid,
+                "Команда не соответствует PID строки.");
+            recycled++;
+            cells += current.Length;
+            reused += current.Count(values.Contains);
+        }
+        Require(recycled > 0, "После прокрутки не использована повторно ни одна строка.");
+        host.Run.Record("recycling", new { Rows = recycled, Cells = cells, ReusedCells = reused });
+
+        column.Visible = false;
+        page.Display(rows, points[1], windows);
+        await host.SettleAsync();
+        Require(!Children<TextBlock>(table).Any(t => t.Text.StartsWith(prefix, StringComparison.Ordinal) ||
+            t.ToolTip is string tip && tip.StartsWith(prefix, StringComparison.Ordinal)),
+            "В таблице осталась команда из скрытого столбца.");
     }
 
     private static async Task CheckSelectionAsync(WindowHost host, ProcessesViewModel page, ProcessLiveEntry[] rows,
