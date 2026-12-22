@@ -1,5 +1,14 @@
 # What's new in KeepPC
 
+## 1.5.0
+
+- Compare CPU, memory, disk, and network charts on a shared timeline in process history. Open the chart picker and select the metrics you want. The charts update immediately.
+- Scale each chart to the process peak to see small changes. Adjust the chart height or arrange several charts in two columns.
+- Hover over the process list heading below the network chart to compare receive and send rates for physical adapters and all applications at the same sample. The application totals exclude VPNs and proxies to avoid counting the same traffic twice.
+- While you hover over the network list, processes stay in place and their rates update with the chart. The relay stays at the bottom of the short list even when fewer applications are active.
+- The network chart uses the full width. Its scale adjusts in steps, with the midpoint label drawn over the lines. Clicking the right edge of a long chart now selects the last visible sample.
+- The diagnostic tools can measure window memory use, process table responsiveness, and Windows polling times. You can compare several runs in a single report.
+
 ## 1.4.0
 
 - Open process history with the clock button. The summary includes every observed process instance, even after it exits. Select a peak time to see all processes present at that sample. In the terminal, use `keeppc history --processes`.
