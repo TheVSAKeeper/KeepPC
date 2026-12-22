@@ -52,6 +52,37 @@ try {
   }
   finally { $image.Dispose() }
   [IO.File]::Delete($picture)
+  $measure = Join-Path $PSScriptRoot 'measure-probe.ps1'
+  $summary = & $measure -ResultFile $after
+  if ($null -ne $summary.CommittedBytes -or $null -ne $summary.FullObjectBytes -or $summary.ManagedBytes.Median -ne 0) {
+    throw 'В старой записи пропущенные измерения смешаны с нулями.'
+  }
+  $sample.Results.timeline.ObservedFullCollections = 1
+  $sample | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $after
+  foreach ($i in 1,2) {
+    $points[$i].CommittedBytes = $i * 512KB
+    $points[$i].FullCollection = @{ Index = 4; HeapBytes = 300KB; FragmentedBytes = 20KB; ObjectBytes = 280KB }
+  }
+  $points | ForEach-Object { $_ | ConvertTo-Json -Compress } | Set-Content -LiteralPath $timeline
+  $summary = & $measure -ResultFile $after -SkipSeconds 1
+  if ($summary.Points -ne 2 -or $summary.FullObjectBytes.Count -ne 1 -or $summary.FullObjectBytes.First -ne 280KB -or
+      $null -ne $summary.FullFragmentedBytes.Change -or $summary.PrivateMinusCommittedBytes.Change -ne -512KB) {
+    throw 'Одна сборка учтена несколько раз или неверно рассчитана разность.'
+  }
+  $windows = @(& $measure -ResultFile $after -WindowSeconds 3599)
+  if ($windows.Count -ne 2 -or $null -ne $windows[0].CommittedChangeBytes -or
+      $windows[1].CommittedChangeBytes -ne 512KB -or $windows[1].Seconds -ne 3599) {
+    throw 'Изменение памяти рассчитано по неверным границам.'
+  }
+  $null = & $plot -ResultFile $after -Memory -OutputPath $picture
+  [IO.File]::Delete($picture)
+  $points[2].FullCollection.FragmentedBytes++
+  $points | ForEach-Object { $_ | ConvertTo-Json -Compress } | Set-Content -LiteralPath $timeline
+  $rejected = $false
+  try { $null = & $measure -ResultFile $after }
+  catch { if ($_.Exception.Message -notlike '*полной сборке*') { throw }; $rejected = $true }
+  if (!$rejected) { throw 'Приняты несовместимые размеры кучи.' }
+  $points[2].FullCollection.FragmentedBytes--
   $points[1].Remove('CpuMs')
   $points | ForEach-Object { $_ | ConvertTo-Json -Compress } | Set-Content -LiteralPath $timeline
   $missing = $false

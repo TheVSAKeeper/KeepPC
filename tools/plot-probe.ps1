@@ -1,35 +1,19 @@
 [CmdletBinding()]
 param(
   [Parameter(Mandatory)][string]$ResultFile,
-  [string]$OutputPath
+  [string]$OutputPath,
+  [switch]$Memory
 )
 
 $ErrorActionPreference = 'Stop'
-$file = Get-Item -LiteralPath $ResultFile
-$report = Get-Content -LiteralPath $file.FullName -Raw | ConvertFrom-Json -AsHashtable
-if (!$report.Context.Timeline -or $report.Status -cnotin 'passed','partial') {
-  throw 'Выберите result.json завершённой пробы с ключом -Timeline.'
+$recording = & (Join-Path $PSScriptRoot 'read-probe-timeline.ps1') -ResultFile $ResultFile
+$report = $recording.Report
+$rows = $recording.Rows
+if (!$OutputPath) {
+  $name = if ($Memory) { 'memory.png' } else { 'timeline.png' }
+  $OutputPath = Join-Path $recording.Directory $name
 }
-$inputPath = Join-Path $file.DirectoryName 'timeline.jsonl'
-if (!$OutputPath) { $OutputPath = Join-Path $file.DirectoryName 'timeline.png' }
 $target = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputPath)
-$rows = @(Get-Content -LiteralPath $inputPath | ConvertFrom-Json -AsHashtable)
-if ($rows.Count -lt 2 -or $rows.Count -ne $report.Results.timeline.Points) { throw 'Запись точек неполная.' }
-$fields = 'ElapsedSeconds','CpuMs','AllocatedBytes','WorkingSetBytes','PrivateBytes','ManagedBytes','Handles'
-$previous = $null
-foreach ($row in $rows) {
-  foreach ($field in $fields) {
-    $value = $row[$field]
-    if (($value -isnot [long] -and $value -isnot [double]) -or ![double]::IsFinite($value) -or $value -lt 0) {
-      throw "Нет показания $field."
-    }
-  }
-  if ($previous -and ($row.ElapsedSeconds -le $previous.ElapsedSeconds -or
-      $row.CpuMs -lt $previous.CpuMs -or $row.AllocatedBytes -lt $previous.AllocatedBytes)) {
-    throw 'Нарушена последовательность точек.'
-  }
-  $previous = $row
-}
 
 $duration = $rows[-1].ElapsedSeconds - $rows[0].ElapsedSeconds
 $left = 335
@@ -62,22 +46,29 @@ function Get-ProbeTime($Seconds) {
   return '{0}:{1:00}:{2:00}' -f [math]::Floor($span.TotalHours), $span.Minutes, $span.Seconds
 }
 
-function Write-ProbeSeries($Index, $Title, $Field, $Unit, $Divisor, $Color, [switch]$Rate) {
+function Write-ProbeSeries($Index, $Title, $Field, $Unit, $Divisor, $Color, [switch]$Rate, [switch]$Samples) {
   $top = 150 + $Index * 130
   $bottom = $top + 96
+  Write-ProbeText $Title 42 $top 19 $ink Bold
   $values = [double[]]::new($rows.Count)
+  $last = -1
   for ($i = [int]$Rate.IsPresent; $i -lt $rows.Count; $i++) {
     $v = $rows[$i][$Field]
+    if ($null -eq $v) { continue }
+    $last = $i
     if ($Rate) {
       $v = ($v - $rows[$i - 1][$Field]) / ($rows[$i].ElapsedSeconds - $rows[$i - 1].ElapsedSeconds)
     }
     $values[$i] = $v / $Divisor
   }
+  if ($last -lt 0) {
+    Write-ProbeText 'Нет замеров' 42 ($top+34) 22 $muted
+    return
+  }
   $peak = ($values | Measure-Object -Maximum).Maximum
   $scale = if ($peak -gt 0) { 96 / $peak } else { 0 }
-  $value = if ($Rate) { ($rows[-1][$Field] - $rows[0][$Field]) / $Divisor / $duration } else { $values[-1] }
-  $label = if ($Rate) { 'В среднем' } else { 'В конце' }
-  Write-ProbeText $Title 42 $top 19 $ink Bold
+  $value = if ($Rate) { ($rows[-1][$Field] - $rows[0][$Field]) / $Divisor / $duration } else { $values[$last] }
+  $label = if ($Rate) { 'В среднем' } elseif ($Samples -or $last -lt $rows.Count-1) { 'Последнее' } else { 'В конце' }
   Write-ProbeText ("{0:0.##} {1}" -f $value, $Unit) 40 ($top+25) 27 $Color Bold
   Write-ProbeText ("{0}   ·   Пик {1:0.##}" -f $label, $peak) 42 ($top+66) 16 $muted
   foreach ($y in $top, ($top+48), $bottom) { $draw.DrawLine($grid, $left, $y, ($left+$width), $y) }
@@ -88,18 +79,25 @@ function Write-ProbeSeries($Index, $Title, $Field, $Unit, $Divisor, $Color, [swi
   }
   $points = [Collections.Generic.List[Drawing.PointF]]::new()
   for ($i = [int]$Rate.IsPresent; $i -lt $rows.Count; $i++) {
+    if ($null -eq $rows[$i][$Field]) { continue }
     $y = $bottom - $values[$i] * $scale
     if ($Rate) { $points.Add([Drawing.PointF]::new($positions[$i-1], $y)) }
     $points.Add([Drawing.PointF]::new($positions[$i], $y))
   }
   $pen = [Drawing.Pen]::new([Drawing.ColorTranslator]::FromHtml($Color), 2.8)
   $pen.LineJoin = 'Round'
-  try { $draw.DrawLines($pen, $points.ToArray()) }
+  try {
+    if ($Samples -or $points.Count -eq 1) {
+      foreach ($p in $points) { $draw.DrawEllipse($pen, [single]($p.X-2), [single]($p.Y-2), [single]4, [single]4) }
+    }
+    else { $draw.DrawLines($pen, $points.ToArray()) }
+  }
   finally { $pen.Dispose() }
 }
 
 try {
-  Write-ProbeText 'KeepPC   /   Ресурсы процесса' 40 22 30 $ink Bold
+  $title = if ($Memory) { 'Память процесса' } else { 'Ресурсы процесса' }
+  Write-ProbeText "KeepPC   /   $title" 40 22 30 $ink Bold
   $notes = if ($report.Results.trace) { '   ·   С профилированием' }
   if ($report.Status -eq 'partial') { $notes += '   ·   Часть данных недоступна' }
   Write-ProbeText ("Проба {0}   ·   {1}   ·   Замеров {2}{3}" -f $report.Scenario,(Get-ProbeTime $duration),$rows.Count,$notes) 42 70 18 $muted
@@ -116,11 +114,19 @@ try {
     $draw.DrawLine($grid, [single]$x, 106, [single]$x, 896)
     Write-ProbeText $stages[$key] ($x+$length/2) 111 16 $muted Bold -Center
   }
-  Write-ProbeSeries 0 'Процессор' CpuMs 'мс/с' 1 '#1664B2' -Rate
+  if ($Memory) { Write-ProbeSeries 0 'Куча .NET' CommittedBytes 'МиБ' 1MB '#1664B2' }
+  else { Write-ProbeSeries 0 'Процессор' CpuMs 'мс/с' 1 '#1664B2' -Rate }
   Write-ProbeSeries 1 'Частная память' PrivateBytes 'МиБ' 1MB '#097659'
   Write-ProbeSeries 2 'Рабочий набор' WorkingSetBytes 'МиБ' 1MB '#157286'
-  Write-ProbeSeries 3 'Память .NET' ManagedBytes 'МиБ' 1MB '#6943B2'
-  Write-ProbeSeries 4 'Выделения .NET' AllocatedBytes 'МиБ/с' 1MB '#A6480B' -Rate
+  if ($Memory) {
+    Write-ProbeSeries 3 'Занято объектами' FullObjectBytes 'МиБ' 1MB '#6943B2' -Samples
+    Write-ProbeSeries 4 'Свободные промежутки' FullFragmentedBytes 'МиБ' 1MB '#A6480B' -Samples
+    Write-ProbeText 'Точки показывают состояние кучи после полных сборок мусора в момент первого чтения результата.' 42 928 17 $muted
+  }
+  else {
+    Write-ProbeSeries 3 'Память .NET' ManagedBytes 'МиБ' 1MB '#6943B2'
+    Write-ProbeSeries 4 'Выделения .NET' AllocatedBytes 'МиБ/с' 1MB '#A6480B' -Rate
+  }
   Write-ProbeSeries 5 'Дескрипторы' Handles '' 1 '#536881'
   Write-ProbeText 'Время от начала записи. У каждого графика своя шкала от нуля до пика.' 42 954 17 $muted
   $stream = [IO.File]::Open($target, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write)
