@@ -212,14 +212,10 @@ public sealed class TraceGraph : Control
     }
 
     private double CaptionSize => TryFindResource("Font.Size.Caption") is double size ? size : FontSize;
-    internal double PlotWidth => Detail && Series?.SpeedScale == true
-        ? ActualWidth - Math.Min(ActualWidth / 3, 5 * CaptionSize) : ActualWidth;
 
     internal (int Sample, int Processor) Hit(Point point, int last)
     {
-        double width = PlotWidth;
-        if (point.X > width && width < ActualWidth) return (-1, -1);
-        double x = point.X / Math.Max(1, width);
+        double x = point.X / Math.Max(1, ActualWidth);
         int processor = -1;
         if (Series is { Processors.Count: > 0 } graph)
         {
@@ -245,7 +241,7 @@ public sealed class TraceGraph : Control
         dc.DrawRectangle(Brushes.Transparent, null, new Rect(0, 0, w, h));
         if (graph.Processors.Count == 0)
         {
-            DrawPlot(dc, graph.Values, graph.Secondary, graph.Maximum, graph.Cursor, PlotWidth, h, gridLine, style, Detail, false);
+            DrawPlot(dc, graph.Values, graph.Secondary, graph.Maximum, graph.Cursor, w, h, gridLine, style, Detail, false);
             DrawHover(graph);
             dc.DrawDrawing(_hoverLayer);
             return;
@@ -345,7 +341,7 @@ public sealed class TraceGraph : Control
         var crosshair = new Pen((Brush)FindResource("Fg.Secondary"), 1) { DashStyle = DashStyles.Dot };
         if (hit.Processor < 0)
         {
-            DrawMarks(new Rect(0, 0, PlotWidth, ActualHeight), graph.Values, graph.Maximum, Detail, false);
+            DrawMarks(new Rect(RenderSize), graph.Values, graph.Maximum, Detail, false);
             return;
         }
         if (hit.Processor >= graph.Processors.Count) return;
@@ -394,19 +390,20 @@ public sealed class TraceGraph : Control
         }
     }
 
-    private void DrawSpeedMark(DrawingContext dc, double speed, double y, double width, double height)
+    private void DrawSpeedMark(DrawingContext dc, double speed, double width, double height)
     {
-        var brush = (Brush)FindResource("Fg.Secondary");
+        double y = height / 2;
+        var guide = new Pen((Brush)FindResource("Fg.Secondary"), 1) { DashStyle = DashStyles.Dot };
+        dc.DrawLine(guide, new(0, y), new(width, y));
         var (divisor, unit) = Metric.SpeedUnit(speed);
-        var text = new FormattedText($"{speed / divisor:0.#}\n{unit}", System.Globalization.CultureInfo.CurrentCulture,
+        var text = new FormattedText($"{speed / divisor:0.##} {unit}", System.Globalization.CultureInfo.CurrentCulture,
             FlowDirection.LeftToRight, new Typeface(FontFamily, FontStyle, FontWeights.SemiBold, FontStretch),
-            CaptionSize, brush, VisualTreeHelper.GetDpi(this).PixelsPerDip)
-        { TextAlignment = TextAlignment.Center };
-        double gutter = ActualWidth - width;
-        if (gutter < text.Width || height < text.Height) return;
-        dc.DrawLine(new Pen(brush, 1) { DashStyle = DashStyles.Dot }, new(0, y), new(width, y));
-        dc.DrawLine(new Pen(brush, 1), new(width, y), new(width + 4, y));
-        dc.DrawText(text, new(width + gutter / 2, Math.Clamp(y - text.Height / 2, 0, height - text.Height)));
+            CaptionSize, (Brush)FindResource("Fg.Primary"), VisualTreeHelper.GetDpi(this).PixelsPerDip);
+        var origin = new Point(width - text.Width - 8, y - text.Height - 2);
+        if (origin.X < 0 || origin.Y < 0) return;
+        var outline = new Pen((Brush)FindResource("Bg.Base"), 2.5) { LineJoin = PenLineJoin.Round };
+        dc.DrawGeometry(null, outline, text.BuildGeometry(origin));
+        dc.DrawText(text, origin);
     }
 
     private void DrawPlot(DrawingContext dc, IReadOnlyList<double?> values, IReadOnlyList<double?> secondaryValues,
@@ -427,8 +424,6 @@ public sealed class TraceGraph : Control
 
         double X(int i) => PlotX(i, values.Count, w);
         double Y(double value) => PlotY(value, maximum, h);
-        if (detail && !split && Series?.SpeedMark is double mark)
-            DrawSpeedMark(dc, mark, Y(mark), w, h);
         void Draw(IReadOnlyList<double?> series, PlotStyle plot)
         {
             for (int i = 0; i < series.Count;)
@@ -463,6 +458,8 @@ public sealed class TraceGraph : Control
         Draw(values, style);
         if (secondaryValues.Count != 0)
             Draw(secondaryValues, PlotStyle.Create((Brush)FindResource(Themes.ChartPalette.Send), style.Line.Thickness, true));
+        if (detail && !split && Series?.SpeedMark is double mark)
+            DrawSpeedMark(dc, mark, w, h);
         if (detail && cursor >= 0 && cursor < values.Count)
         {
             double x = X(cursor);

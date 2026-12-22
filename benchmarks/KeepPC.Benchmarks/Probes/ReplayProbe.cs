@@ -64,7 +64,8 @@ internal static class ReplayProbe
 
         page.Selected = resources.Single(r => r.Metric.Kind == ResourceKind.Network);
         page.Seek(37);
-        Require(page.Paused && page.ProcessesAt(page.Cursor)?.Window.First == 38 && page.Chart?.Values[37] == 27e6,
+        Require(page.Paused && page.ProcessesAt(page.Cursor)?.Window.First == 38 && page.Chart?.Values[37] == 62.5e6 &&
+            page.Chart.Maximum == 75e6 && page.Chart.SpeedMark == 37.5e6,
             "Потерян ранний пик сети.");
         page.ToggleRangeCommand.Execute(null);
         Require(!page.Paused && page.LastIndex == 60 && page.ProcessesAt(page.Cursor)?.Window.First == clock.Seconds,

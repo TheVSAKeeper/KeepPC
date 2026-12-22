@@ -155,42 +155,37 @@ public sealed class NetworkDashboardTests
     }
 
     [Test]
-    [Arguments(0d, null)]
-    [Arguments(100d, 50d)]
-    [Arguments(19100000d, 9600000d)]
-    [Arguments(378000d, 190000d)]
-    [Arguments(58286460d, 29000000d)]
-    public async Task NetworkMarkUsesTheFasterDirection(double speed, double? expected)
+    [Arguments(null, 1d, null)]
+    [Arguments(0d, 1d, null)]
+    [Arguments(100d, 100d, 50d)]
+    [Arguments(378000d, 400000d, 200000d)]
+    [Arguments(25000000d, 25000000d, 12500000d)]
+    [Arguments(50000000d, 50000000d, 25000000d)]
+    [Arguments(50000001d, 75000000d, 37500000d)]
+    [Arguments(62500000d, 75000000d, 37500000d)]
+    [Arguments(75000001d, 100000000d, 50000000d)]
+    [Arguments(100000001d, 150000000d, 75000000d)]
+    [Arguments(1250000000d, 1500000000d, 750000000d)]
+    public async Task NetworkScaleCoversTheFasterDirection(double? speed, double maximum, double? mark)
     {
         var sample = Report(Guid.NewGuid(), 1).Samples[0] with { Devices = new([new("LAN", speed / 2, speed, true)], []) };
         var row = new ResourceRow(Metric.Available(sample).Last(), "network", null);
         row.Update([sample]);
-        await Assert.That(row.Chart!.SpeedMark).IsEqualTo(expected);
-        await Assert.That(row.Plot([sample], row.Fields.Modes.Single(m => m.Key == "send"), 0, null).SpeedMark).IsEqualTo(expected);
+        var sent = row.Plot([sample], row.Fields.Modes.Single(m => m.Key == "send"), 0, null);
+        await Assert.That(row.Chart!.Maximum).IsEqualTo(maximum);
+        await Assert.That(row.Chart.SpeedMark).IsEqualTo(mark);
+        await Assert.That(sent.Maximum).IsEqualTo(maximum);
+        await Assert.That(sent.SpeedMark).IsEqualTo(mark);
     }
 
     [Test]
-    [Arguments(0, 29000000d)]
-    [Arguments(2, 29000000d)]
-    [Arguments(3, 38000d)]
-    [Arguments(4, 60000d)]
-    [Arguments(-1, 60000d)]
-    public async Task SpeedMarkFollowsThreeSamplesEndingAtTheCursorWithoutDroppingThePeak(int cursor, double expected)
+    public async Task NetworkMarkKeepsTheMiddleOfTheVisibleRangeAcrossGapsAndSelection()
     {
-        var series = new ChartSeries("Chart.Receive", [58286460, 76280, 20240, 43240, 41300],
-            [0, 0, 0, 0, 119210], 58286460, cursor)
-        { SpeedScale = true };
-        await Assert.That(series.SpeedMark).IsEqualTo(expected);
-        await Assert.That(series.Maximum).IsEqualTo(58286460d);
-    }
-
-    [Test]
-    public async Task SpeedMarkStaysWithinTheCurrentRunAndDistinguishesMissingData()
-    {
-        var series = new ChartSeries("Chart.Receive", [8000, null, 40, 10], [], 8000, -1) { SpeedScale = true };
-        await Assert.That(series.SpeedMark).IsEqualTo(20d);
-        await Assert.That((series with { Cursor = 1 }).SpeedMark).IsNull();
-        await Assert.That((series with { BreakBefore = i => i == 3 }).SpeedMark).IsEqualTo(5d);
+        var series = new ChartSeries("Chart.Receive", [62500000, null, 40, 10], [], 75000000, -1)
+        { SpeedScale = true, BreakBefore = i => i == 3 };
+        await Assert.That(series.SpeedMark).IsEqualTo(37500000d);
+        await Assert.That((series with { Cursor = 1 }).SpeedMark).IsEqualTo(37500000d);
+        await Assert.That((series with { Cursor = 0 }).SpeedMark).IsEqualTo(37500000d);
         await Assert.That((series with { SpeedScale = false }).SpeedMark).IsNull();
     }
 

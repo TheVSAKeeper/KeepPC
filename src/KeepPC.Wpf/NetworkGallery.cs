@@ -66,10 +66,9 @@ internal static class NetworkGallery
             }
             var graph = view.Graph;
             var size = graph.RenderSize;
-            double width = graph.PlotWidth;
-            if (width >= graph.ActualWidth || graph.Hit(new Point(width, 0), page.LastIndex).Sample != page.LastIndex ||
-                graph.Hit(new Point(graph.ActualWidth, 0), page.LastIndex).Sample != -1)
-                throw new InvalidOperationException("Поле подписи скорости изменило выбор замера.");
+            if (graph.Hit(new Point(size.Width, size.Height / 2), page.LastIndex).Sample != page.LastIndex ||
+                graph.Hit(new Point(size.Width / 2, size.Height / 2), page.LastIndex).Sample != (int)Math.Round(page.LastIndex / 2d))
+                throw new InvalidOperationException("Середина или правый край графика не соответствуют времени замера.");
 
             if (name == "network-rates" && network.HasAdditional)
             {
@@ -95,7 +94,7 @@ internal static class NetworkGallery
 
             void CheckSize()
             {
-                if (size != graph.RenderSize || width != graph.PlotWidth)
+                if (size != graph.RenderSize)
                     throw new InvalidOperationException($"При изменении списка график изменился с {size} до {graph.RenderSize}.");
                 double row = view.LeaderMeasure.ActualHeight;
                 double visible = view.LeaderList.ActualHeight / row;

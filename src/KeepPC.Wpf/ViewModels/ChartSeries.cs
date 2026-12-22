@@ -7,27 +7,19 @@ public sealed record ChartSeries(string BrushKey, IReadOnlyList<double?> Values,
 {
     internal double? Limit { get; init; }
     internal bool SpeedScale { get; init; }
-    internal double? SpeedMark
+    internal double? SpeedMark => SpeedScale ? Maximum / 2 : null;
+
+    internal static double SpeedMaximum(double? peak)
     {
-        get
+        if (peak is not (> 0 and < double.PositiveInfinity)) return 1;
+        double unit = Math.Pow(10, Math.Floor(Math.Log10(peak.Value)));
+        ReadOnlySpan<double> steps = [1, 1.5, 2, 2.5, 3, 4, 5, 7.5, 10];
+        foreach (double step in steps)
         {
-            if (!SpeedScale) return null;
-            int end = Cursor < 0 ? Values.Count - 1 : Cursor;
-            double peak = 0;
-            for (int i = end; i >= 0 && i > end - 3; i--)
-            {
-                var first = Values[i];
-                var second = i < Secondary.Count ? Secondary[i] : null;
-                if (first == null && second == null) break;
-                if (first is double a && double.IsFinite(a)) peak = Math.Max(peak, a);
-                if (second is double b && double.IsFinite(b)) peak = Math.Max(peak, b);
-                if (BreakBefore?.Invoke(i) == true) break;
-            }
-            if (peak < 0.2) return null;
-            double half = peak / 2;
-            double step = Math.Max(0.1, Math.Pow(10, Math.Floor(Math.Log10(half)) - 1));
-            return Math.Round(half / step, MidpointRounding.AwayFromZero) * step;
+            double maximum = step * unit;
+            if (maximum >= peak.Value && double.IsFinite(maximum)) return maximum;
         }
+        return peak.Value;
     }
 
     internal static double UpperBound(double? peak, double? limit)

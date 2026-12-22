@@ -74,10 +74,11 @@ public sealed partial class ResourceRow : ObservableObject
         var values = ChartValues.Project(points, mode.Read, previous?.Values);
         var limit = points.Length > 0 ? mode.Limit?.Invoke(points[cursor >= 0 ? cursor : points.Length - 1]) : null;
         var peak = values.Max();
+        double maximum = Metric.Send != null ? ChartSeries.SpeedMaximum(peak) : ChartSeries.UpperBound(peak, limit);
         return new(Metric.Send != null && mode.Read == Metric.Send ? Themes.ChartPalette.Send : Metric.BrushKey,
-            values, [], ChartSeries.UpperBound(peak, limit), cursor)
+            values, [], maximum, cursor)
         {
-            SpeedScale = Metric.Send != null,
+            SpeedScale = Metric.Send != null && peak > 0,
             Limit = limit is > 0 and < double.PositiveInfinity ? limit : null,
             Timestamp = i => points[i].CapturedAtUtc.LocalDateTime.ToString("HH:mm:ss"),
             BreakBefore = values.BreakBefore,
@@ -108,11 +109,11 @@ public sealed partial class ResourceRow : ObservableObject
         var values = ChartValues.Project(points, Metric.Read, Chart?.Values);
         var sent = Metric.Send == null ? null : ChartValues.Project(points, Metric.Send, Chart?.Secondary);
         double peak = sent == null ? 100 : Math.Max(values.Max() ?? 0, sent.Max() ?? 0);
-        double maximum = ChartSeries.UpperBound(peak, null);
+        double maximum = sent == null ? 100 : ChartSeries.SpeedMaximum(peak);
         Chart = new(Metric.BrushKey, values, sent is null ? [] : sent, maximum, -1)
         {
             Limit = sent == null ? 100 : null,
-            SpeedScale = sent != null,
+            SpeedScale = sent != null && peak > 0,
             Timestamp = i => points[i].CapturedAtUtc.LocalDateTime.ToString("HH:mm:ss"),
             BreakBefore = values.BreakBefore,
             Label = i => sent == null

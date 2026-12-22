@@ -341,7 +341,7 @@ internal sealed partial class ProcessHistoryViewModel(
         return new(measure, new ChartSeries(measure.Brush, values, [], ChartSeries.UpperBound(peak, report.UpperBound), Cursor)
         {
             Limit = report.UpperBound,
-            SpeedScale = measure.Network,
+            SpeedScale = measure.Network && peak > 0,
             Timestamp = i => times[i].CapturedAtUtc.LocalDateTime.ToString("dd.MM HH:mm:ss"),
             Label = i => measure.Format(values[i]),
             BreakBefore = i => i > 0 && times[i].SessionElapsed - times[i - 1].SessionElapsed > times[i].Elapsed * 1.5

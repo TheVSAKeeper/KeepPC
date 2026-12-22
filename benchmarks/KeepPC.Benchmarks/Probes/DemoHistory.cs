@@ -21,7 +21,12 @@ internal static class DemoHistory
     {
         double wave = 0.5 + 0.25 * Math.Sin(second / 4d) + 0.2 * Math.Cos(second / 7d);
         double busy = 15 + wave * 40;
-        double rx = second == 38 ? 27e6 : 12e6 * wave;
+        double rx = second switch
+        {
+            38 => 62.5e6,
+            > 38 and <= Length => 40e6 + 8e6 * Math.Sin(second / 1.5),
+            _ => 12e6 * wave
+        };
         double tx = 6e6 * (1 - wave);
         var rows = new ProcessLiveEntry[Names.Length];
         for (int i = 0; i < rows.Length; i++)

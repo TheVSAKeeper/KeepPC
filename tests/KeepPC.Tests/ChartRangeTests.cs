@@ -36,7 +36,7 @@ public sealed class ChartRangeTests
     [Arguments("disk0", "read", 12)]
     [Arguments("disk0", "temperature", 86)]
     [Arguments("netLAN", "receive", 100)]
-    [Arguments("netLAN", "sum", 340)]
+    [Arguments("netLAN", "sum", 400)]
     public async Task DetailAndMiniaturesAgree(string key, string field, int maximum)
     {
         var point = Point();
