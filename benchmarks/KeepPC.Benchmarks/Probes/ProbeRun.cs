@@ -14,6 +14,7 @@ internal sealed class ProbeRun(string directory, int seconds, bool trace, bool t
     internal int Seconds { get; } = seconds;
     internal bool Trace { get; } = trace;
     internal bool Timeline { get; } = timeline;
+    internal bool RunningWindow { get; set; }
     private volatile string? _activity;
     internal string? Activity => _activity;
     internal string Folder { get; } = directory;
@@ -92,7 +93,8 @@ internal sealed class ProbeRun(string directory, int seconds, bool trace, bool t
                 Architecture = RuntimeInformation.ProcessArchitecture.ToString(),
                 Seconds,
                 Trace,
-                Timeline
+                Timeline,
+                RunningWindow
             },
             Status = failure != null ? "failed" : _unavailable.Count == 0 ? "passed" : "partial",
             Unavailable = _unavailable,

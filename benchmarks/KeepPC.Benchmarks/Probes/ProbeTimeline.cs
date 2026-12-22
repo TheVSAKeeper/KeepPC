@@ -4,14 +4,60 @@ using System.Text.Json;
 
 namespace KeepPC.Benchmarks.Probes;
 
-internal static class ProbeTimeline
+internal sealed class ProbeTimeline(ProbeRun run, long initialIndex = 0) : IDisposable
 {
     internal readonly record struct Collection(long Index, long HeapBytes, long FragmentedBytes)
     {
         public long ObjectBytes => HeapBytes - FragmentedBytes;
     }
 
-    // Both kinds keep returning their last completed collection. Never count the same one twice.
+    internal readonly record struct Point(double ElapsedSeconds, double CpuMs, long AllocatedBytes, long PrivateBytes,
+        long WorkingSetBytes, int Handles, uint? GdiObjects, uint? UserObjects, long ManagedBytes, long? CommittedBytes,
+        Collection? FullCollection, string? Activity, int? Gen0 = null, int? Gen1 = null, int? Gen2 = null, double? PauseMs = null,
+        DateTime? AtUtc = null, double? SkewMs = null);
+
+    private readonly StreamWriter _output = new(run.FileName("timeline.jsonl")) { AutoFlush = true };
+    private int _points, _observed;
+    private double _previous = -1;
+    private long _peakPrivate, _peakWorkingSet;
+    private long? _firstCommitted, _lastCommitted;
+    private Collection? _firstFull, _lastFull;
+
+    internal void Write(Point point)
+    {
+        ProbeRun.Require(point.ElapsedSeconds > _previous, "Нарушена последовательность точек.");
+        _previous = point.ElapsedSeconds;
+        _points++;
+        _peakPrivate = Math.Max(_peakPrivate, point.PrivateBytes);
+        _peakWorkingSet = Math.Max(_peakWorkingSet, point.WorkingSetBytes);
+        _firstCommitted ??= point.CommittedBytes;
+        _lastCommitted = point.CommittedBytes;
+        // A collection stays current across samples. Count it once, excluding collections before this recording.
+        if (point.FullCollection is { } current && current.Index > (_lastFull?.Index ?? initialIndex))
+        {
+            _firstFull ??= current;
+            _lastFull = current;
+            _observed++;
+        }
+        _output.WriteLine(JsonSerializer.Serialize(point with { FullCollection = _lastFull }));
+    }
+
+    public void Dispose()
+    {
+        _output.Dispose();
+        run.Record("timeline", new
+        {
+            Points = _points,
+            PeakPrivateBytes = _peakPrivate,
+            PeakWorkingSetBytes = _peakWorkingSet,
+            FirstCommittedBytes = _firstCommitted,
+            LastCommittedBytes = _lastCommitted,
+            ObservedFullCollections = _observed,
+            FirstFull = _firstFull,
+            LastFull = _lastFull
+        });
+    }
+
     private static Collection? LatestFull()
     {
         var blocking = GC.GetGCMemoryInfo(GCKind.FullBlocking);
@@ -32,56 +78,21 @@ internal static class ProbeTimeline
 
     internal static async Task RecordAsync(ProbeRun run, Func<ProbeRun, Task> check)
     {
-        using var output = new StreamWriter(run.FileName("timeline.jsonl")) { AutoFlush = true };
+        using var output = new ProbeTimeline(run, LatestFull()?.Index ?? 0);
         using var process = Process.GetCurrentProcess();
         using var timer = new PeriodicTimer(MonitorFixture.Period);
         var elapsed = new ProcessTimer(process);
-        int points = 0;
-        long peakPrivate = 0, peakWorkingSet = 0;
-        long? firstCommitted = null, lastCommitted = null;
-        Collection? firstFull = null, lastFull = null;
-        long initialIndex = LatestFull()?.Index ?? 0;
-        int observed = 0;
-        double previous = 0;
 
         void Record()
         {
             var cost = elapsed.Read();
-            if (cost.ElapsedSeconds <= previous) return;
-            previous = cost.ElapsedSeconds;
-            points++;
-            peakPrivate = Math.Max(peakPrivate, cost.PrivateBytes);
-            peakWorkingSet = Math.Max(peakWorkingSet, process.WorkingSet64);
+            if (cost.ElapsedSeconds <= output._previous) return;
             var info = GC.GetGCMemoryInfo();
-            long? committed = info.Index == 0 ? null : info.TotalCommittedBytes;
-            firstCommitted ??= committed;
-            lastCommitted = committed;
-            Collection? full = LatestFull();
-            if (full is { } current && current.Index > (lastFull?.Index ?? initialIndex))
-            {
-                firstFull ??= current;
-                lastFull = current;
-                observed++;
-            }
-            output.WriteLine(JsonSerializer.Serialize(new
-            {
-                cost.ElapsedSeconds,
-                cost.CpuMs,
-                cost.AllocatedBytes,
-                cost.PrivateBytes,
-                WorkingSetBytes = process.WorkingSet64,
-                Handles = process.HandleCount,
-                GdiObjects = Resources(process, 0),
-                UserObjects = Resources(process, 1),
-                ManagedBytes = GC.GetTotalMemory(forceFullCollection: false),
-                CommittedBytes = committed,
-                FullCollection = lastFull,
-                Gen0 = GC.CollectionCount(0),
-                Gen1 = GC.CollectionCount(1),
-                Gen2 = GC.CollectionCount(2),
-                PauseMs = GC.GetTotalPauseDuration().TotalMilliseconds,
-                run.Activity
-            }));
+            output.Write(new(cost.ElapsedSeconds, cost.CpuMs, cost.AllocatedBytes, cost.PrivateBytes,
+                process.WorkingSet64, process.HandleCount, Resources(process, 0), Resources(process, 1),
+                GC.GetTotalMemory(forceFullCollection: false), info.Index == 0 ? null : info.TotalCommittedBytes,
+                LatestFull(), run.Activity, GC.CollectionCount(0), GC.CollectionCount(1), GC.CollectionCount(2),
+                GC.GetTotalPauseDuration().TotalMilliseconds, DateTime.UtcNow));
         }
 
         async Task PollAsync()
@@ -97,12 +108,6 @@ internal static class ProbeTimeline
             timer.Dispose();
             await polling;
             Record();
-            run.Record("timeline", new
-            {
-                Points = points, PeakPrivateBytes = peakPrivate, PeakWorkingSetBytes = peakWorkingSet,
-                FirstCommittedBytes = firstCommitted, LastCommittedBytes = lastCommitted,
-                ObservedFullCollections = observed, FirstFull = firstFull, LastFull = lastFull
-            });
         }
     }
 }

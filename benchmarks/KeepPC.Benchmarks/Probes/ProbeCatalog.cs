@@ -27,6 +27,7 @@ internal static class ProbeCatalog
         Window("replay", "Обновление монитора с десятью часами показаний", ReplayProbe.RunAsync),
         Window("table", "Обновление таблицы, прокрутка и выбор процесса", TableProbe.RunAsync),
         Window("desktop", "Окно со своим сборщиком во всех режимах", LiveWindowProbe.OwnerAsync),
+        Window("memory", "Память отдельного или выбранного окна KeepPC", LiveWindowProbe.MemoryAsync),
         Window("reader", "Второе окно и работа отдельного сборщика после его закрытия", LiveWindowProbe.ReaderAsync),
         Window("launch", "История завершённого процесса и переходы с графика", LaunchProbe.RunAsync)
     ];
@@ -39,6 +40,18 @@ internal static class ProbeCatalog
             return 0;
         }
 
+        int processId = 0;
+        if (args is [.. var prefix, "--process-id", var target])
+        {
+            if (prefix is not ["--probe", "memory", _, _, ..] || prefix.Contains("--trace") ||
+                !int.TryParse(target, out processId) || processId <= 0)
+            {
+                Console.Error.WriteLine("Укажите PID окна KeepPC только для memory без профиля пробы.");
+                return 2;
+            }
+            args = prefix;
+        }
+
         if (args is not ["--probe", var name, var directory, var duration, .. var extra] ||
             extra is not ([] or ["--trace"] or ["--timeline"] or ["--trace", "--timeline"]) ||
             Cases.FirstOrDefault(c => c.Name == name) is not { } scenario ||
@@ -48,9 +61,16 @@ internal static class ProbeCatalog
             return 2;
         }
 
-        var run = new ProbeRun(directory, seconds, extra.Contains("--trace"), extra.Contains("--timeline"));
+        var run = new ProbeRun(directory, seconds, extra.Contains("--trace"), name == "memory" || extra.Contains("--timeline"));
         try
         {
+            if (processId != 0)
+            {
+                run.RunningWindow = true;
+                await DesktopMemoryProbe.RunAsync(run, processId);
+                run.Save(name, null);
+                return 0;
+            }
             // Child profiles and extraction directories belong to this invocation.
             string scratch = Directory.CreateDirectory(run.FileName("scratch")).FullName;
             Environment.SetEnvironmentVariable("TEMP", scratch);

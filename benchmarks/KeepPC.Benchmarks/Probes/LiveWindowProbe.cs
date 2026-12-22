@@ -8,6 +8,14 @@ internal static class LiveWindowProbe
 {
     internal static Task OwnerAsync(WindowHost host) => ObserveAsync(host, owner: true);
 
+    internal static async Task MemoryAsync(WindowHost host)
+    {
+        var first = await host.StartAsync(owner: true);
+        Require(host.Shell.NavigateByKey("monitor"), "Страница монитора недоступна.");
+        await host.SettleAsync();
+        await ObserveModeAsync(host, first, "monitor", owner: true);
+    }
+
     internal static async Task ReaderAsync(WindowHost host)
     {
         await using var collector = new ProbeWorker(host.Id);
@@ -29,31 +37,36 @@ internal static class LiveWindowProbe
     private static async Task ObserveAsync(WindowHost host, bool owner)
     {
         var first = await host.StartAsync(owner);
-        var page = host.Shell.Dashboard;
         foreach (var mode in new[] { "monitor", "processes", "minimized", "settings" })
         {
             host.Window.WindowState = mode == "minimized" ? WindowState.Minimized : WindowState.Normal;
             if (mode != "minimized") Require(host.Shell.NavigateByKey(mode), "Страница недоступна.");
             await host.SettleAsync();
-            await host.NextAsync(page.LastSequence);
-            var before = await host.ReadAsync();
-            long start = page.LastSequence;
-            await host.Run.ObserveAsync(mode, async () =>
-            {
-                await Task.Delay(TimeSpan.FromSeconds(host.Run.Seconds));
-                await host.NextAsync(start);
-            });
-            var after = await host.ReadAsync();
-            Require(host.Collecting == owner && page.Report?.SessionId == first.SessionId &&
-                before.SessionId == first.SessionId && after.SessionId == first.SessionId &&
-                after.LastSequence > before.LastSequence && page.LastSequence > start, "Окно не получило следующий замер.");
-            host.Run.Record(mode + "-samples", new
-            {
-                WindowFrom = start,
-                WindowTo = page.LastSequence,
-                CollectorFrom = before.LastSequence,
-                CollectorTo = after.LastSequence
-            });
+            await ObserveModeAsync(host, first, mode, owner);
         }
+    }
+
+    private static async Task ObserveModeAsync(WindowHost host, HistoryReport first, string mode, bool owner)
+    {
+        var page = host.Shell.Dashboard;
+        await host.NextAsync(page.LastSequence);
+        var before = await host.ReadAsync();
+        long start = page.LastSequence;
+        await host.Run.ObserveAsync(mode, async () =>
+        {
+            await Task.Delay(TimeSpan.FromSeconds(host.Run.Seconds));
+            await host.NextAsync(start);
+        });
+        var after = await host.ReadAsync();
+        Require(host.Collecting == owner && page.Report?.SessionId == first.SessionId &&
+            before.SessionId == first.SessionId && after.SessionId == first.SessionId &&
+            after.LastSequence > before.LastSequence && page.LastSequence > start, "Окно не получило следующий замер.");
+        host.Run.Record(mode + "-samples", new
+        {
+            WindowFrom = start,
+            WindowTo = page.LastSequence,
+            CollectorFrom = before.LastSequence,
+            CollectorTo = after.LastSequence
+        });
     }
 }

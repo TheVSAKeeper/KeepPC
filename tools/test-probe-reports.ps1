@@ -13,7 +13,17 @@ $before = Join-Path $directory.FullName 'before.json'
 $after = Join-Path $directory.FullName 'after.json'
 $timeline = Join-Path $directory.FullName 'timeline.jsonl'
 $picture = Join-Path $directory.FullName 'timeline.png'
+$failed = Join-Path $directory.FullName 'result.json'
 try {
+  $PSNativeCommandUseErrorActionPreference = $false
+  # Never attach to the test host or accept a PID with another scenario.
+  & $runner --probe memory $directory.FullName 1 --process-id $PID 2>$null
+  if ($LASTEXITCODE -ne 1 -or (Get-Content -LiteralPath $failed -Raw | ConvertFrom-Json).Status -ne 'failed' -or
+      (Test-Path -LiteralPath $timeline)) { throw 'Принят посторонний процесс.' }
+  & $runner --probe table $directory.FullName 1 --process-id $PID 2>$null
+  if ($LASTEXITCODE -ne 2) { throw 'Номер процесса применён к другому сценарию.' }
+  & $runner --probe memory $directory.FullName 1 --trace --process-id $PID 2>$null
+  if ($LASTEXITCODE -ne 2) { throw 'Смешаны измерения разных процессов.' }
   $sample = @{
     Scenario = $cases[0].Name
     Context = @{ Seconds = 1; Trace = $false; Runtime = '.NET'; Architecture = 'X64' }
@@ -34,6 +44,12 @@ try {
   $null = & $compare -Before $before -After $after -WarningVariable notices -WarningAction SilentlyContinue
   if ($notices.Count -ne 1 -or $notices[0].Message -notlike '*Timeline*') {
     throw 'Сравнение не предупредило о разных режимах записи.'
+  }
+  $sample.Context.RunningWindow = $true
+  $sample | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $after
+  $null = & $compare -Before $before -After $after -WarningVariable notices -WarningAction SilentlyContinue
+  if ($notices.Count -ne 2 -or $notices[1].Message -notlike '*RunningWindow*') {
+    throw 'Сравнение не предупредило о разных источниках данных.'
   }
   $plot = Join-Path $PSScriptRoot 'plot-probe.ps1'
   $sample.Results.timeline = @{ Points = 3 }
@@ -96,6 +112,7 @@ try {
   throw 'Сравнение разных сценариев должно завершаться ошибкой.'
 }
 finally {
+  [IO.File]::Delete($failed)
   [IO.File]::Delete($before)
   [IO.File]::Delete($after)
   [IO.File]::Delete($picture)

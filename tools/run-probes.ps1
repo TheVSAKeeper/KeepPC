@@ -2,6 +2,7 @@
 param(
   [ValidateNotNullOrEmpty()][string[]]$Probe = @('history'),
   [ValidateRange(1, [int]::MaxValue)][int]$Seconds = 30,
+  [ValidateRange(1, [int]::MaxValue)][int]$ProcessId,
   [switch]$Trace,
   [switch]$Timeline,
   [switch]$List
@@ -26,6 +27,9 @@ try {
   if ($List) { $cases; return }
 
   $requested = @($Probe -split ',' | ForEach-Object { $_.Trim() })
+  if ($ProcessId -and ($requested.Count -ne 1 -or $requested[0] -ne 'memory' -or $Trace)) {
+    throw 'Укажите -ProcessId только при запуске memory без ключа -Trace.'
+  }
   foreach ($name in $requested) {
     if ($name -ne 'all' -and $cases.Name -notcontains $name) { throw "Нет проверки «$name». Список доступен по ключу -List." }
   }
@@ -33,6 +37,7 @@ try {
   $extra = @(
     if ($Trace) { '--trace' }
     if ($Timeline) { '--timeline' }
+    if ($ProcessId) { '--process-id'; $ProcessId }
   )
 
   $id = (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + [guid]::NewGuid().ToString('N').Substring(0, 8)
