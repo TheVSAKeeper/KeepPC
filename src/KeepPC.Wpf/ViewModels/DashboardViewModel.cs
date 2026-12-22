@@ -150,6 +150,7 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
     private readonly RankingRows<Leader> _leaders = [];
     public IReadOnlyList<Leader> Leaders => _leaders;
     [ObservableProperty] private NetworkBreakdown? _network;
+    public NetworkComparison? TrafficComparison => Network != null && Point is { } point ? NetworkComparison.From(point) : null;
     [ObservableProperty] private ChartSeries? _chart;
     [ObservableProperty] private string _description = "";
     [ObservableProperty] private string _sampleHint = "";
@@ -419,6 +420,7 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
         UpdateCards();
         Hover(null);
         UpdateLeaders(point, metric);
+        OnPropertyChanged(nameof(TrafficComparison));
         var hint = Chart.Processors.Count > 0 ? "Наведите на график, чтобы увидеть номер ЦП и нагрузку. Нажмите для паузы." :
             metric.Send != null && mode.Overview ? "Сплошная линия показывает приём, пунктирная – отправку." :
             "Выберите точку на графике для просмотра процессов.";

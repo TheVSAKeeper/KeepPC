@@ -3,9 +3,42 @@
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  xmlns:ks="https://schemas.keepshell.dev/wpf"
  xmlns:local="clr-namespace:KeepPC.Wpf"
+ xmlns:vm="clr-namespace:KeepPC.Wpf.ViewModels"
  xmlns:views="clr-namespace:KeepPC.Wpf.Views"
  Foreground="{DynamicResource Fg.Primary}">
  <UserControl.Resources>
+  <DataTemplate DataType="{x:Type vm:NetworkComparison}">
+   <StackPanel Margin="0,0,0,8">
+    <Grid Typography.NumeralAlignment="Tabular">
+     <Grid.ColumnDefinitions>
+      <ColumnDefinition Width="*"/>
+      <ColumnDefinition Width="Auto"/>
+      <ColumnDefinition Width="Auto"/>
+     </Grid.ColumnDefinitions>
+     <Grid.RowDefinitions>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="Auto"/>
+     </Grid.RowDefinitions>
+     <TextBlock FontWeight="SemiBold" Text="Процессы ПК" TextWrapping="Wrap" Margin="0,0,0,4"/>
+     <TextBlock Grid.Column="1" FontWeight="SemiBold" Text="Приём" HorizontalAlignment="Right"/>
+     <TextBlock Grid.Column="2" FontWeight="SemiBold" Text="Отправка" HorizontalAlignment="Right"/>
+     <TextBlock Grid.Row="1" Text="Физические адаптеры" TextWrapping="Wrap"/>
+     <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding PhysicalReceive}" Margin="12,0,0,0" HorizontalAlignment="Right"/>
+     <TextBlock Grid.Row="1" Grid.Column="2" Text="{Binding PhysicalSend}" Margin="12,0,0,0" HorizontalAlignment="Right"/>
+     <TextBlock Grid.Row="2" Text="Приложения без посредников" TextWrapping="Wrap"/>
+     <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding ApplicationsReceive}" Margin="12,0,0,0" HorizontalAlignment="Right"/>
+     <TextBlock Grid.Row="2" Grid.Column="2" Text="{Binding ApplicationsSend}" Margin="12,0,0,0" HorizontalAlignment="Right"/>
+    </Grid>
+    <TextBlock Text="{Binding Notice}" TextWrapping="Wrap">
+     <TextBlock.Style>
+      <Style TargetType="TextBlock">
+       <Style.Triggers><DataTrigger Binding="{Binding Notice}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers>
+      </Style>
+     </TextBlock.Style>
+    </TextBlock>
+   </StackPanel>
+  </DataTemplate>
   <local:ResourceHeight x:Key="ResourceHeight"/>
   <local:MiniWidth x:Key="MiniWidth"/>
   <views:CpuGridTintModeConverter x:Key="AvailableCpuGridTintMode"/>
@@ -380,8 +413,11 @@
       <Border.ContextMenu><ContextMenu Opened="OpenLeaders"/></Border.ContextMenu>
       <Grid x:Name="LeaderHeading" Background="Transparent" SizeChanged="FitLeaderHeading" ToolTipService.IsEnabled="{Binding DataContext.Preferences.ShowHints, RelativeSource={RelativeSource AncestorType=Window}}">
        <Grid.ToolTip>
-        <ToolTip MaxWidth="360" DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
-         <TextBlock Text="{Binding SampleHint}" TextWrapping="Wrap"/>
+         <ToolTip MaxWidth="420" DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
+          <StackPanel>
+           <ContentPresenter Content="{Binding TrafficComparison}"/>
+           <TextBlock Text="{Binding SampleHint}" TextWrapping="Wrap"/>
+          </StackPanel>
         </ToolTip>
        </Grid.ToolTip>
        <Grid.ColumnDefinitions>
@@ -404,7 +440,7 @@
         <ks:VectorIcon x:Name="ReceiveColumn" DockPanel.Dock="Right" Kind="ArrowDown" Width="16" Height="16" Margin="4,0,0,0" VerticalAlignment="Center"
                        Visibility="{Binding Network.HasDirections, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}"
                        Foreground="{DynamicResource Chart.Receive}" AutomationProperties.Name="Приём" ToolTip="Приём"/>
-        <ks:VectorIcon Kind="ListOrdered" Width="16" Height="16" Margin="0,0,6,0" VerticalAlignment="Center" ToolTip="Процессы ПК" AutomationProperties.Name="Процессы ПК"
+        <ks:VectorIcon Kind="ListOrdered" Width="16" Height="16" Margin="0,0,6,0" VerticalAlignment="Center" AutomationProperties.Name="Процессы ПК"
                        Visibility="{Binding NarrowLeaders, ElementName=DashboardPage, Converter={StaticResource BoolToVisibility}}"/>
         <TextBlock Text="Процессы ПК" Margin="0,0,10,0" VerticalAlignment="Center" FontSize="{DynamicResource Font.Size.L}" FontWeight="SemiBold">
          <TextBlock.Style>

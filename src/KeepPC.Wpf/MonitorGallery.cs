@@ -85,6 +85,7 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
                 break;
             case "hover":
             case "network":
+            case "traffic-hint":
             case "network-leaders":
             case "network-rates":
             case "network-compact":
@@ -269,7 +270,7 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
                 foreach (var card in cards) dashboard.SetCard(card.Field, card.Visible);
             }
         }
-        if (item.Name == "sample-hint")
+        if (item.Name is "sample-hint" or "traffic-hint")
         {
             var button = ViewCapture.Find(window, "LeaderHeading") ?? throw new InvalidOperationException("LeaderHeading");
             var tip = (System.Windows.Controls.ToolTip)button.ToolTip;

@@ -18,23 +18,13 @@ internal static class NetworkGallery
             int middle = (report.Samples.Count - 1) / 2;
             return report with
             {
-                Samples = report.Samples.Select((p, index) => p with
-                {
-                    TopNetwork = p.TopNetwork.Take(index == middle - 1 ? 0 : index == middle + 1 ? 2 : 1).ToArray(),
-                    NetworkProcesses = p.NetworkProcesses.Where(process => process.Traffic?.IsRelay == true).Take(1).ToArray(),
-                    Devices = p.Devices with { Traffic = new(NetworkSource.Events, null) }
-                }).ToArray()
+                Samples = report.Samples.Select((p, index) =>
+                    ShortList(p, index == middle - 1 ? 0 : index == middle + 1 ? 2 : 1, true)).ToArray()
             };
         }
         if (name != "network-limited" || report.Samples.Count < 4) return report;
         var samples = report.Samples.ToArray();
-        var single = samples[^2];
-        samples[^2] = single with
-        {
-            TopNetwork = single.TopNetwork.Take(1).ToArray(),
-            NetworkProcesses = [],
-            Devices = single.Devices with { Traffic = new(NetworkSource.Events, null) }
-        };
+        samples[^2] = ShortList(samples[^2], 1, false);
         var limited = samples[^1];
         samples[^1] = limited with
         {
@@ -43,6 +33,18 @@ internal static class NetworkGallery
             Devices = limited.Devices with { Traffic = new(NetworkSource.AdministratorRequired, null) }
         };
         return report with { Samples = samples };
+    }
+
+    private static HistoryPoint ShortList(HistoryPoint point, int count, bool relay)
+    {
+        var apps = point.TopNetwork.Take(count).ToArray();
+        var processes = NetworkProcess.Measured(apps);
+        if (relay) processes = [.. processes, .. point.NetworkProcesses.Where(p => p.Traffic?.IsRelay == true).Take(1)];
+        return point with
+        {
+            TopNetwork = apps, NetworkProcesses = processes,
+            Devices = point.Devices with { Traffic = new(NetworkSource.Events, null) }
+        };
     }
 
     internal static async Task<GalleryShot> CaptureAsync(Window window, GalleryContext context, string name, MonitorShellViewModel shell)

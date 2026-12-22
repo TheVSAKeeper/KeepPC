@@ -118,6 +118,63 @@ public sealed class NetworkDashboardTests
     }
 
     [Test]
+    public async Task ComparisonFollowsTheCursorAndCountsAllApplicationsOnceRegardlessOfTheList()
+    {
+        var report = Report(Guid.NewGuid(), 1, 2);
+        var first = Sample(report.Samples[0]);
+        var second = Sample(report.Samples[1]);
+        var proxy = new NetworkProcess(17, "proxy", DateTimeOffset.UnixEpoch, 350, new(250, 100, NetworkRole.ManualRelay));
+        second = second with { NetworkProcesses = [.. second.NetworkProcesses, proxy] };
+        var page = new DashboardViewModel(new ClipboardDouble(), new());
+        page.SetLeaderCount(1);
+        page.Display(report with { Samples = [first, second] });
+        await Assert.That(page.TrafficComparison).IsNull();
+        page.Selected = page.Rows.First(r => r.Metric.IsExternalNetwork);
+        var comparison = page.TrafficComparison!;
+        await Assert.That(comparison.Physical).IsEqualTo(new NetworkTotals(100, 50));
+        await Assert.That(comparison.Applications).IsEqualTo(new NetworkTotals(170, 40));
+        await Assert.That(comparison.Notice).IsNull();
+        page.Network!.Expanded = true;
+        page.Selected = page.Rows.Last(r => r.Metric.Kind == ResourceKind.Network);
+        await Assert.That(page.TrafficComparison).IsEqualTo(comparison);
+        page.Seek(0);
+        await Assert.That(page.TrafficComparison!.Applications).IsEqualTo(new NetworkTotals(90, 20));
+        page.Reset();
+        await Assert.That(page.TrafficComparison).IsNull();
+    }
+
+    [Test]
+    [Arguments(NetworkSource.AdministratorRequired)]
+    [Arguments(NetworkSource.TraceUnavailable)]
+    [Arguments(NetworkSource.EventsLost)]
+    [Arguments(NetworkSource.None)]
+    public async Task MissingDirectionsLeaveThePhysicalReadingsIntact(NetworkSource source)
+    {
+        var point = Sample(Report(Guid.NewGuid(), 1).Samples[0]);
+        var comparison = NetworkComparison.From(point with { Devices = point.Devices with { Traffic = new(source, null) } });
+        await Assert.That(comparison.Physical).IsEqualTo(new NetworkTotals(100, 50));
+        await Assert.That(comparison.ApplicationsReceive).IsEqualTo("–");
+        await Assert.That(comparison.ApplicationsSend).IsEqualTo("–");
+        await Assert.That(comparison.Notice).IsNotNull();
+    }
+
+    [Test]
+    public async Task ComparisonDistinguishesRestoredHistoryIdleApplicationsAndAMissingDirection()
+    {
+        var point = Sample(Report(Guid.NewGuid(), 1).Samples[0], onlyRelay: true);
+        await Assert.That(NetworkComparison.From(point).Applications).IsEqualTo(new NetworkTotals(0, 0));
+        await Assert.That(NetworkComparison.From(point with { IsRestored = true }).Applications).IsEqualTo(default(NetworkTotals));
+        var partial = point with
+        {
+            NetworkProcesses = [new(10, "one", null, 30, new(10, 20)), new(20, "two", null, null, new(20, null))],
+            Devices = point.Devices with { Network = [new("LAN", null, 50, true) { External = true }] }
+        };
+        var comparison = NetworkComparison.From(partial);
+        await Assert.That(comparison.Applications).IsEqualTo(new NetworkTotals(30, null));
+        await Assert.That(comparison.Physical).IsEqualTo(new NetworkTotals(null, 50));
+    }
+
+    [Test]
     public async Task NetworkRatesAreIndependentOfTheOptionalSumAndAdapterDetails()
     {
         var report = Report(Guid.NewGuid(), 1);
