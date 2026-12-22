@@ -212,8 +212,6 @@ public sealed class TraceGraph : Control
             Math.Max(0, width - left - right), Math.Max(0, height - top - bottom));
     }
 
-    private double CaptionSize => TryFindResource("Font.Size.Caption") is double size ? size : FontSize;
-
     internal (int Sample, int Processor) Hit(Point point, int last)
     {
         double x = point.X / Math.Max(1, ActualWidth);
@@ -228,6 +226,10 @@ public sealed class TraceGraph : Control
             processor = _slots[slot];
             var cell = Cell(graph, slot, (columns, rows));
             x = (point.X - cell.Left) / Math.Max(1, cell.Width);
+        }
+        else if (Detail && point.X > 0 && point.X >= ActualWidth - 1 / VisualTreeHelper.GetDpi(this).DpiScaleX)
+        {
+            x = 1;
         }
         return (Math.Clamp((int)Math.Round(x * last), 0, last), processor);
     }
@@ -391,48 +393,12 @@ public sealed class TraceGraph : Control
         }
     }
 
-    private readonly record struct CaptionKey(string Label, Typeface Font, double Size, double PixelsPerDip,
-        Brush Foreground, Brush Background);
-
-    private sealed class SpeedCaption
-    {
-        internal CaptionKey Key { get; }
-        internal Size Size { get; }
-        internal DrawingGroup Drawing { get; } = new();
-
-        internal SpeedCaption(CaptionKey key)
-        {
-            Key = key;
-            var text = new FormattedText(key.Label, System.Globalization.CultureInfo.CurrentCulture,
-                FlowDirection.LeftToRight, key.Font, key.Size, key.Background, key.PixelsPerDip);
-            Size = new(text.Width, text.Height);
-            using (var dc = Drawing.Open())
-            {
-                // Cache the halo as glyph runs to keep the graph visible between letters.
-                for (int x = -1; x <= 1; x++)
-                    for (int y = -1; y <= 1; y++)
-                        if (x != 0 || y != 0) dc.DrawText(text, new(x, y));
-                text.SetForegroundBrush(key.Foreground);
-                dc.DrawText(text, default);
-            }
-            if (key.Foreground.IsFrozen && key.Background.IsFrozen && Drawing.CanFreeze) Drawing.Freeze();
-        }
-    }
-
     private void DrawSpeedMark(DrawingContext dc, double speed, double width, double height)
     {
         double y = height / 2;
         var guide = new Pen((Brush)FindResource("Fg.Secondary"), 1) { DashStyle = DashStyles.Dot };
         dc.DrawLine(guide, new(0, y), new(width, y));
-        var (divisor, unit) = Metric.SpeedUnit(speed);
-        var key = new CaptionKey($"{speed / divisor:0.##} {unit}", new Typeface(FontFamily, FontStyle, FontWeights.SemiBold, FontStretch),
-            CaptionSize, VisualTreeHelper.GetDpi(this).PixelsPerDip, (Brush)FindResource("Fg.Primary"), (Brush)FindResource("Bg.Base"));
-        if (_speedCaption?.Key != key) _speedCaption = new(key);
-        var origin = new Point(width - _speedCaption.Size.Width - 8, y - _speedCaption.Size.Height - 2);
-        if (origin.X < 0 || origin.Y < 0) return;
-        dc.PushTransform(new TranslateTransform(origin.X, origin.Y));
-        dc.DrawDrawing(_speedCaption.Drawing);
-        dc.Pop();
+        (_speedCaption ??= new()).Draw(this, dc, speed, width - 8, y - 2);
     }
 
     private void DrawPlot(DrawingContext dc, IReadOnlyList<double?> values, IReadOnlyList<double?> secondaryValues,

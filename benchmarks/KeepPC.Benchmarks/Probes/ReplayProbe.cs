@@ -1,5 +1,7 @@
+using System.Windows.Media;
 using KeepPC.Monitor;
 using KeepPC.Wpf;
+using KeepShell.Services.Platform;
 using static KeepPC.Benchmarks.Probes.ProbeRun;
 
 namespace KeepPC.Benchmarks.Probes;
@@ -58,6 +60,10 @@ internal static class ReplayProbe
                 case ResourceKind.Network:
                     Require(page.Chart is { SpeedMark: > 0 } && page.Chart.Secondary.Count == clock.Seconds,
                         "Пропала шкала скорости или второй ряд.");
+                    var graph = (TraceGraph)ViewCapture.Find(host.Window, "Graph")!;
+                    double pixel = 1 / VisualTreeHelper.GetDpi(graph).DpiScaleX;
+                    int hit = graph.Hit(new(graph.ActualWidth - pixel, graph.ActualHeight / 2), page.LastIndex).Sample;
+                    Require(hit == page.LastIndex, $"Последний пиксель сети выбрал замер {hit} вместо {page.LastIndex}.");
                     break;
             }
         }
