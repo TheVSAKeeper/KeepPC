@@ -7,7 +7,9 @@ namespace KeepPC.Wpf.ViewModels;
 public sealed record NetworkReading(string Name, int? Pid, double? Speed, NetworkTraffic? Traffic, double Divisor = 1)
 {
     public ProcessLiveEntry? Entry { get; init; }
+    internal DateTimeOffset? StartedAtUtc { get; init; }
     public bool IsRelay => Traffic?.IsRelay == true;
+    public bool DockBottom { get; init; }
     public bool Divider { get; init; }
     private string Value => Metric.Speed(Speed);
     public string Receive => Amount(Traffic?.ReceiveBitsPerSec / Divisor);
@@ -44,6 +46,7 @@ public sealed class NetworkBreakdown : ObservableObject
     private int _more;
     private bool _expanded;
     private bool _activeRelay;
+    private int _relayCount;
 
     public IReadOnlyList<NetworkReading> Rows => _rows;
     public string Unit => _unit;
@@ -81,7 +84,8 @@ public sealed class NetworkBreakdown : ObservableObject
 
     internal NetworkBreakdown(IReadOnlyList<Leader> leaders) => _leaders = leaders;
 
-    internal void Update(HistoryPoint point, (double Divisor, string Label) scale, int limit)
+    internal void Update(HistoryPoint point, (double Divisor, string Label) scale, int limit,
+        bool held, IReadOnlyList<ProcessLiveEntry>? live)
     {
         _limit = limit;
         _divisor = scale.Divisor;
@@ -91,7 +95,18 @@ public sealed class NetworkBreakdown : ObservableObject
             ? new NetworkReading("Не распределено", null, unknown.TotalBitsPerSec, unknown, _divisor) : null;
 
         _processes = point.NetworkProcesses;
+        if (held)
+        {
+            for (int i = 0; i < _rows.Count; i++)
+            {
+                var previous = _rows[i];
+                var current = Refresh(previous, point, live);
+                if (previous != current) _rows[i] = current;
+            }
+            return;
+        }
         _activeRelay = false;
+        _relayCount = 0;
         int count = _leaders.Count + (Unattributed == null ? 0 : 1);
         for (int i = 0; i < _processes.Count; i++)
         {
@@ -99,6 +114,7 @@ public sealed class NetworkBreakdown : ObservableObject
             if (process.Traffic?.IsRelay == true)
             {
                 _activeRelay |= process.NetworkBitsPerSec > 0;
+                _relayCount++;
                 count++;
             }
             else if (!IsLeader(process.Pid)) count++;
@@ -108,6 +124,42 @@ public sealed class NetworkBreakdown : ObservableObject
             OnPropertyChanged(nameof(HasAdditional));
         if (!HasAdditional && Expanded) Expanded = false;
         else _rows.Update(VisibleRows());
+    }
+
+    private NetworkReading Refresh(NetworkReading row, HistoryPoint point, IReadOnlyList<ProcessLiveEntry>? live)
+    {
+        if (row.Pid == null)
+        {
+            var unknown = point.Devices.Traffic?.Unattributed;
+            return row with { Speed = unknown?.TotalBitsPerSec, Traffic = unknown, Divisor = _divisor };
+        }
+        if (row.StartedAtUtc is { } start)
+        {
+            var entries = live ?? point.TopNetwork;
+            for (int i = 0; i < entries.Count; i++)
+            {
+                var entry = entries[i];
+                if (entry.Pid != row.Pid || entry.StartedAtUtc != start) continue;
+                return row with
+                {
+                    Entry = entry, Speed = entry.NetworkBitsPerSec, Traffic = entry.Traffic, Divisor = _divisor
+                };
+            }
+            for (int i = 0; i < _processes.Count; i++)
+            {
+                var process = _processes[i];
+                if (process.Pid != row.Pid || process.StartedAtUtc != start) continue;
+                return row with
+                {
+                    Entry = null, Speed = process.NetworkBitsPerSec, Traffic = process.Traffic, Divisor = _divisor
+                };
+            }
+        }
+        return row with
+        {
+            Entry = null, Speed = null, Divisor = _divisor,
+            Traffic = row.IsRelay ? new(null, null, row.Traffic!.Role) : null
+        };
     }
 
     private bool IsLeader(int pid)
@@ -138,17 +190,20 @@ public sealed class NetworkBreakdown : ObservableObject
             yield return Unattributed;
             count++;
         }
-        bool divider = count > 0;
+        bool hasApps = count > 0;
+        int dividerAt = Expanded ? count : Math.Min(count + _relayCount, _limit) - 1;
         for (int i = 0; i < _processes.Count && (Expanded || count < _limit); i++)
         {
             var process = _processes[i];
             if (process.Traffic?.IsRelay != true) continue;
-            yield return From(process, divider);
-            divider = false;
+            yield return From(process, hasApps && count == dividerAt);
             count++;
         }
     }
 
     private NetworkReading From(NetworkProcess process, bool divider = false) =>
-        new(process.Name, process.Pid, process.NetworkBitsPerSec, process.Traffic, _divisor) { Divider = divider };
+        new(process.Name, process.Pid, process.NetworkBitsPerSec, process.Traffic, _divisor)
+        {
+            StartedAtUtc = process.StartedAtUtc, Divider = divider, DockBottom = !Expanded && process.Traffic?.IsRelay == true
+        };
 }

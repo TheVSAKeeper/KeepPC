@@ -1,4 +1,3 @@
-using System.Collections.Specialized;
 using KeepPC.Core;
 using KeepPC.Monitor;
 using KeepPC.Wpf;
@@ -98,6 +97,27 @@ public sealed class NetworkDashboardTests
     }
 
     [Test]
+    public async Task RelaySlotsStayGroupedAtTheBottomUntilTheFullListOpens()
+    {
+        var report = Report(Guid.NewGuid(), 1);
+        var point = Sample(report.Samples[0]);
+        var relay = point.NetworkProcesses[0];
+        point = point with { NetworkProcesses = [relay, relay with { Pid = 15, Name = "proxy" }] };
+        var page = new DashboardViewModel(new ClipboardDouble(), new());
+        page.SetLeaderCount(5);
+        page.Display(report with { Samples = [point] });
+        page.Selected = page.Rows.First(r => r.Metric.IsExternalNetwork);
+        var rows = page.Network!.Rows;
+        await Assert.That(rows.Where(row => row.DockBottom).Select(row => row.Pid).SequenceEqual([12, 15])).IsTrue();
+        await Assert.That(rows.Single(row => row.Divider).Pid).IsEqualTo(15);
+        page.SetLeaderCount(3);
+        await Assert.That(rows.Single(row => row.DockBottom).Pid).IsEqualTo(12);
+        page.Network.Expanded = true;
+        await Assert.That(rows.Any(row => row.DockBottom)).IsFalse();
+        await Assert.That(rows.Single(row => row.Divider).Pid).IsEqualTo(12);
+    }
+
+    [Test]
     public async Task NetworkRatesAreIndependentOfTheOptionalSumAndAdapterDetails()
     {
         var report = Report(Guid.NewGuid(), 1);
@@ -116,7 +136,7 @@ public sealed class NetworkDashboardTests
     }
 
     [Test]
-    public async Task LiveRankUpdatesKeepTheListAndOpenTheProcessFromTheVisibleSample()
+    public async Task HoverKeepsTheVisibleRowsButUsesTheCurrentSampleUntilRelease()
     {
         var report = Report(Guid.NewGuid(), 1, 2);
         var initial = Sample(report.Samples[0]);
@@ -133,16 +153,17 @@ public sealed class NetworkDashboardTests
         var ranking = page.Leaders;
         var details = page.Network!.Rows;
         page.Network.Expanded = true;
-        List<NotifyCollectionChangedAction> changes = [];
-        ((INotifyCollectionChanged)ranking).CollectionChanged += (_, e) => changes.Add(e.Action);
+        var original = details.Select(row => row.Pid).ToArray();
         page.HoldLeaders(true);
         page.Display(report with { Samples = [initial, next] });
-        await Assert.That(page.Leaders.Single().Entry.Pid).IsEqualTo(8);
-        await Assert.That(details[1].Pid).IsEqualTo(9);
-        await Assert.That(changes.Count).IsEqualTo(0);
+        await Assert.That(details.Select(row => row.Pid).SequenceEqual(original)).IsTrue();
+        await Assert.That(details[0].Receive).IsEqualTo("–");
+        await Assert.That(details[0].Entry).IsNull();
+        await Assert.That(details.Single(row => row.Pid == null).Speed).IsEqualTo(10d);
+        await Assert.That(page.LeaderTime).IsEqualTo(next.CapturedAtUtc);
+        await Assert.That(page.Network.Expanded).IsTrue();
         page.HoldLeaders(false);
         await Assert.That(ReferenceEquals(ranking, page.Leaders)).IsTrue();
-        await Assert.That(changes.Single()).IsEqualTo(NotifyCollectionChangedAction.Replace);
         await Assert.That(page.Leaders.Single().Entry).IsEqualTo(leader);
         await Assert.That(page.LeaderTime).IsEqualTo(next.CapturedAtUtc);
         await Assert.That(ReferenceEquals(details, page.Network!.Rows)).IsTrue();
@@ -152,6 +173,71 @@ public sealed class NetworkDashboardTests
         await Assert.That(page.Network.HasAdditional).IsFalse();
         await Assert.That(page.Network.Unattributed!.Speed).IsEqualTo(10d);
         await Assert.That(details.Any(r => r.IsRelay)).IsFalse();
+    }
+
+    [Test]
+    public async Task HoverRefreshesSpeedsUnitsAndPropertiesWithoutFollowingTheNewLeader()
+    {
+        var report = Report(Guid.NewGuid(), 1, 2, 3);
+        var first = Sample(report.Samples[0]);
+        var second = Sample(report.Samples[1]);
+        var app = second.TopNetwork[0] with { Traffic = new(2500000, 0) };
+        var leader = app with { Pid = 10, Name = "new", Traffic = new(5000000, 1000000) };
+        var relay = second.NetworkProcesses[0] with
+        {
+            NetworkBitsPerSec = 4200000, Traffic = new(4000000, 200000, NetworkRole.AutomaticRelay)
+        };
+        second = second with { TopNetwork = [leader, app], NetworkProcesses = [relay] };
+        var page = new DashboardViewModel(new ClipboardDouble(), new());
+        page.Display(report with { Samples = [first], LastSequence = first.Sequence });
+        page.Selected = page.Rows.First(r => r.Metric.IsExternalNetwork);
+        var network = page.Network!;
+        var ids = network.Rows.Select(r => r.Pid).ToArray();
+        page.HoldLeaders(true);
+        page.Display(report with { Samples = [second], LastSequence = second.Sequence });
+        await Assert.That(network.Unit).IsEqualTo("Мбит/с");
+        await Assert.That(network.Rows.Select(r => r.Pid).SequenceEqual(ids)).IsTrue();
+        await Assert.That(network.Rows[0].Receive).IsEqualTo($"{2.5:0.0}");
+        await Assert.That(network.Rows[0].Send).IsEqualTo("0");
+        await Assert.That(network.Rows[0].Entry).IsEqualTo(app);
+        await Assert.That(network.Rows[^1].Receive).IsEqualTo($"{4:0.0}");
+        await Assert.That(network.Rows[^1].Send).IsEqualTo($"{0.2:0.0}");
+        await Assert.That(page.LeaderTime).IsEqualTo(second.CapturedAtUtc);
+        var third = Sample(report.Samples[2]);
+        var idle = app with { Traffic = NetworkTraffic.Idle };
+        page.Display(report with { Samples = [third with { TopNetwork = [], NetworkProcesses = [] }], LatestProcesses = [idle] });
+        await Assert.That(network.Rows[0].Receive).IsEqualTo("0");
+        await Assert.That(network.Rows[0].Entry).IsEqualTo(idle);
+        page.Seek(1);
+        await Assert.That(network.Rows[0].Entry).IsEqualTo(app);
+        page.HoldLeaders(false);
+        await Assert.That(network.Rows[0].Entry).IsEqualTo(leader);
+    }
+
+    [Test]
+    public async Task HoverCannotTransferTrafficOrPropertiesToAnotherLaunch()
+    {
+        var report = Report(Guid.NewGuid(), 1, 2);
+        var first = Sample(report.Samples[0]);
+        var second = Sample(report.Samples[1]);
+        var replacement = second.TopNetwork[0] with { StartedAtUtc = DateTimeOffset.UnixEpoch.AddSeconds(1) };
+        second = second with
+        {
+            TopNetwork = [replacement],
+            NetworkProcesses = [new(8, replacement.Name, replacement.StartedAtUtc, 200, replacement.Traffic),
+                new(9, "other", null, 3600, new(1200, 2400))]
+        };
+        var page = new DashboardViewModel(new ClipboardDouble(), new());
+        page.Display(report with { Samples = [first], LastSequence = first.Sequence });
+        page.Selected = page.Rows.First(r => r.Metric.IsExternalNetwork);
+        page.HoldLeaders(true);
+        page.Display(report with { Samples = [second], LatestProcesses = [replacement] });
+        var rows = page.Network!.Rows;
+        await Assert.That(rows[0].Entry).IsNull();
+        await Assert.That(rows[0].Speed).IsNull();
+        await Assert.That(rows[1].Receive).IsEqualTo("–");
+        page.HoldLeaders(false);
+        await Assert.That(rows[0].Entry).IsEqualTo(replacement);
     }
 
     [Test]
@@ -236,7 +322,8 @@ public sealed class NetworkDashboardTests
         page.Display(report with { Samples = [first, next] });
         await Assert.That(page.Network!.Rows.Single().IsRelay).IsTrue();
         await Assert.That(page.EmptyLeaders).IsEqualTo("Нет данных о приложениях");
-        await Assert.That(page.Network.Notice).IsNull();
+        await Assert.That(page.Network.Notice).Contains("потеряна");
+        await Assert.That(page.Network.Rows.Single().Receive).IsEqualTo("–");
         page.HoldLeaders(false);
         await Assert.That(page.Network!.HasDetails).IsFalse();
         await Assert.That(page.Network.HasDirections).IsFalse();

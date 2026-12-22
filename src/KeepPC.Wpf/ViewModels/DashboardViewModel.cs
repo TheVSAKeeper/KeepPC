@@ -335,8 +335,9 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
 
     private void UpdateLeaders(HistoryPoint point, Metric metric)
     {
-        if (ReferenceEquals(_heldMetric, metric)) return;
-        _heldMetric = null;
+        bool held = ReferenceEquals(_heldMetric, metric);
+        if (held && metric.Kind != ResourceKind.Network) return;
+        if (!held) _heldMetric = null;
         LeaderTime = point.CapturedAtUtc;
         OnPropertyChanged(nameof(LeaderLabel));
         IReadOnlyList<ProcessLiveEntry> entries = metric.Kind switch
@@ -354,13 +355,18 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
             ResourceKind.Memory => entries.Where(p => p.PrivateMemoryMb > 0).Select(p => new Leader(p, $"{p.PrivateMemoryMb:N1} МБ")),
             ResourceKind.Disk => entries.Where(p => p.DiskBytesPerSec > 0).Select(p => new Leader(p, ProcessRate.Bytes(p.DiskBytesPerSec))),
             ResourceKind.Network => entries.Where(p => p.NetworkBitsPerSec > 0).Select(p => new Leader(p, Metric.Speed(p.NetworkBitsPerSec),
-                new(p.Name, p.Pid, p.NetworkBitsPerSec, p.Traffic, scale.Divisor) { Entry = p })),
+                new(p.Name, p.Pid, p.NetworkBitsPerSec, p.Traffic, scale.Divisor) { Entry = p, StartedAtUtc = p.StartedAtUtc })),
             ResourceKind.Graphics => entries.Where(p => p.Gpu?.Adapters.GetValueOrDefault(metric.Key) > 0)
                 .Select(p => new Leader(p, $"{Metric.Number(p.Gpu!.Adapters[metric.Key])} %")),
             _ => entries.Where(p => p.CpuPct > 0).Select(p => new Leader(p, $"{p.CpuPct:0.0} %"))
         });
         if (metric.Kind != ResourceKind.Network) Network = null;
-        else (Network ??= new(Leaders)).Update(point, scale, _leaderCount);
+        else
+        {
+            var live = held && _report is { Samples.Count: > 0 } report && ReferenceEquals(report.Samples[^1], point)
+                ? report.LatestProcesses : null;
+            (Network ??= new(Leaders)).Update(point, scale, _leaderCount, held, live);
+        }
         EmptyLeaders = entries.Count > 0 ? "Нет активности" :
             Network?.HasDetails == true ? "Нет данных о приложениях" : "Нет данных за этот замер";
     }

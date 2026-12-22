@@ -493,11 +493,17 @@
           </Style>
          </TextBlock.Style>
         </TextBlock>
-        <ItemsControl ItemsSource="{Binding Network.Rows}" VerticalAlignment="Top" FontSize="{DynamicResource Font.Size.Button}">
+        <ItemsControl x:Name="TrafficRows" ItemsSource="{Binding Network.Rows}" VerticalAlignment="Top"
+                      MinHeight="{Binding ViewportHeight, ElementName=LeaderList}" FontSize="{DynamicResource Font.Size.Button}">
+         <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate><DockPanel LastChildFill="False"/></ItemsPanelTemplate>
+         </ItemsControl.ItemsPanel>
          <ItemsControl.ItemContainerStyle>
           <Style TargetType="ContentPresenter">
+           <Setter Property="DockPanel.Dock" Value="Top"/>
            <Setter Property="ContentTemplate" Value="{StaticResource TrafficLink}"/>
            <Style.Triggers>
+            <DataTrigger Binding="{Binding DockBottom}" Value="True"><Setter Property="DockPanel.Dock" Value="Bottom"/></DataTrigger>
             <DataTrigger Binding="{Binding Entry}" Value="{x:Null}"><Setter Property="ContentTemplate" Value="{StaticResource TrafficRow}"/></DataTrigger>
            </Style.Triggers>
           </Style>

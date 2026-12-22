@@ -14,15 +14,18 @@ internal static class NetworkGallery
     internal static HistoryReport Samples(HistoryReport report, string name)
     {
         if (name == "network-leaders")
+        {
+            int middle = (report.Samples.Count - 1) / 2;
             return report with
             {
-                Samples = report.Samples.Select(p => p with
+                Samples = report.Samples.Select((p, index) => p with
                 {
-                    TopNetwork = p.TopNetwork.Take(1).ToArray(),
+                    TopNetwork = p.TopNetwork.Take(index == middle - 1 ? 0 : index == middle + 1 ? 2 : 1).ToArray(),
                     NetworkProcesses = p.NetworkProcesses.Where(process => process.Traffic?.IsRelay == true).Take(1).ToArray(),
                     Devices = p.Devices with { Traffic = new(NetworkSource.Events, null) }
                 }).ToArray()
             };
+        }
         if (name != "network-limited" || report.Samples.Count < 4) return report;
         var samples = report.Samples.ToArray();
         var single = samples[^2];
@@ -70,6 +73,21 @@ internal static class NetworkGallery
                 graph.Hit(new Point(size.Width / 2, size.Height / 2), page.LastIndex).Sample != (int)Math.Round(page.LastIndex / 2d))
                 throw new InvalidOperationException("Середина или правый край графика не соответствуют времени замера.");
 
+            if (name == "network-leaders")
+            {
+                int current = page.Cursor;
+                foreach (int index in new[] { current - 1, current + 1, current })
+                {
+                    page.Seek(index);
+                    await context.SettleAsync();
+                    CheckSize();
+                    int slot = network.Rows.Count - 1;
+                    if (slot < 0 || !network.Rows[slot].IsRelay ||
+                        view.TrafficRows.ItemContainerGenerator.ContainerFromIndex(slot) is not FrameworkElement relay ||
+                        Math.Abs(relay.TranslatePoint(new(0, relay.ActualHeight), view.LeaderList).Y - view.LeaderList.ActualHeight) > 1)
+                        throw new InvalidOperationException("Посредник сместился при изменении числа приложений.");
+                }
+            }
             if (name == "network-rates" && network.HasAdditional)
             {
                 view.TrafficDetails.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -100,7 +118,7 @@ internal static class NetworkGallery
                 double visible = view.LeaderList.ActualHeight / row;
                 if (row <= 0 || Math.Abs(visible - Math.Round(visible)) > 0.01)
                     throw new InvalidOperationException("Список обрезает нижнюю строку.");
-                double height = row * network.Rows.Count;
+                double height = Math.Max(view.LeaderList.ViewportHeight, row * network.Rows.Count);
                 if (network.HasDetails && Math.Abs(view.NetworkList.ActualHeight - height) > 1)
                     throw new InvalidOperationException($"Высота строк сети {view.NetworkList.ActualHeight} отличается от общей {height}.");
             }
