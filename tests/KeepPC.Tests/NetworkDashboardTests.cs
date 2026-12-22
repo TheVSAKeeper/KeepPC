@@ -242,7 +242,8 @@ public sealed class NetworkDashboardTests
         var leader = app with { Pid = 10, Name = "new", Traffic = new(5000000, 1000000) };
         var relay = second.NetworkProcesses[0] with
         {
-            NetworkBitsPerSec = 4200000, Traffic = new(4000000, 200000, NetworkRole.AutomaticRelay)
+            NetworkBitsPerSec = 4200000,
+            Traffic = new(4000000, 200000, NetworkRole.AutomaticRelay)
         };
         second = second with { TopNetwork = [leader, app], NetworkProcesses = [relay] };
         var page = new DashboardViewModel(new ClipboardDouble(), new());

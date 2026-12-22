@@ -42,7 +42,8 @@ internal static class NetworkGallery
         if (relay) processes = [.. processes, .. point.NetworkProcesses.Where(p => p.Traffic?.IsRelay == true).Take(1)];
         return point with
         {
-            TopNetwork = apps, NetworkProcesses = processes,
+            TopNetwork = apps,
+            NetworkProcesses = processes,
             Devices = point.Devices with { Traffic = new(NetworkSource.Events, null) }
         };
     }

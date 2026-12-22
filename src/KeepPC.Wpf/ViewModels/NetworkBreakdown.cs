@@ -142,7 +142,10 @@ public sealed class NetworkBreakdown : ObservableObject
                 if (entry.Pid != row.Pid || entry.StartedAtUtc != start) continue;
                 return row with
                 {
-                    Entry = entry, Speed = entry.NetworkBitsPerSec, Traffic = entry.Traffic, Divisor = _divisor
+                    Entry = entry,
+                    Speed = entry.NetworkBitsPerSec,
+                    Traffic = entry.Traffic,
+                    Divisor = _divisor
                 };
             }
             for (int i = 0; i < _processes.Count; i++)
@@ -151,13 +154,18 @@ public sealed class NetworkBreakdown : ObservableObject
                 if (process.Pid != row.Pid || process.StartedAtUtc != start) continue;
                 return row with
                 {
-                    Entry = null, Speed = process.NetworkBitsPerSec, Traffic = process.Traffic, Divisor = _divisor
+                    Entry = null,
+                    Speed = process.NetworkBitsPerSec,
+                    Traffic = process.Traffic,
+                    Divisor = _divisor
                 };
             }
         }
         return row with
         {
-            Entry = null, Speed = null, Divisor = _divisor,
+            Entry = null,
+            Speed = null,
+            Divisor = _divisor,
             Traffic = row.IsRelay ? new(null, null, row.Traffic!.Role) : null
         };
     }
@@ -204,6 +212,8 @@ public sealed class NetworkBreakdown : ObservableObject
     private NetworkReading From(NetworkProcess process, bool divider = false) =>
         new(process.Name, process.Pid, process.NetworkBitsPerSec, process.Traffic, _divisor)
         {
-            StartedAtUtc = process.StartedAtUtc, Divider = divider, DockBottom = !Expanded && process.Traffic?.IsRelay == true
+            StartedAtUtc = process.StartedAtUtc,
+            Divider = divider,
+            DockBottom = !Expanded && process.Traffic?.IsRelay == true
         };
 }
