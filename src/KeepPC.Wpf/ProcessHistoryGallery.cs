@@ -76,22 +76,25 @@ internal static class ProcessHistoryGallery
             {
                 Click(window.ChartPicker);
                 Click(window.AllCharts);
+                if (view.Charts.Length != view.Measures.Count) throw new InvalidOperationException("Не показаны все графики.");
                 if (name != "history-moment")
                 {
                     Click(window.ClearSelection);
-                    if (window.ApplyCharts.IsEnabled) throw new InvalidOperationException("Разрешён пустой выбор.");
+                    if (view.Charts.Length != 0) throw new InvalidOperationException("Не снят выбор графиков.");
                     foreach (var choice in window.Choices.Children.OfType<CheckBox>().Take(2))
                     {
                         choice.IsChecked = true;
                         Click(choice);
                     }
                 }
+                if (view.Charts.Length != (name == "history-moment" ? view.Measures.Count : 2))
+                    throw new InvalidOperationException("Графики не обновились при выборе.");
                 if (name != "history-picker")
                 {
                     window.FitToPeak.IsChecked = name == "history-group";
-                    Click(window.ApplyCharts);
-                    if (view.Charts.Length != (name == "history-moment" ? view.Measures.Count : 2))
-                        throw new InvalidOperationException("Не применён выбор графиков.");
+                    Click(window.FitToPeak);
+                    if (view.FitToPeak != window.FitToPeak.IsChecked) throw new InvalidOperationException("Не изменена шкала.");
+                    Click(window.HidePicker);
                     window.TwoColumns.IsChecked = name == "history-moment";
                     if (name == "history-moment")
                     {

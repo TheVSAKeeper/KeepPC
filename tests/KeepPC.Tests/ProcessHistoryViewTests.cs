@@ -149,7 +149,9 @@ public sealed class ProcessHistoryViewTests
     }
 
     [Test]
-    public async Task LateChartCannotMixTwoProcesses()
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task LateChartCannotReplaceNewProcessOrSelection(bool changeProcess)
     {
         var delayed = new TaskCompletionSource<ProcessReport>(TaskCreationOptions.RunContinuationsAsynchronously);
         var page = new ProcessHistoryViewModel((query, token) =>
@@ -163,12 +165,20 @@ public sealed class ProcessHistoryViewTests
         }, CancellationToken.None);
         page.ChooseCharts(page.Measures.Take(2));
         var loading = page.Pending;
-        page.Select(page.Rows.Single(row => row.Statistic.Pid == 9));
+        if (changeProcess) page.Select(page.Rows.Single(row => row.Statistic.Pid == 9));
+        else
+        {
+            await Assert.That(page.CanChooseCharts).IsTrue();
+            page.ChooseCharts([]);
+            await Assert.That(page.NoCharts).IsTrue();
+            await Assert.That(page.Charts.Length).IsEqualTo(0);
+            page.ChooseCharts([page.Measure]);
+        }
         delayed.SetResult(reply);
         await loading;
-        await Assert.That(page.Selected!.Statistic.Pid).IsEqualTo(9);
-        await Assert.That(page.Charts.Length).IsEqualTo(2);
-        await Assert.That(page.Charts.All(chart => chart.Series.Values[1] == null)).IsTrue();
+        await Assert.That(page.Selected!.Statistic.Pid).IsEqualTo(changeProcess ? 9 : _editor.Pid);
+        await Assert.That(page.Charts.Length).IsEqualTo(changeProcess ? 2 : 1);
+        await Assert.That(page.Charts.All(chart => chart.Series.Values[1] == null)).IsEqualTo(changeProcess);
     }
 
     [Test]

@@ -40,6 +40,7 @@ internal sealed partial class ProcessHistoryViewModel(
     private ProcessHistoryRow[] _all = [];
     private ProcessHistoryRow? _tracked;
     private Action? _cancel;
+    private bool _changingCharts;
     private string? _error, _notice;
     private int _cursor, _mode;
     private bool _grouped, _notifying, _missingSelection;
@@ -57,6 +58,8 @@ internal sealed partial class ProcessHistoryViewModel(
     public IReadOnlyList<HistoryMeasure> Chosen => _chosen ?? [Measure];
     public ProcessHistoryChart[] Charts { get; private set; } = [];
     public bool Multiple => Chosen.Count > 1;
+    public bool NoCharts => Chosen.Count == 0;
+    public bool CanChooseCharts => !Busy || _changingCharts;
     public bool FitToPeak { get; private set; }
     public string ChartTitle => $"Графики ({Chosen.Count})";
     internal Task Pending { get; private set; } = Task.CompletedTask;
@@ -258,7 +261,7 @@ internal sealed partial class ProcessHistoryViewModel(
             if (AtSample) await LoadMomentAsync(token);
             BuildRows();
             var target = focus ?? _tracked;
-            if (target != null && (Charts.Length == 0 || _tracked?.Id != target.Id)) await PlotAsync(target, token);
+            if (target != null && (Charts.Length != Chosen.Count || _tracked?.Id != target.Id)) await PlotAsync(target, token);
         });
     }
 
@@ -272,7 +275,7 @@ internal sealed partial class ProcessHistoryViewModel(
 
     internal void Select(ProcessHistoryRow row)
     {
-        if (_notifying || !Rows.Contains(row) || _tracked?.Id == row.Id && Charts.Length != 0) return;
+        if (_notifying || !Rows.Contains(row) || _tracked?.Id == row.Id && Charts.Length == Chosen.Count) return;
         Pending = RequestAsync(token => PlotAsync(row, token));
     }
 
@@ -290,27 +293,28 @@ internal sealed partial class ProcessHistoryViewModel(
     internal void ChooseCharts(IEnumerable<HistoryMeasure> measures, bool? fitToPeak = null)
     {
         var selection = Measures.Intersect(measures).ToArray();
-        if (selection.Length == 0 || Busy) return;
+        if (!CanChooseCharts) return;
         FitToPeak = fitToPeak ?? FitToPeak;
         _chosen = selection.Length == 1 && selection[0] == Measure ? null : selection;
-        if (selection.SequenceEqual(Charts.Select(chart => chart.Measure)))
-        {
-            foreach (var chart in Charts) chart.FitScale(FitToPeak);
-            Notify();
-            return;
-        }
-        if (_tracked is { } row) Pending = RequestAsync(token => LoadChartsAsync(row, token));
+        if (_tracked is { } row)
+            Pending = RequestAsync(token => LoadChartsAsync(row, token), changingCharts: true);
         else Notify();
     }
 
     private async Task LoadChartsAsync(ProcessHistoryRow row, CancellationToken token)
     {
-        var previous = Charts;
-        Charts = [];
-        var charts = new List<ProcessHistoryChart>();
-        foreach (var measure in Chosen)
+        var chosen = Chosen;
+        if (Charts.Any(chart => !chosen.Contains(chart.Measure)))
         {
-            var cached = previous.FirstOrDefault(chart => chart.Measure == measure);
+            Charts = Charts.Where(chart => chosen.Contains(chart.Measure)).ToArray();
+            OnPropertyChanged(nameof(Charts));
+        }
+        foreach (var chart in Charts) chart.FitScale(FitToPeak);
+        if (Charts.Length == chosen.Count) return;
+        var charts = new List<ProcessHistoryChart>();
+        foreach (var measure in chosen)
+        {
+            var cached = Charts.FirstOrDefault(chart => chart.Measure == measure);
             var chart = cached ?? await LoadChartAsync(row, measure, token);
             chart.FitScale(FitToPeak);
             charts.Add(chart);
@@ -394,7 +398,7 @@ internal sealed partial class ProcessHistoryViewModel(
         (ProcessLiveEntry, DateTimeOffset, ProcessFamily)? result = null;
         await RequestAsync(async token =>
         {
-            if (Charts.Length == 0 || _tracked?.Id != row.Id) await PlotAsync(row, token);
+            if (Charts.Length != Chosen.Count || _tracked?.Id != row.Id) await PlotAsync(row, token);
             var data = _snapshot ?? await FetchAsync(new ProcessQuery(Measure.Key)
                 .At(_period.SampleKey(row.Statistic.PeakSequence ?? row.Statistic.LastSequence)), token);
             var entry = data.Snapshot?.FirstOrDefault(p => p.Pid == row.Statistic.Pid && p.StartedAtUtc == row.Statistic.StartedAtUtc);
@@ -413,12 +417,13 @@ internal sealed partial class ProcessHistoryViewModel(
 
     internal void Close() => _cancel?.Invoke();
 
-    private async Task RequestAsync(Func<CancellationToken, Task> action)
+    private async Task RequestAsync(Func<CancellationToken, Task> action, bool changingCharts = false)
     {
         _cancel?.Invoke();
         using var request = new CancellationTokenSource();
         Action cancel = request.Cancel;
         _cancel = cancel;
+        _changingCharts = changingCharts;
         _error = null;
         Notify();
         try { await action(request.Token); }

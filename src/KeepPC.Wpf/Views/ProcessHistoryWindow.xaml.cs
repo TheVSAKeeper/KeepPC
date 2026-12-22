@@ -54,14 +54,14 @@ public partial class ProcessHistoryWindow : Window
                 Tag = measure,
                 IsChecked = _view.Chosen.Contains(measure),
                 VerticalContentAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(4, 5, 4, 5)
+                Margin = new Thickness(4, 1, 0, 1)
             };
-            choice.Click += (_, _) => UpdateCount();
+            choice.SetResourceReference(FontSizeProperty, "Font.Size.Caption");
+            choice.Click += ChangeSelection;
             Choices.Children.Add(choice);
         }
-        UpdateCount();
         Filters.IsEnabled = false;
-        HistoryContent.Visibility = Visibility.Hidden;
+        ProcessList.Visibility = Visibility.Hidden;
         Picker.Visibility = Visibility.Visible;
         AllCharts.Focus();
     }
@@ -69,37 +69,27 @@ public partial class ProcessHistoryWindow : Window
     private HistoryMeasure[] CheckedMeasures() => Choices.Children.OfType<CheckBox>()
         .Where(choice => choice.IsChecked == true).Select(choice => (HistoryMeasure)choice.Tag).ToArray();
 
-    private void UpdateCount()
-    {
-        int count = CheckedMeasures().Length;
-        SelectionCount.Text = $"Выбрано {count} из {_view.Measures.Count}";
-        ApplyCharts.IsEnabled = count > 0;
-    }
+    private void ChangeSelection(object sender, RoutedEventArgs args) =>
+        _view.ChooseCharts(CheckedMeasures(), FitToPeak.IsChecked == true);
 
     private void SetChoices(IReadOnlyList<HistoryMeasure> measures)
     {
         foreach (var choice in Choices.Children.OfType<CheckBox>())
             choice.IsChecked = measures.Contains((HistoryMeasure)choice.Tag);
-        UpdateCount();
+        _view.ChooseCharts(measures);
     }
 
     private void SelectAllCharts(object sender, RoutedEventArgs args) => SetChoices(_view.Measures);
     private void ClearCharts(object sender, RoutedEventArgs args) => SetChoices([]);
     private void MatchTable(object sender, RoutedEventArgs args) => SetChoices([_view.Measure]);
 
-    private void ApplySelection(object sender, RoutedEventArgs args)
-    {
-        _view.ChooseCharts(CheckedMeasures(), FitToPeak.IsChecked == true);
-        ClosePicker();
-    }
-
-    private void CancelSelection(object sender, RoutedEventArgs args) => ClosePicker();
+    private void HideChoices(object sender, RoutedEventArgs args) => ClosePicker();
 
     private void ClosePicker()
     {
         Picker.Visibility = Visibility.Collapsed;
         Filters.IsEnabled = true;
-        HistoryContent.Visibility = Visibility.Visible;
+        ProcessList.Visibility = Visibility.Visible;
         ChartPicker.Focus();
     }
 
