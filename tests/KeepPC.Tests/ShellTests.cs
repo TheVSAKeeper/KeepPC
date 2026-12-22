@@ -160,7 +160,8 @@ public sealed class ShellTests
         await Assert.That(dashboard.Current).IsEqualTo($"{4:0.0} кбит/с");
         dashboard.CycleMode(-1);
         await Assert.That(dashboard.ModeLabel).IsEqualTo("Отправка");
-        await Assert.That(dashboard.Chart!.Maximum).IsEqualTo(6000d);
+        await Assert.That(dashboard.Chart!.Maximum).IsEqualTo(7500d);
+        await Assert.That(dashboard.Chart.SpeedMark).IsEqualTo(3750d);
         await Assert.That(dashboard.Chart.Reading(1)).Contains($"Отправка   {6:0.0} кбит/с");
         await Assert.That(dashboard.Cursor).IsEqualTo(0);
         await Assert.That(dashboard.Paused).IsTrue();
