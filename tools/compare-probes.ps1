@@ -14,6 +14,7 @@ function Read-ProbeResult([string]$Path) {
   if ($result.Status -eq 'partial') { Write-Warning "$Path. $($result.Unavailable -join ' ')" }
   $result.Context.Timeline ??= $false
   $result.Context.RunningWindow ??= $false
+  $result.Context.Narrow ??= $false
   return $result
 }
 
@@ -40,8 +41,13 @@ function Compare-ProbeValues($Left, $Right, [string]$Prefix) {
 $left = Read-ProbeResult $Before
 $right = Read-ProbeResult $After
 if ($left.Scenario -cne $right.Scenario) { throw 'Выберите два результата одной и той же пробы.' }
-foreach ($key in 'Seconds','Trace','Timeline','RunningWindow','Runtime','Architecture') {
+foreach ($key in 'Seconds','Trace','Timeline','RunningWindow','Monitor','Narrow','Runtime','Architecture') {
   if ($left.Context[$key] -cne $right.Context[$key]) { Write-Warning "Условия запусков различаются ($key)." }
+}
+if ($left.Results.actions -and $right.Results.actions) {
+  foreach ($key in 'Width','Height','FontSize','Dpi','RenderingTier','WarmupRounds','MeasuredRounds','Orders') {
+    if ($left.Results.actions[$key] -ne $right.Results.actions[$key]) { Write-Warning "Условия показа различаются ($key)." }
+  }
 }
 Write-Verbose "$($left.Scenario) $($left.Context.Build) / $($right.Context.Build)"
 Compare-ProbeValues $left.Results $right.Results ''

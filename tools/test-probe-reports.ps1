@@ -24,6 +24,10 @@ try {
   if ($LASTEXITCODE -ne 2) { throw 'Номер процесса применён к другому сценарию.' }
   & $runner --probe memory $directory.FullName 1 --trace --process-id $PID 2>$null
   if ($LASTEXITCODE -ne 2) { throw 'Смешаны измерения разных процессов.' }
+  & $runner --probe memory $directory.FullName 1 --monitor 2 2>$null
+  if ($LASTEXITCODE -ne 2) { throw 'Номер монитора принят для пробы памяти.' }
+  & $runner --probe table $directory.FullName 1 --monitor 0 2>$null
+  if ($LASTEXITCODE -ne 2) { throw 'Принят недопустимый номер монитора.' }
   $sample = @{
     Scenario = $cases[0].Name
     Context = @{ Seconds = 1; Trace = $false; Runtime = '.NET'; Architecture = 'X64' }
@@ -50,6 +54,13 @@ try {
   $null = & $compare -Before $before -After $after -WarningVariable notices -WarningAction SilentlyContinue
   if ($notices.Count -ne 2 -or $notices[1].Message -notlike '*RunningWindow*') {
     throw 'Сравнение не предупредило о разных источниках данных.'
+  }
+  $sample.Context.Narrow = $true
+  $sample.Context.Monitor = 2
+  $sample | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $after
+  $null = & $compare -Before $before -After $after -WarningVariable notices -WarningAction SilentlyContinue
+  if ($notices.Count -ne 4 -or !($notices.Message -match 'Monitor') -or !($notices.Message -match 'Narrow')) {
+    throw 'Сравнение пропустило различия в условиях показа.'
   }
   $plot = Join-Path $PSScriptRoot 'plot-probe.ps1'
   $sample.Results.timeline = @{ Points = 3 }

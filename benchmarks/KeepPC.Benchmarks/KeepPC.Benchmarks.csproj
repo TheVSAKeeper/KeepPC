@@ -4,7 +4,9 @@
     <OutputType>Exe</OutputType>
   </PropertyGroup>
   <ItemGroup>
+    <FrameworkReference Include="Microsoft.WindowsDesktop.App.WindowsForms" />
     <PackageReference Include="BenchmarkDotNet" />
+    <PackageReference Include="KeepShell.Testing" />
     <PackageReference Include="Microsoft.Diagnostics.NETCore.Client" />
     <PackageReference Include="Microsoft.Diagnostics.Tracing.TraceEvent" />
     <None Update="Probes/windows-layout.cpp" CopyToOutputDirectory="PreserveNewest" />

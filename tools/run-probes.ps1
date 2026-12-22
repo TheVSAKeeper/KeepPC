@@ -3,6 +3,8 @@ param(
   [ValidateNotNullOrEmpty()][string[]]$Probe = @('history'),
   [ValidateRange(1, [int]::MaxValue)][int]$Seconds = 30,
   [ValidateRange(1, [int]::MaxValue)][int]$ProcessId,
+  [ValidateRange(1, [int]::MaxValue)][int]$Monitor,
+  [switch]$Narrow,
   [switch]$Trace,
   [switch]$Timeline,
   [switch]$List
@@ -27,6 +29,9 @@ try {
   if ($List) { $cases; return }
 
   $requested = @($Probe -split ',' | ForEach-Object { $_.Trim() })
+  if (($Monitor -or $Narrow) -and ($requested.Count -ne 1 -or $requested[0] -ne 'table')) {
+    throw 'Укажите -Monitor и -Narrow только для отдельного запуска table.'
+  }
   if ($ProcessId -and ($requested.Count -ne 1 -or $requested[0] -ne 'memory' -or $Trace)) {
     throw 'Укажите -ProcessId только при запуске memory без ключа -Trace.'
   }
@@ -38,6 +43,8 @@ try {
     if ($Trace) { '--trace' }
     if ($Timeline) { '--timeline' }
     if ($ProcessId) { '--process-id'; $ProcessId }
+    if ($Monitor) { '--monitor'; $Monitor }
+    if ($Narrow) { '--narrow' }
   )
 
   $id = (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + [guid]::NewGuid().ToString('N').Substring(0, 8)

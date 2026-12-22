@@ -40,6 +40,21 @@ internal static class ProbeCatalog
             return 0;
         }
 
+        var original = args;
+        bool narrow = args is ["--probe", "table", _, _, .., "--narrow"];
+        if (narrow) args = args[..^1];
+        int? monitor = null;
+        if (args is ["--probe", "table", _, _, .., "--monitor", var display])
+        {
+            if (!int.TryParse(display, out int number) || number <= 0)
+            {
+                Console.Error.WriteLine("Укажите номер подключённого монитора.");
+                return 2;
+            }
+            monitor = number;
+            args = args[..^2];
+        }
+
         int processId = 0;
         if (args is [.. var prefix, "--process-id", var target])
         {
@@ -61,7 +76,11 @@ internal static class ProbeCatalog
             return 2;
         }
 
-        var run = new ProbeRun(directory, seconds, extra.Contains("--trace"), name == "memory" || extra.Contains("--timeline"));
+        var run = new ProbeRun(directory, seconds, extra.Contains("--trace"), name == "memory" || extra.Contains("--timeline"))
+        {
+            Monitor = monitor,
+            Narrow = narrow
+        };
         try
         {
             if (processId != 0)
@@ -76,9 +95,9 @@ internal static class ProbeCatalog
             Environment.SetEnvironmentVariable("TEMP", scratch);
             Environment.SetEnvironmentVariable("TMP", scratch);
             Environment.SetEnvironmentVariable("DOTNET_BUNDLE_EXTRACT_BASE_DIR", scratch);
-            if (scenario.Window && !SmokeProcess.IsIsolated)
+            if (scenario.Window && !monitor.HasValue && !SmokeProcess.IsIsolated)
                 return await ProbeProcess.RunIsolatedAsync(Path.Combine(AppContext.BaseDirectory, "KeepPC.Benchmarks.exe"),
-                    directory, args);
+                    directory, original);
             Task Check(ProbeRun current) => current.Timeline
                 ? ProbeTimeline.RecordAsync(current, scenario.Check) : scenario.Check(current);
             if (run.Trace) await ProbeTrace.RecordAsync(run, Check);

@@ -29,8 +29,8 @@ internal sealed class WindowHost
         Shell = services.GetRequiredService<MonitorShellViewModel>();
         var feed = ActivatorUtilities.CreateInstance<MonitorFeed>(services, Session);
         Window = ActivatorUtilities.CreateInstance<MainWindow>(services, feed);
-        Window.Width = 671;
-        Window.Height = 828;
+        Window.Width = run.Narrow ? 530 : 671;
+        Window.Height = run.Narrow ? 620 : 828;
         Window.Closed += (_, _) => _closed.TrySetResult();
     }
 
@@ -118,7 +118,7 @@ internal sealed class WindowHost
             {
                 var settings = new SettingsStore(run.FileName("monitor.toml"));
                 await using var services = App.ConfigureServices(settings, preview: new GalleryUpdates());
-                App.InitializePresentation(services, settings, 1);
+                App.InitializePresentation(services, settings, run.Narrow ? 1.25 : 1);
                 var host = new WindowHost(run, services);
                 app.MainWindow = host.Window;
                 try { await check(host); }

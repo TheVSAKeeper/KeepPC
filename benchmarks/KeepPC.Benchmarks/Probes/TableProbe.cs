@@ -13,6 +13,12 @@ internal static class TableProbe
 {
     internal static async Task RunAsync(WindowHost host)
     {
+        if (host.Run.Monitor.HasValue)
+        {
+            await TableActions.RunAsync(host, host.Run.Monitor);
+            return;
+        }
+
         const int count = 330;
         var frame = DemoHistory.Workload(count);
         var points = MonitorFixture.Capture(DemoHistory.Length, null, frame).Read(new HistoryQuery(0, 3, 0)).Samples;
@@ -37,6 +43,7 @@ internal static class TableProbe
         }
         page.Search = "";
         await CheckSelectionAsync(host, page, MonitorFixture.Processes(count), points, windows);
+        await TableActions.RunAsync(host, null);
     }
 
     private static async Task CheckSelectionAsync(WindowHost host, ProcessesViewModel page, ProcessLiveEntry[] rows,
@@ -90,7 +97,7 @@ internal static class TableProbe
             "При повторном использовании PID выбор перешёл к другому запуску.");
     }
 
-    private static IEnumerable<T> Children<T>(DependencyObject root) where T : DependencyObject
+    internal static IEnumerable<T> Children<T>(DependencyObject root) where T : DependencyObject
     {
         for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
         {
