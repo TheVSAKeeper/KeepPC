@@ -35,6 +35,22 @@ $after = ./tools/run-probes.ps1 -Probe table
 
 Для старого запуска передай путь к его `result.json`. Скрипт сопоставляет числовые поля с одинаковыми именами и предупреждает о различиях в условиях запуска. Версия сборки записана в `Context.Build`. При нулевом исходном значении процент остаётся пустым. Для оценки разброса повтори измерения несколько раз.
 
+### Несколько запусков одной версии
+
+При объединении проверяются версия, режим пробы и идентификаторы модулей в `Context.Modules`. Одна версия в Git может включать разные локальные правки. Запуски с разными сборками сравнивай через `compare-probes.ps1`. Старый файл без идентификаторов можно разобрать отдельно.
+
+[measure-probe-series.ps1](../tools/measure-probe-series.ps1) объединяет исходные замеры `windows` или `table` в одинаковых условиях. Он рассчитывает среднее, медиану, 95-й и 99-й процентили по всем подходящим точкам. `PeakRun` и `PeakLine` указывают номер запуска в переданном списке и строку с максимумом. Оба номера начинаются с единицы.
+
+```powershell
+$first = ./tools/run-probes.ps1 -Probe windows -Seconds 130
+$second = ./tools/run-probes.ps1 -Probe windows -Seconds 130
+./tools/measure-probe-series.ps1 -ResultFile $first.ResultFile,$second.ResultFile -SkipSamples 10 -ThresholdMs 100
+$table = ./tools/run-probes.ps1 -Probe table
+./tools/measure-probe-series.ps1 -ResultFile $table.ResultFile -ByOrder
+```
+
+Для `windows` ключ `-SkipSamples` исключает первые замеры каждого запуска. Для длительностей `AtLeast` показывает число значений не меньше заданного порога в миллисекундах. Пропущенные обращения к устройству не учитываются. Для `table` прогрев исключается автоматически. Ключ `-ByOrder` разделяет прямой и обратный порядок действий. В видимой пробе `InputPeriods` и `RenderingPeriods` получены делением длительности на медиану исходных интервалов WPF в том же запуске.
+
 ## Данные и смысл измерений
 
 `ElapsedMs` и `ThreadBytes` относятся к синхронному действию в одном потоке. Для работы за интервал измеряются процессорное время и выделения памяти всего процесса. Эти показатели зависят от машины. У проверки [часового бюджета](../CONTRIBUTING.md#зависимости-и-анализаторы) есть отдельные пороги.
@@ -151,7 +167,7 @@ $window = ./tools/run-probes.ps1 -Probe desktop -Seconds 30 -Timeline
 | `demo`, `private-gallery`, `gallery-startup`, `feature-guide-visual`, карточки и сетка ЦП | `gallery`, `startup`, `replay`, `FeatureGuideNavigationTests` и `CpuGridTests` |
 | `window-probe`, `monitor-desktop`, `coverage`, `ownership`, `window-allocations` | `desktop`, `reader`, `launch`, по необходимости добавь `-Trace` |
 | `heap`, `runtime`, `summarize-runtime`, анализ сборок мусора | `-Trace` и раздел `Results.trace.Collections` |
-| `measure-session`, `quiet-session`, `group-usage`, `check-session`, `plot-session`, `summarize-cpu` | `desktop` и `reader` с `-Timeline`, `tools/plot-probe.ps1`, для частоты изменений процессов используй `windows` |
+| `measure-session`, `quiet-session`, `group-usage`, `check-session`, `plot-session`, `summarize-cpu` | `memory`, `desktop` и `reader` с `-Timeline`, `tools/measure-probe.ps1`, `tools/plot-probe.ps1`, для частоты изменений процессов используй `windows` |
 | `selection`, `process-replay`, `sorted-live`, `sensor`, свойства и пауза | `table`, `launch`, `ProcessRefreshTests`, `ProcessReadingsTests` и `ResourceTests` |
 | `phases`, `disk-status`, `pdh-compare`, `gpu-real`, `gpu-caps`, разметка x64 | `windows`, `pdh`, `sdk`, `core`, `GraphicsBenchmarks` и `DeviceActivityTests` |
 | `network`, `loopback-exercise`, `proxy-check`, обработка событий, адаптеры и права | `loopback`, `sdk`, `NetworkEventTests`, `NetworkAdapterTests` и `ProcessTrafficTests` |

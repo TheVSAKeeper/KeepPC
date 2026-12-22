@@ -19,6 +19,7 @@ try {
   & $dotnet build KeepPC.slnx -c Release -warnaserror --no-restore
   if ($LASTEXITCODE) { exit $LASTEXITCODE }
   & (Join-Path $PSScriptRoot 'tools/test-probe-reports.ps1')
+  & (Join-Path $PSScriptRoot 'tools/test-probe-series.ps1')
   & $dotnet test --solution KeepPC.slnx -c Release --no-build --minimum-expected-tests 1 --no-progress
   if ($LASTEXITCODE) { exit $LASTEXITCODE }
   $help = & $dotnet 'src/KeepPC.Cli/bin/Release/net11.0-windows/keeppc.dll' --help

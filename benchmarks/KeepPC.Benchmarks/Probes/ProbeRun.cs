@@ -93,6 +93,14 @@ internal sealed class ProbeRun(string directory, int seconds, bool trace, bool t
             Context = new
             {
                 Build = typeof(ProbeRun).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion,
+                Modules = new
+                {
+                    Probe = typeof(ProbeRun).Module.ModuleVersionId,
+                    Desktop = typeof(KeepPC.Wpf.MainWindow).Module.ModuleVersionId,
+                    Collector = typeof(KeepPC.Monitor.MonitorSession).Module.ModuleVersionId,
+                    Windows = typeof(KeepPC.Windows.WindowsSampler).Module.ModuleVersionId,
+                    Core = typeof(KeepPC.Core.LiveSample).Module.ModuleVersionId
+                },
                 Runtime = RuntimeInformation.FrameworkDescription,
                 Architecture = RuntimeInformation.ProcessArchitecture.ToString(),
                 Seconds,
