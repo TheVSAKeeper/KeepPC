@@ -413,11 +413,11 @@
       <Border.ContextMenu><ContextMenu Opened="OpenLeaders"/></Border.ContextMenu>
       <Grid x:Name="LeaderHeading" Background="Transparent" SizeChanged="FitLeaderHeading" ToolTipService.IsEnabled="{Binding DataContext.Preferences.ShowHints, RelativeSource={RelativeSource AncestorType=Window}}">
        <Grid.ToolTip>
-         <ToolTip MaxWidth="420" DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
-          <StackPanel>
-           <ContentPresenter Content="{Binding TrafficComparison}"/>
-           <TextBlock Text="{Binding SampleHint}" TextWrapping="Wrap"/>
-          </StackPanel>
+        <ToolTip MaxWidth="420" DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
+         <StackPanel>
+          <ContentPresenter Content="{Binding TrafficComparison}"/>
+          <TextBlock Text="{Binding SampleHint}" TextWrapping="Wrap"/>
+         </StackPanel>
         </ToolTip>
        </Grid.ToolTip>
        <Grid.ColumnDefinitions>
@@ -440,8 +440,16 @@
         <ks:VectorIcon x:Name="ReceiveColumn" DockPanel.Dock="Right" Kind="ArrowDown" Width="16" Height="16" Margin="4,0,0,0" VerticalAlignment="Center"
                        Visibility="{Binding Network.HasDirections, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}"
                        Foreground="{DynamicResource Chart.Receive}" AutomationProperties.Name="Приём" ToolTip="Приём"/>
-        <ks:VectorIcon Kind="ListOrdered" Width="16" Height="16" Margin="0,0,6,0" VerticalAlignment="Center" AutomationProperties.Name="Процессы ПК"
-                       Visibility="{Binding NarrowLeaders, ElementName=DashboardPage, Converter={StaticResource BoolToVisibility}}"/>
+        <ks:VectorIcon x:Name="LeaderIcon" Kind="ListOrdered" Width="16" Height="16" Margin="0,0,6,0" VerticalAlignment="Center" AutomationProperties.Name="Процессы ПК"
+                       Visibility="{Binding NarrowLeaders, ElementName=DashboardPage, Converter={StaticResource BoolToVisibility}}">
+         <ks:VectorIcon.Style>
+          <Style TargetType="ks:VectorIcon">
+           <Style.Triggers>
+            <DataTrigger Binding="{Binding Network}" Value="{x:Null}"><Setter Property="ToolTip" Value="Процессы ПК"/></DataTrigger>
+           </Style.Triggers>
+          </Style>
+         </ks:VectorIcon.Style>
+        </ks:VectorIcon>
         <TextBlock Text="Процессы ПК" Margin="0,0,10,0" VerticalAlignment="Center" FontSize="{DynamicResource Font.Size.L}" FontWeight="SemiBold">
          <TextBlock.Style>
           <Style TargetType="TextBlock">

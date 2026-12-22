@@ -145,6 +145,8 @@ internal static class NetworkGallery
         var cpu = page.Rows.First(row => row.Metric.Kind == ResourceKind.Cpu);
         var cards = cpu.Fields.Cards;
         var layout = Layout();
+        if (view.LeaderIcon.ToolTip != null)
+            throw new InvalidOperationException("Значок списка перекрывает подсказку со скоростями сети.");
         page.Selected = cpu;
         var original = cards.Select(card => (Field: card, Visible: page.Visible(card))).ToArray();
         try
@@ -155,6 +157,8 @@ internal static class NetworkGallery
                 throw new InvalidOperationException("Для сравнения с сетью нужны четыре карточки ЦП.");
             if (view.ReceiveColumn.IsVisible || view.SendColumn.IsVisible || view.TrafficDetails.IsVisible)
                 throw new InvalidOperationException("Сетевые элементы остались в заголовке ЦП.");
+            if (view.LeaderIcon.ToolTip is not "Процессы ПК")
+                throw new InvalidOperationException("Пропала подпись значка списка процессов ЦП.");
             if (layout != Layout())
                 throw new InvalidOperationException($"При смене ресурса сетка сместилась с {layout} до {Layout()}.");
             if (Math.Abs(view.ResourceLeaders.ActualHeight - page.Leaders.Count * view.LeaderMeasure.ActualHeight) > 1)
