@@ -15,6 +15,8 @@ public interface IProcessDiagnostics
 
 public static class Diagnostics
 {
+    public static double? RankedCpu(int pid, double? cpuRate) => pid == 0 ? null : cpuRate;
+
     public static double? Round(double? value, int digits) =>
         value is double number ? Math.Round(number, digits) : null;
 
@@ -70,7 +72,7 @@ public static class Diagnostics
                 writerCount = RankWriter(processes, writers, writerCount, i);
             if (memoryCount < memoryOutliers.Length && p.PrivateMemoryMb >= 2048.0 && p.PrivateMemoryMb >= p.WorkingSetMb * 2.0)
                 memoryOutliers[memoryCount++] = i;
-            if (p.CpuRate >= spinnerThreshold && p.Threads <= 8 && p.PrivateMemoryMb >= 512.0)
+            if (RankedCpu(p.Pid, p.CpuRate) >= spinnerThreshold && p.Threads <= 8 && p.PrivateMemoryMb >= 512.0)
                 (heavySpinners ??= []).Add($"{p.Name}({p.Pid})");
         }
 

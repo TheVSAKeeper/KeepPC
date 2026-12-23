@@ -211,6 +211,30 @@ public sealed class HistoryTests
     }
 
     [Test]
+    public async Task IdleKeepsItsMeasurementWithoutTakingCpuSlotsOrPeaks()
+    {
+        var clock = new Clock();
+        var history = new SampleHistory(TimeSpan.FromSeconds(1), TimeSpan.FromMinutes(1), clock);
+        var sample = Sample(5, 4);
+        var system = sample.Processes.Single() with { Name = "System" };
+        var idle = system with { Pid = 0, Name = "Idle", CpuPct = 95 };
+        history.Append(sample with { Processes = [idle, system] });
+        var query = new HistoryQuery(0, 1, 0);
+        var live = history.Read(query, latestOnly: true).Samples.Single();
+        await Assert.That(live.TopCpu.Single().Pid).IsEqualTo(4);
+        await Assert.That(live.ProcessCount).IsEqualTo(2);
+        await Assert.That(live.Cpu.ProcessorTimePct).IsEqualTo(5d);
+
+        clock.Seconds++;
+        history.Append(Sample(40, 42));
+        var report = history.Read(query);
+        await Assert.That(report.Samples[0].TopCpu.Single().Pid).IsEqualTo(4);
+        await Assert.That(report.Samples[0].TopMemory.Single().CpuRate).IsEqualTo(95d);
+        foreach (var peaks in new[] { report.Peaks(), history.ReadPeaks(query, CancellationToken.None) })
+            await Assert.That(peaks.Samples.Single(p => p.PeakMetrics.Contains("ProcessCPU")).Sequence).IsEqualTo(2L);
+    }
+
+    [Test]
     public async Task PeakKeepsEarlierProcessAfterExit()
     {
         var history = new SampleHistory(TimeSpan.FromSeconds(1), TimeSpan.FromMinutes(1), new Clock());

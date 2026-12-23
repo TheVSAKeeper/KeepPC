@@ -27,7 +27,11 @@ public static partial class SystemCollector
         var volumes = CollectVolumes();
         var gpu = CollectGpu();
 
-        var topCpu = sample.Processes.Where(p => p.CpuRate.HasValue).OrderByDescending(p => p.CpuPct).Take(8).ToList();
+        var topCpu = sample.Processes
+            .Where(p => Diagnostics.RankedCpu(p.Pid, p.CpuRate).HasValue)
+            .OrderByDescending(p => p.CpuPct)
+            .Take(8)
+            .ToList();
         var topIo = sample.Processes
             .Where(p => p.IoRate > 50)
             .OrderByDescending(p => p.IoRate)
@@ -128,7 +132,7 @@ public static partial class SystemCollector
             .ToList();
 
         var spinners = sample.Processes
-            .Where(p => p.CpuRate >= oneCorePct * 0.85)
+            .Where(p => Diagnostics.RankedCpu(p.Pid, p.CpuRate) >= oneCorePct * 0.85)
             .OrderByDescending(p => p.CpuPct)
             .Take(12)
             .ToList();

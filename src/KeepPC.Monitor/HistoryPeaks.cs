@@ -64,7 +64,7 @@ internal sealed class HistoryPeaks
         {
             ref readonly var row = ref rows[i].Measurements;
             if (pid != 0 && row.Identity.Pid != pid) continue;
-            _processCpu.Include(index, row.CpuRate);
+            _processCpu.Include(index, Diagnostics.RankedCpu(row.Identity.Pid, row.CpuRate));
             _processIo.Include(index, row.IoRate);
             _processNetwork.Include(index, row.ApplicationNetwork);
             if (pid != 0 || row.HasNetworkActivity) IncludeTraffic(index, row.Network, row.Traffic);

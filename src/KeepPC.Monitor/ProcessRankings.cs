@@ -46,7 +46,7 @@ internal sealed class ProcessRankings(HistoryQuery query)
 
         return point with
         {
-            TopCpu = Top(static row => row.CpuRate),
+            TopCpu = Top(static row => Diagnostics.RankedCpu(row.Pid, row.CpuRate)),
             TopIo = Top(static row => row.IoRate),
             TopMemory = fullLatestMemory && live != null
                 ? live.OrderByDescending(p => p.PrivateMemoryMb).ToArray()
