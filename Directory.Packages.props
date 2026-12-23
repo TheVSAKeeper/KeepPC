@@ -3,7 +3,7 @@
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
   </PropertyGroup>
   <ItemGroup>
-    <PackageVersion Include="KeepShell.ReleaseNotes" Version="0.1.630" />
+    <PackageVersion Include="KeepShell.ReleaseNotes" Version="0.1.633" />
     <PackageVersion Include="KeepShell.Updates" Version="0.1.630" />
     <PackageVersion Include="KeepShell.Updates.Wpf" Version="0.1.630" />
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.13.0" />

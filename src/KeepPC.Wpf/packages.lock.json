@@ -36,9 +36,9 @@
       },
       "KeepShell.ReleaseNotes": {
         "type": "Direct",
-        "requested": "[0.1.630, )",
-        "resolved": "0.1.630",
-        "contentHash": "GSS+dlmsYMksbyIu+HtvmoZ4DADVRsxQv0OvAY9QXP5uRZE8Br1Et9QVHm8AuU5iJ3aESVOTywxcwCQAz4XNEQ=="
+        "requested": "[0.1.633, )",
+        "resolved": "0.1.633",
+        "contentHash": "wdE7w5AIgWoyXI7q0P7J5ipWYanYHr04k36oFED9NPZTUwq1ZGluyG443+jVjCz9XJqh6Ucc64aKZ4pOty4V4A=="
       },
       "KeepShell.Updates": {
         "type": "Direct",

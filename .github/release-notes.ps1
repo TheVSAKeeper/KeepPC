@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([string]$Repository = 'TheVSAKeeper/KeepPC')
+param([string]$Repository = 'TheVSAKeeper/KeepPC', [string]$Preview)
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
@@ -69,5 +69,7 @@ $options = @{
   Commits = @($subjects | Where-Object { $_ -ne "Версия $version" })
   PreviousTag = [string]$previous
 }
-New-ReleaseBody @options | Set-Content -LiteralPath "$root/bin/release-body.md" -Encoding utf8NoBOM
+$body = New-ReleaseBody @options
+$body | Set-Content -LiteralPath "$root/bin/release-body.md" -Encoding utf8NoBOM
+if ($Preview) { Export-ReleasePreview -Body $body -Title "KeepPC $version" -Path $Preview }
 Write-Output "$root/bin/release-body.md"
