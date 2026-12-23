@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([string]$Repository = 'TheVSAKeeper/KeepPC', [string]$Preview)
+param([string]$Repository = 'TheVSAKeeper/KeepPC', [string]$Preview, [switch]$Online)
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
@@ -54,20 +54,13 @@ foreach ($variant in $manifest.variants) {
   } finally { $temp.Delete($true) }
 }
 
-$tags = git -C $root tag --merged HEAD --sort=-version:refname
-if ($LASTEXITCODE) { throw 'Cannot list tags.' }
-$previous = $tags | Where-Object { $_ -match '^v\d+\.\d+\.\d+$' -and [version]$_.Substring(1) -lt [version]$version } | Select-Object -First 1
-$range = if ($previous) { "$previous..HEAD" } else { 'HEAD' }
-$subjects = @(git -C $root log --no-merges --format=%s $range)
-if ($LASTEXITCODE) { throw 'Cannot read commits.' }
-$options = @{
+$options = Get-ReleaseRange -Root $root -Repository $Repository -Version $version -Online:$Online
+$options += @{
   Repository = $Repository
   Version = $version
   Downloads = Get-Content -Raw -LiteralPath "$PSScriptRoot/release-body.md"
   Assets = @($manifest.variants.asset) + @($manifest.components.asset) + @($manifest.installer.asset, 'SHA256SUMS.txt', 'update-manifest.json')
   Journals = $metadata.Journals
-  Commits = @($subjects | Where-Object { $_ -ne "Версия $version" })
-  PreviousTag = [string]$previous
 }
 $body = New-ReleaseBody @options
 $body | Set-Content -LiteralPath "$root/bin/release-body.md" -Encoding utf8NoBOM
