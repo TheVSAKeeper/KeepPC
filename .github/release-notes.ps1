@@ -54,27 +54,20 @@ foreach ($variant in $manifest.variants) {
   } finally { $temp.Delete($true) }
 }
 
-$url = "https://github.com/$Repository"
-$template = Get-Content -Raw -LiteralPath "$PSScriptRoot/release-body.md"
-$downloads = $template.Replace('__VERSION__', $version).Replace('__SLUG__', $Repository).Replace('__REPO__', $url)
 $tags = git -C $root tag --merged HEAD --sort=-version:refname
 if ($LASTEXITCODE) { throw 'Cannot list tags.' }
 $previous = $tags | Where-Object { $_ -match '^v\d+\.\d+\.\d+$' -and [version]$_.Substring(1) -lt [version]$version } | Select-Object -First 1
 $range = if ($previous) { "$previous..HEAD" } else { 'HEAD' }
 $subjects = @(git -C $root log --no-merges --format=%s $range)
 if ($LASTEXITCODE) { throw 'Cannot read commits.' }
-$commits = @($subjects | Where-Object { $_ -ne "Версия $version" } | ForEach-Object { '- ' + [Net.WebUtility]::HtmlEncode($_) })
-$body = @(
-  $downloads.Trim()
-  '## Изменения'
-  $metadata.Russian
-  '## Changes'
-  $metadata.English
-  '## Технические изменения'
-  "<details><summary>Коммиты ($($commits.Count))</summary>"
-  ($commits -join [Environment]::NewLine)
-  '</details>'
-  if ($previous) { "[Полный список изменений]($url/compare/$previous...$tag)" }
-)
-$body -join ([Environment]::NewLine * 2) | Set-Content -LiteralPath "$root/bin/release-body.md" -Encoding utf8NoBOM
+$options = @{
+  Repository = $Repository
+  Version = $version
+  Downloads = Get-Content -Raw -LiteralPath "$PSScriptRoot/release-body.md"
+  Assets = @($manifest.variants.asset) + @($manifest.components.asset) + @($manifest.installer.asset, 'SHA256SUMS.txt', 'update-manifest.json')
+  Journals = $metadata.Journals
+  Commits = @($subjects | Where-Object { $_ -ne "Версия $version" })
+  PreviousTag = [string]$previous
+}
+New-ReleaseBody @options | Set-Content -LiteralPath "$root/bin/release-body.md" -Encoding utf8NoBOM
 Write-Output "$root/bin/release-body.md"
