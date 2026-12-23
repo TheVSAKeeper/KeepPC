@@ -27,6 +27,7 @@
     <AssemblyMetadata Include="KeepShellUpdateKind" Value="Directory" Condition="'$(PublishSingleFile)' == 'true'" />
     <AssemblyMetadata Include="KeepShellSelfContained" Value="$(SelfContained)" />
     <PackageReference Include="KeepShell.Updates" />
+    <PackageReference Include="KeepShell.ReleaseNotes" PrivateAssets="all" />
     <PackageReference Include="KeepShell.Updates.Wpf" />
     <InternalsVisibleTo Include="KeepPC.Tests" />
     <InternalsVisibleTo Include="KeepPC.Benchmarks" />
