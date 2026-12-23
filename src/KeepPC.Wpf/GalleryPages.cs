@@ -20,6 +20,7 @@ internal static class GalleryPages
         new("monitor", "offline"), new("processes", "properties"), new("processes", "properties-paused"), new("processes", "properties-unavailable"), new("processes", "compact"), new("processes", "processes"), new("processes", "expanded"), new("processes", "flat"), new("processes", "columns"), new("processes", "resources"), new("processes", "older-collector"), new("processes", "handles"), new("processes", "pinned"), new("processes", "compare"), new("processes", "comparison-network"), new("processes", "comparison-replace"), new("processes", "comparison-waiting"), new("processes", "differences"), new("processes", "comparison-options"), new("comparison", "empty-comparison"), new("settings", "appearance"),
         new("settings", "title-filtered"), new("settings", "title-hidden"), new("settings", "window"),
         new("settings", "updates"), new("settings", "sampling"), new("settings", "sampling-session"), new("settings", "monitor"), new("logs", "logs"), new("diagnostics", "diagnostics"), new("about", "about"),
+        new("about", "release-history"),
         new("features", "features"), new("features", "navigation"), new("features", "features-try"), new("features", "features-search"),
         new("features", "features-selected"), new("features", "features-release"), new("features", "features-empty"), new("features", "features-settings"),
         new("monitor", "update-pill"), new("monitor", "update-dialog"), new("monitor", "update-ready"), new("monitor", "update-error")

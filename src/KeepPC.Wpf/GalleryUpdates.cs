@@ -4,6 +4,8 @@ namespace KeepPC.Wpf;
 
 internal sealed class GalleryUpdates : IUpdateCoordinator
 {
+    private readonly IReadOnlyList<JournalRelease> _history = ViewModels.AboutViewModel.ReadNotes();
+    public Version InstalledVersion => Version.Parse(_history[2].Version);
     public event EventHandler? Changed;
     public bool IsUpdatable => true;
     public UpdateStage Stage { get; private set; }
@@ -15,13 +17,14 @@ internal sealed class GalleryUpdates : IUpdateCoordinator
     public void Show(UpdateStage stage)
     {
         Stage = stage;
-        Candidate = stage == UpdateStage.Idle ? null : new(new Version(1, 3, 0), "v1.3.0",
+        var releases = _history.Take(2).Select(release =>
+            new ReleaseChangelogEntry("KeepPC " + release.Version, "v" + release.Version, "",
+                release.Groups.SelectMany(group => group.Items).ToArray(), null, release.Groups)).ToArray();
+        var tag = releases[0].TagName;
+        Candidate = stage == UpdateStage.Idle ? null : new(Version.Parse(tag[1..]), tag,
             new(UpdateKind.Directory, "x64", true, 11, "update.zip", null, 0), "", "https://github.com/TheVSAKeeper/KeepPC/releases", "",
-            [
-                new("KeepPC 1.3.0", "v1.3.0", "", [new("Появился поиск по возможностям KeepPC.", [])], null),
-                new("KeepPC 1.2.2", "v1.2.2", "", [new("График сохраняет высоту при смене активных процессов.", [])], null)
-            ]);
-        Pending = stage == UpdateStage.ReadyToApply ? new("1.3.0", "", "", "") : null;
+            releases);
+        Pending = stage == UpdateStage.ReadyToApply ? new(tag[1..], "", "", "") : null;
         Changed?.Invoke(this, EventArgs.Empty);
     }
 

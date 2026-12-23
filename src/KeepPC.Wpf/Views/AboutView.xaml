@@ -17,7 +17,7 @@
    <Setter Property="Margin" Value="0,0,6,10"/>
   </Style>
  </UserControl.Resources>
- <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+ <ScrollViewer x:Name="AboutScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
   <StackPanel>
    <Border Style="{StaticResource Block}">
     <StackPanel>
@@ -59,17 +59,38 @@
     <TextBlock Text="© 2026 TheVSAKeeper" Style="{StaticResource Monitor.Sub}"/>
    </DockPanel>
    <TextBlock Text="История выпусков" Style="{StaticResource Section}"/>
-   <ItemsControl ItemsSource="{Binding Releases}">
+   <ItemsControl x:Name="ReleaseHistory" ItemsSource="{Binding Releases}">
     <ItemsControl.ItemTemplate><DataTemplate>
      <Border Style="{StaticResource Block}">
       <StackPanel>
        <TextBlock Text="{Binding Version, StringFormat=KeepPC {0}}" Style="{StaticResource Section}" Foreground="{DynamicResource Accent.Text}"/>
-       <ItemsControl ItemsSource="{Binding Changes}">
+       <ItemsControl ItemsSource="{Binding Groups}">
         <ItemsControl.ItemTemplate><DataTemplate>
-         <DockPanel Margin="0,3">
-          <TextBlock Text="•" Margin="0,0,8,0" Foreground="{DynamicResource Accent.Text}"/>
-          <TextBlock Text="{Binding}" TextWrapping="Wrap"/>
-         </DockPanel>
+         <StackPanel>
+          <TextBlock Text="{Binding Title}" TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,6,0,3"
+                     AutomationProperties.HeadingLevel="Level3">
+           <TextBlock.Style><Style TargetType="TextBlock">
+            <Style.Triggers><DataTrigger Binding="{Binding HasTitle}" Value="False">
+             <Setter Property="Visibility" Value="Collapsed"/>
+            </DataTrigger></Style.Triggers>
+           </Style></TextBlock.Style>
+          </TextBlock>
+          <ItemsControl ItemsSource="{Binding Items}">
+           <ItemsControl.ItemTemplate><DataTemplate>
+            <DockPanel Margin="0,3">
+             <TextBlock Text="•" Margin="0,0,8,0" Foreground="{DynamicResource Accent.Text}"/>
+             <StackPanel>
+              <TextBlock Text="{Binding Summary}" TextWrapping="Wrap"/>
+              <ItemsControl ItemsSource="{Binding Details}">
+               <ItemsControl.ItemTemplate><DataTemplate>
+                <TextBlock Text="{Binding}" TextWrapping="Wrap" Foreground="{DynamicResource Fg.Secondary}"/>
+               </DataTemplate></ItemsControl.ItemTemplate>
+              </ItemsControl>
+             </StackPanel>
+            </DockPanel>
+           </DataTemplate></ItemsControl.ItemTemplate>
+          </ItemsControl>
+         </StackPanel>
         </DataTemplate></ItemsControl.ItemTemplate>
        </ItemsControl>
       </StackPanel>

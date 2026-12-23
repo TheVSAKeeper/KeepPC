@@ -250,6 +250,20 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
             }
         }
         await context.SettleAsync();
+        if (item.Name == "release-history")
+        {
+            var history = ViewCapture.Find(window, "ReleaseHistory") ?? throw new InvalidOperationException("ReleaseHistory");
+            var scroll = (ScrollViewer)(ViewCapture.Find(window, "AboutScroll") ?? throw new InvalidOperationException("AboutScroll"));
+            var offset = scroll.VerticalOffset;
+            try
+            {
+                scroll.ScrollToVerticalOffset(offset + history.TranslatePoint(new Point(), scroll).Y);
+                await context.SettleAsync(preserveScroll: true);
+                if (scroll.VerticalOffset <= 0) throw new InvalidOperationException("ReleaseHistory");
+                return context.Save(item.Name);
+            }
+            finally { scroll.ScrollToVerticalOffset(offset); }
+        }
         if (item.Name.StartsWith("network-", StringComparison.Ordinal))
             return await NetworkGallery.CaptureAsync(window, context, item.Name, shell);
         if (item.Name is "leaders" or "cpu-cards" && dashboard.Selected is { } selected)

@@ -46,6 +46,9 @@ public partial class App : Application
         services.AddKeepShellToasts();
         services.AddKeepShellUpdateSettings();
         var environment = UpdateEnvironment.FromAssembly(typeof(App).Assembly);
+        if (preview is GalleryUpdates gallery)
+            environment = new UpdateEnvironment(environment.Kind, environment.SelfContained, gallery.InstalledVersion,
+                environment.RuntimeMajor, environment.ExecutablePath, environment.Architecture);
         ProductInstallation.FromDesktop(environment.ExecutablePath).Register(services, environment);
         if (preview != null) services.AddSingleton(preview);
         services.AddSingleton<UpdateBannerModel>();
