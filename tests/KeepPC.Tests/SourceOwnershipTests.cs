@@ -8,11 +8,13 @@ namespace KeepPC.Tests;
 
 public sealed class SourceOwnershipTests
 {
+    private static readonly PortableExecutableReference Runtime = MetadataReference.CreateFromFile(typeof(object).Assembly.Location);
+
     private static Task<ImmutableArray<Diagnostic>> AnalyzeAsync(string first, string second = "", string path = "Other.cs")
     {
         var compilation = CSharpCompilation.Create("Example",
             [CSharpSyntaxTree.ParseText(first, path: "Example.cs"), CSharpSyntaxTree.ParseText(second, path: path)],
-            [MetadataReference.CreateFromFile(typeof(object).Assembly.Location)]);
+            [Runtime]);
         return compilation.WithAnalyzers([new SourceOwnershipAnalyzer()]).GetAnalyzerDiagnosticsAsync();
     }
 
