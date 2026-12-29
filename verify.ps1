@@ -6,8 +6,9 @@ Push-Location -LiteralPath $PSScriptRoot
 try {
   $dotnet = Join-Path $env:ProgramFiles 'dotnet/dotnet.exe'
   if (!(Test-Path -LiteralPath $dotnet)) { $dotnet = (Get-Command dotnet.exe).Source }
+  $buildOptions = '-c', 'Release', '-warnaserror', '-p:RestoreLockedMode=true', '-m:1'
   if ($TestClass) {
-    & $dotnet build tests/KeepPC.Tests -c Release -warnaserror -p:RestoreLockedMode=true -m:1
+    & $dotnet build tests/KeepPC.Tests @buildOptions
     if ($LASTEXITCODE) { exit $LASTEXITCODE }
     & $dotnet 'tests/KeepPC.Tests/bin/Release/net11.0-windows/KeepPC.Tests.dll' --treenode-filter "/*/*/$TestClass/*" --minimum-expected-tests 1 --progress off --results-directory TestResults/focused
     if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -24,7 +25,7 @@ try {
       throw "Ожидался запрет зависимости KeepPC.Core от KeepPC.Wpf. Получено $diagnostic"
     }
   }
-  & $dotnet build KeepPC.slnx -c Release -warnaserror -p:RestoreLockedMode=true
+  & $dotnet build KeepPC.slnx @buildOptions
   if ($LASTEXITCODE) { exit $LASTEXITCODE }
   & (Join-Path $PSScriptRoot 'tools/test-probe-reports.ps1')
   & (Join-Path $PSScriptRoot 'tools/test-probe-series.ps1')
