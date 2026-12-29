@@ -763,8 +763,8 @@
         },
         {
           "id": "release.quality",
-          "description": "TUnit, проверка NativeAOT, Async 2, автоматическое форматирование и анализаторы размера файлов и partial.",
-          "availability": "1.1.0"
+          "description": "TUnit, проверка NativeAOT, Async 2, автоматическое форматирование и анализаторы размера файлов и partial. Для локальной проверки можно собрать и запустить один класс тестов через verify.ps1 -TestClass.",
+          "availability": "В разработке"
         },
         {
           "id": "release.performance",
