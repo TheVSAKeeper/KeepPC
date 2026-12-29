@@ -7,7 +7,7 @@ try {
   $dotnet = Join-Path $env:ProgramFiles 'dotnet/dotnet.exe'
   if (!(Test-Path -LiteralPath $dotnet)) { $dotnet = (Get-Command dotnet.exe).Source }
   if ($TestClass) {
-    & $dotnet build tests/KeepPC.Tests -c Release -warnaserror -p:RestoreLockedMode=true
+    & $dotnet build tests/KeepPC.Tests -c Release -warnaserror -p:RestoreLockedMode=true -m:1
     if ($LASTEXITCODE) { exit $LASTEXITCODE }
     & $dotnet 'tests/KeepPC.Tests/bin/Release/net11.0-windows/KeepPC.Tests.dll' --treenode-filter "/*/*/$TestClass/*" --minimum-expected-tests 1 --progress off --results-directory TestResults/focused
     if ($LASTEXITCODE) { exit $LASTEXITCODE }
