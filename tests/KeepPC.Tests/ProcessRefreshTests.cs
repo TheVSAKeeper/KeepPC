@@ -1,5 +1,6 @@
 using KeepPC.Core;
 using KeepPC.Monitor;
+using KeepPC.Wpf;
 using KeepPC.Wpf.ViewModels;
 
 namespace KeepPC.Tests;
@@ -139,19 +140,33 @@ public sealed class ProcessRefreshTests
     }
 
     [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task MissingWindowRejectsBothActionsEvenForTheCurrentProcess(bool maximize)
+    {
+        using var current = System.Diagnostics.Process.GetCurrentProcess();
+        var entry = Entry(current.Id, "App") with { StartedAtUtc = new DateTimeOffset(current.StartTime).ToUniversalTime() };
+        var error = WindowOwners.Activate(entry, new(0, "Missing"), maximize);
+        await Assert.That(error).IsNotNull();
+    }
+
+    [Test]
     public async Task ReorderedColumnsAndWindowTitlesStayWithTheirInstance()
     {
         var page = new ProcessesViewModel { Grouped = false };
         var process = Entry(1, "App");
         var owners = new HashSet<int> { 1 };
-        void Show(string title) => page.Display([process], Point, owners, titles: new Dictionary<int, string[]> { [1] = [title] });
+        void Show(string title, int handle = 1) => page.Display([process], Point, owners,
+            titles: new Dictionary<int, WindowTarget[]> { [1] = [new(handle, title)] });
         Show("First");
         page.ExpandCommand.Execute(page.Rows.Single().Group);
         var row = page.SelectedRow = page.Rows.Single();
         Show("First");
         await Assert.That(ReferenceEquals(page.Rows.Single(), row)).IsTrue();
         Show("Second");
-        await Assert.That(page.SelectedRow!.Windows.Single()).IsEqualTo("Second");
+        await Assert.That(page.SelectedRow!.Windows.Single().Title).IsEqualTo("Second");
+        Show("Second", 2);
+        await Assert.That(page.SelectedRow!.Windows.Single().Handle).IsEqualTo((nint)2);
         var memory = page.VisibleColumns.Single(c => c.Key == "Memory");
         page.Move(memory, page.VisibleColumns[0]);
         await Assert.That(page.SelectedRow!.Cells[0].Key).IsEqualTo("Memory");

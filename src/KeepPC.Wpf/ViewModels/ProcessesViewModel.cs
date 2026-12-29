@@ -5,13 +5,15 @@ using CommunityToolkit.Mvvm.Input;
 using KeepPC.Core;
 using KeepPC.Monitor;
 using KeepShell.Bootstrap;
+using Microsoft.Extensions.Logging;
 
 namespace KeepPC.Wpf.ViewModels;
 
 public sealed partial class ProcessesViewModel : ObservableObject
 {
     private IReadOnlyList<ProcessLiveEntry> _entries = [];
-    private IReadOnlyDictionary<int, string[]> _titles = new Dictionary<int, string[]>();
+    private IReadOnlyDictionary<int, WindowTarget[]> _titles = new Dictionary<int, WindowTarget[]>();
+    private readonly ILogger<ProcessesViewModel>? _logger;
     private IReadOnlySet<int> _windows = new HashSet<int>();
     private readonly HashSet<string> _expanded = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<ProcessRow.Key> _added = [];
@@ -93,6 +95,18 @@ public sealed partial class ProcessesViewModel : ObservableObject
     internal (ProcessLiveEntry Entry, DateTimeOffset Time, bool PreferOriginal)? SampleFor(ProcessRow row) =>
         _point is { } point && EntryFor(row) is { } entry ? (entry, point.CapturedAtUtc, Paused) : null;
 
+    internal IReadOnlyList<WindowTarget> WindowsFor(ProcessRow row) =>
+        row.Instance != null && EntryFor(row) is { } entry && _titles.TryGetValue(entry.Pid, out var targets) ? targets : [];
+
+    internal string? ActivateWindow(ProcessLiveEntry entry, WindowTarget target, bool maximize)
+    {
+        string? error = WindowOwners.Activate(entry, target, maximize);
+        if (error != null)
+            _logger?.LogWarning("Окно {Handle}, процесс {Pid}, запуск {Started}, развернуть {Maximize}: {Error}",
+                target.Handle, entry.Pid, entry.StartedAtUtc, maximize, error);
+        return error;
+    }
+
     public ObservableCollection<ProcessRow> Rows { get; } = [];
     internal LaunchLabels Labels { get; set; } = new();
     internal void UpdateOrigins()
@@ -112,7 +126,7 @@ public sealed partial class ProcessesViewModel : ObservableObject
         _descending ? ListSortDirection.Descending : ListSortDirection.Ascending;
 
     public void Display(IReadOnlyList<ProcessLiveEntry> entries, HistoryPoint point, IReadOnlySet<int> windows,
-        IReadOnlyDictionary<int, ProcessDetail>? details = null, IReadOnlyDictionary<int, string[]>? titles = null,
+        IReadOnlyDictionary<int, ProcessDetail>? details = null, IReadOnlyDictionary<int, WindowTarget[]>? titles = null,
         bool missingActivity = false)
     {
         if (Paused) return;
@@ -125,7 +139,7 @@ public sealed partial class ProcessesViewModel : ObservableObject
         _windows = windows;
         _values = new(point, entries, _details, windows);
         UpdateHeaders();
-        _titles = titles ?? new Dictionary<int, string[]>();
+        _titles = titles ?? new Dictionary<int, WindowTarget[]>();
         _time = point.CapturedAtUtc.LocalDateTime.ToString("HH:mm:ss");
         var before = (_selection.PinCount, _selection.Count, _selection.LiveCount);
         _selection.Reconcile(entries);
@@ -377,8 +391,9 @@ public sealed partial class ProcessesViewModel : ObservableObject
     }
     public IReadOnlyList<ProcessColumn> VisibleColumns { get; private set; }
 
-    public ProcessesViewModel(ISettingsStore? settings = null)
+    public ProcessesViewModel(ISettingsStore? settings = null, ILogger<ProcessesViewModel>? logger = null)
     {
+        _logger = logger;
         _settings = settings;
         Comparison = new(settings);
         _selection = new(settings);
@@ -415,7 +430,7 @@ public sealed partial class ProcessesViewModel : ObservableObject
             bool accounting = !Comparing && UsesActivity;
             bool titles = !Comparing;
             var (details, windows) = await Task.Run(() => (_reader.Read(entries, commands, accounting ? activity : null),
-                titles ? WindowOwners.Read(entries) : new Dictionary<int, string[]>()));
+                titles ? WindowOwners.Read(entries) : new Dictionary<int, WindowTarget[]>()));
             if (NeedsSample) Display(entries, point, windows.Keys.ToHashSet(), details, windows, missingActivity: activity == null);
         }
         finally { _reading = false; }

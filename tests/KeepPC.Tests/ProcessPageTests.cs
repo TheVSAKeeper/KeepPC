@@ -70,13 +70,15 @@ public sealed class ProcessPageTests
     {
         var entry = Entry(8, "Editor") with { StartedAtUtc = DateTimeOffset.UnixEpoch };
         var page = new ProcessesViewModel { Grouped = false };
-        var titles = new Dictionary<int, string[]> { [8] = ["Notes.txt", "Example.txt"] };
+        var titles = new Dictionary<int, WindowTarget[]> { [8] = [new(10, "Notes.txt"), new(11, "Notes.txt")] };
         page.Display([entry], Point, new HashSet<int> { 8 }, titles: titles);
         var row = page.Rows.Single();
         await Assert.That(page.EntryFor(row)).IsEqualTo(entry);
+        await Assert.That(page.WindowsFor(row).Select(w => w.Handle).SequenceEqual(new nint[] { 10, 11 })).IsTrue();
         page.ExpandCommand.Execute(row.Group);
         await Assert.That(page.Rows.Single().Windows.Count).IsEqualTo(2);
         page.Display([entry with { StartedAtUtc = DateTimeOffset.UnixEpoch.AddSeconds(5) }], Point, new HashSet<int> { 8 }, titles: titles);
+        await Assert.That(page.WindowsFor(row)).IsEmpty();
         await Assert.That(page.Rows.Single().Windows.Count).IsEqualTo(0);
     }
 

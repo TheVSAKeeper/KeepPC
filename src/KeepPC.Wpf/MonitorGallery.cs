@@ -122,6 +122,12 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
             var entries = point.TopMemory.Concat(point.TopCpu).Concat(point.TopIo).DistinctBy(p => p.Pid).ToArray();
             if (item.Name == "origins")
                 entries = ProcessHistoryGallery.Origins(entries, point.CapturedAtUtc);
+            if (item.Name == "window-menu")
+            {
+                var editor = new Core.ProcessLiveEntry(48000, 0, "Editor", "", false, 0, 0, 0, null, 0, 0, 0, 0, 0)
+                { StartedAtUtc = point.CapturedAtUtc.AddMinutes(-2) };
+                entries = [editor, .. entries.Where(e => e.Pid != editor.Pid && e.Name != editor.Name)];
+            }
             if (item.Name.StartsWith("traffic", StringComparison.Ordinal))
             {
                 foreach (var column in shell.Processes.Columns)
@@ -187,23 +193,40 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
                 page.Labels.Enable(true);
                 await page.Labels.ObserveAsync(_report with { LatestProcesses = entries });
             }
-            var windows = entries.Take(2).ToDictionary(e => e.Pid, e => new[] { $"Project.txt – {e.Name}", $"Notes.txt – {e.Name}" });
+            var windows = entries.Take(2).ToDictionary(e => e.Pid, e => new WindowTarget[]
+                { new(0, $"Project.txt – {e.Name}"), new(0, $"Notes.txt – {e.Name}") });
             page.Display(entries, point, windows.Keys.ToHashSet(), details, windows, missingActivity: item.Name == "older-collector");
-            if (item.Name == "traffic-role")
+            if (item.Name is "traffic-role" or "window-menu")
             {
                 await context.SettleAsync();
                 var view = (Views.ProcessesView)(ViewCapture.Find(window, "ProcessPage") ?? throw new InvalidOperationException("ProcessPage"));
-                var entry = entries.FirstOrDefault(e => e.Traffic?.IsRelay == true) ?? entries.FirstOrDefault()
-                    ?? new Core.ProcessLiveEntry(40000, 0, "Test", "", false, 0, 0, 0, null, 0, 0, 0, 0, 0);
-                var menu = new ContextMenu { PlacementTarget = view };
-                view.FillRoleChoices(menu.Items, entry);
+                ContextMenu menu;
+                if (item.Name == "window-menu")
+                {
+                    var row = page.Rows.First(r => page.WindowsFor(r).Count > 0);
+                    view.ProcessList.ScrollIntoView(row);
+                    view.ProcessList.UpdateLayout();
+                    var container = (ListBoxItem)view.ProcessList.ItemContainerGenerator.ContainerFromItem(row);
+                    menu = container.ContextMenu;
+                    menu.PlacementTarget = container;
+                    view.FillProcessMenu(menu, row);
+                    if (menu.Items.OfType<MenuItem>().Count(action => action.Items.Count == 2) != 2)
+                        throw new InvalidOperationException("Не найдены команды для обоих окон.");
+                }
+                else
+                {
+                    var entry = entries.FirstOrDefault(e => e.Traffic?.IsRelay == true) ?? entries.FirstOrDefault()
+                        ?? new Core.ProcessLiveEntry(40000, 0, "Test", "", false, 0, 0, 0, null, 0, 0, 0, 0, 0);
+                    menu = new ContextMenu { PlacementTarget = view };
+                    view.FillRoleChoices(menu.Items, entry);
+                }
                 menu.IsOpen = true;
                 try
                 {
                     await context.SettleAsync();
                     return context.Save(window, menu, new Point(90, 195), item.Name);
                 }
-                finally { menu.IsOpen = false; page.ResetColumns(); }
+                finally { menu.IsOpen = false; menu.ClearValue(ContextMenu.PlacementTargetProperty); page.ResetColumns(); }
             }
             if (item.Name == "expanded" && page.Rows.FirstOrDefault(row => row.Pid != null && row.Group != null)?.Group is { } group)
                 page.ExpandCommand.Execute(group);

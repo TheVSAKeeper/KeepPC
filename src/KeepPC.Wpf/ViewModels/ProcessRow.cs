@@ -14,7 +14,7 @@ public sealed class ProcessRow(string name, string? pid, double? cpu, double? me
     public string? Group { get; } = group;
     public bool Expanded { get; } = expanded;
     public bool Child { get; } = child;
-    public IReadOnlyList<string> Windows { get; init; } = [];
+    public IReadOnlyList<WindowTarget> Windows { get; init; } = [];
     public DateTimeOffset? StartedAtUtc { get; init; }
     public ProcessInstance? Instance { get; init; }
     public bool Pinned { get; init; }

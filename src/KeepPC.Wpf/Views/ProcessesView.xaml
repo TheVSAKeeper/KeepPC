@@ -170,7 +170,7 @@
     </ItemsControl.ItemTemplate>
    </ItemsControl>
   </Grid>
-  <ListBox PreviewKeyDown="ProcessKey" SelectedItem="{Binding SelectedRow, Mode=TwoWay}" ItemsSource="{Binding Rows}" AlternationCount="2" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Visible"
+  <ListBox x:Name="ProcessList" PreviewKeyDown="ProcessKey" SelectedItem="{Binding SelectedRow, Mode=TwoWay}" ItemsSource="{Binding Rows}" AlternationCount="2" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Visible"
            VirtualizingPanel.VirtualizationMode="Recycling" Background="Transparent" BorderThickness="0" Padding="0" AutomationProperties.Name="Процессы">
    <ListBox.ItemContainerStyle>
     <Style TargetType="ListBoxItem" BasedOn="{StaticResource Monitor.Row}">
@@ -178,12 +178,13 @@
      <Setter Property="Padding" Value="0"/>
      <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}"/>
      <Setter Property="AutomationProperties.HelpText" Value="{Binding Pid, TargetNullValue=''}"/>
+     <Setter Property="ContextMenu"><Setter.Value><ContextMenu/></Setter.Value></Setter>
+     <EventSetter Event="ContextMenuOpening" Handler="OpenProcess"/>
     </Style>
    </ListBox.ItemContainerStyle>
    <ListBox.ItemTemplate>
     <DataTemplate>
-     <Grid x:Name="RowGrid" MinHeight="31" ContextMenuOpening="OpenProcess" PreviewMouseLeftButtonDown="SelectComparison">
-      <Grid.ContextMenu><ContextMenu/></Grid.ContextMenu>
+     <Grid x:Name="RowGrid" MinHeight="31" PreviewMouseLeftButtonDown="SelectComparison">
       <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
       <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
       <Border x:Name="Stripe" Grid.ColumnSpan="2" Grid.RowSpan="2" Background="Transparent"/>
@@ -208,9 +209,9 @@
       </ItemsControl>
       <ItemsControl Grid.Row="1" Grid.ColumnSpan="2" ItemsSource="{Binding Windows}" Margin="32,0,8,0">
        <ItemsControl.ItemTemplate><DataTemplate>
-        <DockPanel Margin="0,3,0,5">
+        <DockPanel Margin="0,3,0,5" Background="Transparent">
          <ks:VectorIcon Kind="AppWindow" Width="15" Height="15" Margin="0,0,8,0" Foreground="{DynamicResource Accent.Text}"/>
-         <TextBlock Text="{Binding}" ToolTip="{Binding}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Fg.Secondary}"/>
+         <TextBlock Text="{Binding Title}" ToolTip="{Binding Title}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Fg.Secondary}"/>
         </DockPanel>
        </DataTemplate></ItemsControl.ItemTemplate>
       </ItemsControl>

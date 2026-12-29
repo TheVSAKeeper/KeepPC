@@ -98,17 +98,20 @@ public partial class ProcessesView : UserControl, IView<ProcessesViewModel>
 
     private void OpenProcess(object sender, ContextMenuEventArgs args)
     {
-        if (sender is not Grid { DataContext: ProcessRow row, ContextMenu: { } menu } ||
-            DataContext is not ProcessesViewModel page || page.SampleFor(row) is not { } sample)
-        {
+        var target = (args.OriginalSource as FrameworkElement)?.DataContext as WindowTarget?;
+        if (sender is not ListBoxItem { DataContext: ProcessRow row, ContextMenu: { } menu } ||
+            !FillProcessMenu(menu, row, target))
             args.Handled = true;
-            return;
-        }
+    }
+
+    internal bool FillProcessMenu(ContextMenu menu, ProcessRow row, WindowTarget? target = null)
+    {
         menu.Items.Clear();
+        if (DataContext is not ProcessesViewModel page || page.SampleFor(row) is not { } sample) return false;
         var properties = new MenuItem { Header = "Свойства…", InputGestureText = "Enter" };
         properties.Click += (_, _) => _ = ProcessPropertiesWindow.OpenAsync(this, sample.Entry, sample.Time, sample.PreferOriginal);
         menu.Items.Add(properties);
-        if (row.Instance == null) return;
+        if (row.Instance == null) return true;
         var history = new MenuItem { Header = "История запуска…" };
         history.Click += (_, _) => ProcessHistoryWindow.Open(this, row.Instance);
         menu.Items.Add(history);
@@ -130,11 +133,45 @@ public partial class ProcessesView : UserControl, IView<ProcessesViewModel>
             FillRoleChoices(role.Items, sample.Entry);
             menu.Items.Add(role);
         }
-        if (!row.CanClose) return;
+        var windows = page.WindowsFor(row);
+        if (target is { } selected)
+            windows = windows.Contains(selected) ? [selected] : [];
+        if (windows.Count > 0)
+        {
+            menu.Items.Add(new Separator());
+            AddAction("Выделить окно", "Мигнуть заголовком и кнопкой на панели задач", maximize: false);
+            AddAction("Развернуть и вывести на передний план", "Развернуть окно и переключиться на него", maximize: true);
+        }
+        if (!row.CanClose) return true;
         menu.Items.Add(new Separator());
-        var close = new MenuItem { Header = "Закрыть окно…", ToolTip = "Как нажатие крестика в главном окне приложения" };
+        var close = new MenuItem { Header = "Закрыть главное окно…", ToolTip = "Как нажатие крестика в главном окне приложения" };
         close.Click += (_, _) => RequestClose(row);
         menu.Items.Add(close);
+        return true;
+
+        void AddAction(string title, string hint, bool maximize)
+        {
+            var action = new MenuItem { Header = title, ToolTip = hint };
+            menu.Items.Add(action);
+            foreach (var window in windows)
+            {
+                var choice = action;
+                if (windows.Count > 1)
+                {
+                    string label = $"{action.Items.Count + 1}. {window.Title}";
+                    var caption = new TextBlock { Text = label, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 320 };
+                    choice = new MenuItem { Header = caption, ToolTip = window.Title };
+                    System.Windows.Automation.AutomationProperties.SetName(choice, label);
+                    action.Items.Add(choice);
+                }
+                choice.Click += (_, _) =>
+                {
+                    if (page.ActivateWindow(sample.Entry, window, maximize) is { } error &&
+                        Window.GetWindow(this)?.DataContext is MonitorShellViewModel shell)
+                        shell.Toasts.Show(error, StatusSeverity.Error);
+                };
+            }
+        }
     }
 
     internal void FillRoleChoices(ItemCollection choices, ProcessLiveEntry entry)
