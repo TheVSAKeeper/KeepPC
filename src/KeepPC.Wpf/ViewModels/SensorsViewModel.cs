@@ -9,7 +9,7 @@ public sealed partial class SensorsViewModel : ObservableObject
 {
     private readonly DashboardViewModel _dashboard;
     private readonly PauseState _pause = new();
-    private readonly Dictionary<(string Id, string Device, string Name, string Unit), SensorRow> _rows = [];
+    private readonly Dictionary<(string DeviceId, string Id, string Device, string Name, string Unit), SensorRow> _rows = [];
     private Guid? _session;
     private long _consumed;
     private long _fast;
@@ -45,8 +45,45 @@ public sealed partial class SensorsViewModel : ObservableObject
         }
     }
 
-    public IReadOnlyList<string> Modes { get; } = ["Температуры", "Все"];
-    public int Mode { get; set { if (value >= 0 && SetProperty(ref field, value)) Filter(); } }
+    private string? _deviceId;
+    private string _overviewSearch = "";
+    public IReadOnlyList<string> Modes { get; } = ["Обзор", "Нагрев", "Все"];
+    public int Mode
+    {
+        get;
+        set
+        {
+            if (value < 0 || !SetProperty(ref field, value)) return;
+            OnPropertyChanged(nameof(Overview));
+            Filter();
+        }
+    }
+
+    public bool Overview => Mode == 0;
+    [ObservableProperty] private bool _statistics;
+    public bool InDevice => _deviceId != null;
+    public SensorTile[] Tiles { get; private set => SetProperty(ref field, value); } = [];
+    public string Summary => $"Устройств  {Tiles.Length}   ·   Датчиков  {Rows.Length}";
+
+    [RelayCommand]
+    private void OpenDevice(SensorTile tile)
+    {
+        _overviewSearch = Search;
+        _deviceId = tile.Peak.DeviceId;
+        OnPropertyChanged(nameof(InDevice));
+        Search = "";
+        Mode = 2;
+        if (Rows.Contains(tile.Peak)) Selected = tile.Peak;
+    }
+
+    [RelayCommand]
+    private void Back()
+    {
+        _deviceId = null;
+        OnPropertyChanged(nameof(InDevice));
+        Search = _overviewSearch;
+        Mode = 0;
+    }
     public string Search { get; set { if (SetProperty(ref field, value)) Filter(); } } = "";
     public SensorRow[] Rows { get; private set => SetProperty(ref field, value); } = [];
     public SensorRow? Selected
@@ -57,7 +94,7 @@ public sealed partial class SensorsViewModel : ObservableObject
     public ChartSeries? Chart { get; private set => SetProperty(ref field, value); }
     public string Detail => Selected?.Detail ?? "";
     public string EmptyMessage => Rows.Length > 0 ? "" : _rows.Count == 0 ? _status :
-        Search.Trim().Length > 0 ? "Совпадений нет. Измените запрос или выберите «Все»." :
+        Search.Trim().Length > 0 ? "Совпадений нет. Измените запрос." :
         "Температуры недоступны. Выберите «Все», чтобы увидеть другие датчики.";
     public string Time => Selected?.Time ?? "";
     public string Status => Paused ? $"Пауза   ·   {_status}" : _status;
@@ -152,10 +189,10 @@ public sealed partial class SensorsViewModel : ObservableObject
             {
                 foreach (var reading in device.Values)
                 {
-                    var key = (reading.Id, device.Name, reading.Name, reading.Unit);
+                    var key = (device.Id, reading.Id, device.Name, reading.Name, reading.Unit);
                     if (!_rows.TryGetValue(key, out var row))
                     {
-                        _rows.Add(key, row = new(device.Name, reading, device.Slow));
+                        _rows.Add(key, row = new(device.Id, device.Name, reading, device.Slow));
                         regroup = true;
                     }
                     row.Add(point.Sequence, frame?.CapturedAtUtc ?? point.CapturedAtUtc, reading);
@@ -170,7 +207,7 @@ public sealed partial class SensorsViewModel : ObservableObject
         foreach (var (key, row) in _rows)
         {
             long latest = row.Slow ? _slow : _fast;
-            if (row.Update(_first, _hardware && latest <= _opened ? 0 : latest)) continue;
+            if (row.Update(_first, _hardware && latest <= _opened ? 0 : latest, _dashboard.Report?.Period ?? TimeSpan.Zero)) continue;
             _rows.Remove(key);
             regroup = true;
         }
@@ -179,18 +216,27 @@ public sealed partial class SensorsViewModel : ObservableObject
             _dashboard.SensorReader ? "Для полного списка откройте «Датчики» в окне сборщика" : "Поиск аппаратных датчиков…";
         OnPropertyChanged(nameof(Status));
         if (regroup) Filter();
-        else ShowChart();
+        else
+        {
+            foreach (var tile in Tiles) tile.Refresh();
+            ShowChart();
+        }
     }
 
     private void Filter()
     {
         string query = Search.Trim();
-        var rows = _rows.Values.Where(row => (Mode != 0 || row.Unit == "°C") &&
+        var rows = _rows.Values.Where(row => (Mode == 2 || row.Unit == "°C") &&
+            (_deviceId == null || row.DeviceId == _deviceId) &&
             (query.Length == 0 || row.Device.Contains(query, StringComparison.OrdinalIgnoreCase) ||
                 row.Caption.Contains(query, StringComparison.OrdinalIgnoreCase)))
-            .OrderBy(row => row.Device, StringComparer.CurrentCultureIgnoreCase)
+            .OrderBy(row => row.Order)
+            .ThenBy(row => row.Device, StringComparer.CurrentCultureIgnoreCase)
+            .ThenBy(row => row.DeviceId, StringComparer.Ordinal)
             .ThenBy(row => row.Unit == "°C" ? "" : row.Unit, StringComparer.Ordinal).ToArray();
-        for (int i = 0; i < rows.Length; i++) rows[i].First = i == 0 || rows[i - 1].Device != rows[i].Device;
+        for (int i = 0; i < rows.Length; i++) rows[i].First = !InDevice && (i == 0 || rows[i - 1].DeviceId != rows[i].DeviceId);
+        Tiles = Overview ? rows.GroupBy(r => r.DeviceId).Select(g => new SensorTile(g.ToArray())).ToArray() : [];
+        OnPropertyChanged(nameof(Summary));
         var selected = Selected;
         if (!Rows.AsSpan().SequenceEqual(rows)) Rows = rows;
         var next = selected != null && rows.Contains(selected) ? selected : rows.FirstOrDefault();
@@ -201,7 +247,7 @@ public sealed partial class SensorsViewModel : ObservableObject
 
     private void ShowChart()
     {
-        Chart = Selected?.Plot(_dashboard.Report?.Period ?? TimeSpan.Zero);
+        Chart = Overview ? null : Selected?.Plot();
         OnPropertyChanged(nameof(Detail));
         OnPropertyChanged(nameof(Time));
     }

@@ -113,6 +113,7 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
             });
         }
         if (!shell.NavigateByKey(item.Kind)) throw new InvalidOperationException(item.Kind);
+        if (item.Name == "sensors-device") shell.Sensors.OpenDeviceCommand.Execute(shell.Sensors.Tiles[0]);
         if (item.Kind == "features") return await CaptureFeaturesAsync(item.Name, context);
         bool compare = item.Name is "compare" or "differences" || item.Name.StartsWith("comparison-", StringComparison.Ordinal);
         if (item.Kind == "processes")

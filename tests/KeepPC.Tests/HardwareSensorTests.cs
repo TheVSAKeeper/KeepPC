@@ -9,6 +9,73 @@ namespace KeepPC.Tests;
 
 public sealed class HardwareSensorTests
 {
+    [Test]
+    public async Task HottestReadingKeepsItsOwnTrendAndDeviceIdentity()
+    {
+        var dashboard = new DashboardViewModel(new ShellTests.ClipboardDouble(), new());
+        var sensors = new SensorsViewModel(dashboard) { Active = true };
+        var session = Guid.NewGuid();
+        void Sample(int sequence, double? hotSpot)
+        {
+            var report = ShellTests.Report(session, sequence);
+            var point = report.Samples.Single();
+            var frame = new SensorFrame(point.CapturedAtUtc, [
+                new("gpu/0", "Card", false, [
+                    new("core", "Core", "°C", 60), new("hot", "Hot Spot", "°C", hotSpot, 85),
+                    new("fan", "Fan", "об/мин", 1500)]),
+                new("gpu/1", "Card", false, [new("core", "Core", "°C", 30)])], true, false);
+            dashboard.Display(report with
+            {
+                OldestAvailableSequence = 1,
+                Samples = [point with { Devices = point.Devices with { Sensors = frame } }]
+            });
+        }
+        Sample(1, null);
+        await Assert.That(sensors.Tiles.Length).IsEqualTo(2);
+        var tile = sensors.Tiles[0];
+        await Assert.That(tile.Peak.Name).IsEqualTo("Core");
+        Sample(2, 88);
+        await Assert.That(sensors.Tiles[0]).IsSameReferenceAs(tile);
+        await Assert.That(tile.Peak.Name).IsEqualTo("Hot Spot");
+        await Assert.That(tile.Peak.Range).IsEqualTo("Выше предела на 3 °C");
+        await Assert.That(tile.Peak.History[0].Value).IsNull();
+        sensors.Search = "Hot";
+        sensors.OpenDeviceCommand.Execute(sensors.Tiles.Single());
+        await Assert.That(sensors.Rows.Length).IsEqualTo(3);
+        await Assert.That(sensors.Selected).IsSameReferenceAs(tile.Peak);
+        Sample(3, 54);
+        await Assert.That(sensors.Selected!.Name).IsEqualTo("Hot Spot");
+        await Assert.That(sensors.Selected.Range).IsEqualTo("До предела 31 °C");
+        sensors.Statistics = true;
+        sensors.BackCommand.Execute(null);
+        await Assert.That(sensors.Overview).IsTrue();
+        await Assert.That(sensors.Search).IsEqualTo("Hot");
+        sensors.Search = "";
+        await Assert.That(sensors.Tiles[0].Peak.Name).IsEqualTo("Core");
+        await Assert.That(sensors.Tiles[1].Peak.Current).IsEqualTo("30");
+    }
+
+    [Test]
+    public async Task MissingReadingsAndPausesDoNotCreateAContinuousTrend()
+    {
+        var dashboard = new DashboardViewModel(new ShellTests.ClipboardDouble(), new());
+        var sensors = new SensorsViewModel(dashboard) { Active = true };
+        var session = Guid.NewGuid();
+        dashboard.Display(Report(session, 1, 0));
+        var cpu = sensors.Tiles.First().Peak;
+        await Assert.That(cpu.Current).IsEqualTo("0");
+        dashboard.Display(Report(session, 2, null));
+        await Assert.That(cpu.Range).IsEqualTo("Нет показания");
+        dashboard.Display(Report(session, 3, 40));
+        sensors.SetShiftPause(true);
+        dashboard.Display(Report(session, 100, 55));
+        await Assert.That(cpu.Current).IsEqualTo("40");
+        sensors.SetShiftPause(false);
+        await Assert.That(cpu.BreakBefore(3)).IsTrue();
+        sensors.Mode = 1;
+        await Assert.That(sensors.Chart!.BreakBefore!(3)).IsTrue();
+    }
+
     private static HistoryReport Report(Guid session, int sequence, double? value, bool slow = true)
     {
         var report = ShellTests.Report(session, sequence);
@@ -27,7 +94,7 @@ public sealed class HardwareSensorTests
     public async Task FilterSelectionPauseAndSlowSamplesFollowTheSameWindow()
     {
         var dashboard = new DashboardViewModel(new ShellTests.ClipboardDouble(), new());
-        var sensors = new SensorsViewModel(dashboard) { Active = true };
+        var sensors = new SensorsViewModel(dashboard) { Active = true, Mode = 1 };
         var session = Guid.NewGuid();
         dashboard.Display(Report(session, 1, 40));
         var cpu = sensors.Rows.Single(r => r.Device == "CPU");
@@ -47,7 +114,7 @@ public sealed class HardwareSensorTests
         await Assert.That(cpu.Average).IsEqualTo("60");
         await Assert.That(sensors.Chart!.Values.Count).IsEqualTo(2);
         await Assert.That(sensors.Selected).IsSameReferenceAs(disk);
-        sensors.Mode = 1;
+        sensors.Mode = 2;
         sensors.Search = "fan";
         await Assert.That(sensors.Rows.Single().Current).IsEqualTo("0");
         sensors.Search = "XYZ";
@@ -82,7 +149,7 @@ public sealed class HardwareSensorTests
     public async Task FailedHardwareSourceLeavesStandardReadingsAvailable()
     {
         var dashboard = new DashboardViewModel(new ShellTests.ClipboardDouble(), new());
-        var sensors = new SensorsViewModel(dashboard) { Active = true, Mode = 1 };
+        var sensors = new SensorsViewModel(dashboard) { Active = true, Mode = 2 };
         var report = ShellTests.Report(Guid.NewGuid(), 1);
         var point = report.Samples.Single();
         var devices = point.Devices with { Sensors = new(point.CapturedAtUtc, [], true, true) };
