@@ -24,7 +24,7 @@
           Command="dotnet benchmarks/KeepPC.Benchmarks/bin/Release/net11.0-windows/KeepPC.Benchmarks.dll --filter &quot;*&quot; --artifacts bin/benchmarks" />
   </Target>
   <Target Name="BuildNative">
-    <Exec WorkingDirectory="$(Root)" Command="dotnet publish src/KeepPC.Cli -c Release -r win-x64 -p:KeepPCNative=true -p:DebugType=none -p:RestoreLockedMode=true --artifacts-path &quot;$(Native)&quot; -o &quot;$(Native)/publish&quot; -warnaserror" />
+    <Exec WorkingDirectory="$(Root)" Command="dotnet publish src/KeepPC.Cli -c Release -r win-x64 -m:1 -p:KeepPCNative=true -p:DebugType=none -p:RestoreLockedMode=true --artifacts-path &quot;$(Native)&quot; -o &quot;$(Native)/publish&quot; -warnaserror" />
   </Target>
   <Target Name="NativeAot" DependsOnTargets="BuildNative">
     <Exec WorkingDirectory="$(Root)" Command="&quot;$(Native)/publish/keeppc.exe&quot; snapshot --seconds 1 --json --save &quot;$(Native)/snapshot.json&quot; &gt; NUL" />
