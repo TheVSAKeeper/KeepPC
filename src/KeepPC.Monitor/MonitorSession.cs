@@ -58,9 +58,16 @@ public sealed class MonitorSession
 
     public Task<long> RunAsync(TimeSpan period, TimeSpan? retention, int? count, CancellationToken token,
         Action<HistoryReport>? onSample = null, Func<int>? rankingSize = null,
-        string? restoreHistoryPath = null, Action<Exception>? onHistoryError = null, Action? onHistorySaved = null) =>
-        RunCollectorAsync(period, retention, count, token, _observe, onSample, rankingSize,
+        string? restoreHistoryPath = null, Action<Exception>? onHistoryError = null, Action? onHistorySaved = null,
+        Func<SensorFrame?>? readSensors = null) =>
+        RunCollectorAsync(period, retention, count, token, readSensors == null ? _observe : (step, stop) => Enriched(step, stop, readSensors), onSample, rankingSize,
             restoreHistoryPath, onHistoryError, onHistorySaved);
+
+    private IEnumerable<LiveSample> Enriched(TimeSpan period, CancellationToken token, Func<SensorFrame?> read)
+    {
+        foreach (var sample in _observe(period, token))
+            yield return read() is { } frame ? sample with { Devices = sample.Devices with { Sensors = frame } } : sample;
+    }
 
     internal async Task<long> RunCollectorAsync(TimeSpan period, TimeSpan? retention, int? count, CancellationToken token,
         Func<TimeSpan, CancellationToken, IEnumerable<LiveSample>> observe, Action<HistoryReport>? onSample = null,

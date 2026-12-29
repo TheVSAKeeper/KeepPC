@@ -3,6 +3,7 @@
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
   </PropertyGroup>
   <ItemGroup>
+    <PackageVersion Include="LibreHardwareMonitorLib" Version="0.9.6" />
     <PackageVersion Include="KeepShell.ReleaseNotes" Version="0.1.637" />
     <PackageVersion Include="KeepShell.Updates" Version="0.1.637" />
     <PackageVersion Include="KeepShell.Updates.Wpf" Version="0.1.630" />

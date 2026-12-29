@@ -24,6 +24,8 @@ public sealed record GraphicsLimits(double? DedicatedMb, double? SharedMb, doubl
 
 public sealed record DeviceActivity(IReadOnlyList<NetworkActivity> Network, IReadOnlyList<GraphicsActivity> Graphics)
 {
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public SensorFrame? Sensors { get; init; }
     public NetworkAccounting? Traffic { get; init; }
 
     public NetworkTotals ExternalNetwork

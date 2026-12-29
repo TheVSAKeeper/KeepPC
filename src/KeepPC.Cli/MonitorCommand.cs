@@ -180,6 +180,16 @@ internal static class MonitorCommand
             if (point.PeakMetrics.Count > 0) Console.WriteLine($"Пик {string.Join(", ", point.PeakMetrics)}");
             Console.WriteLine($"{point.CapturedAtUtc:O}  CPU {point.Cpu.ProcessorTimePct?.ToString("F1") ?? "н/д"}%  RAM {point.Memory.UsedGb:F1} GB");
             if (point.Cpu.CoreTempMaxC is double maxC) Console.WriteLine($"  Core Temp max {maxC:F1} °C");
+            if (point.Devices.Sensors is { } frame)
+            {
+                Console.WriteLine($"  Датчики {frame.CapturedAtUtc:O}{(frame.Partial ? " (часть данных недоступна)" : "")}");
+                foreach (var device in frame.Devices)
+                {
+                    Console.WriteLine($"    {device.Name}");
+                    foreach (var sensor in device.Values)
+                        Console.WriteLine($"      {sensor.Name}   {sensor.Format(sensor.Value)} {sensor.Unit}");
+                }
+            }
             foreach (var cpu in point.TopCpu) Console.WriteLine($"  CPU {cpu.Name} ({cpu.Pid}) {cpu.CpuPct:F1}%");
             foreach (var io in point.TopIo) Console.WriteLine($"  I/O {io.Name} ({io.Pid}) R={io.ReadKbPerSec:F1} W={io.WriteKbPerSec:F1} KB/s");
             foreach (var memory in point.TopMemory) Console.WriteLine($"  Private {memory.Name} ({memory.Pid}) {memory.PrivateMemoryMb:F1} MB");

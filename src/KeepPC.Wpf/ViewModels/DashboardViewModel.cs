@@ -158,6 +158,11 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
     [ObservableProperty] private string _time = "";
 
     internal HistoryReport? Report => _report;
+    internal object? SensorRequest
+    {
+        get => Volatile.Read(ref field);
+        set => Volatile.Write(ref field, value);
+    }
     internal bool Disconnected => _error != null;
     public long LastSequence => _report?.LastSequence ?? 0;
     public string Heading => Selected?.Title ?? "Процессор";

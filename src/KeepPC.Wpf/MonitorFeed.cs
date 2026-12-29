@@ -78,6 +78,7 @@ public sealed class MonitorFeed(MonitorSession session, ProcessesViewModel proce
     public async Task WatchAsync(DashboardViewModel dashboard, CancellationToken token)
     {
         using var probe = new ProcessorProbe(token);
+        await using var sensors = new HardwareSampler(() => dashboard.SensorRequest, log);
         Probe = probe.StartAsync;
         var period = TimeSpan.FromSeconds(preferences.PeriodSeconds);
         TimeSpan? retention = preferences.WholeSession ? null : TimeSpan.FromMinutes(preferences.RetentionMinutes);
@@ -103,7 +104,7 @@ public sealed class MonitorFeed(MonitorSession session, ProcessesViewModel proce
                             }
                         }), () => preferences.LeaderCount, updateHistoryPath,
                         ex => log.LogWarning(ex, "Не удалось сохранить или восстановить историю обновления"),
-                        () => _historySaved = true);
+                        () => _historySaved = true, sensors.Take);
                     return;
                 }
                 catch (MonitorBusyException)

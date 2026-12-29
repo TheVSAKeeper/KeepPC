@@ -35,6 +35,7 @@
     <EmbeddedResource Include="../../CHANGELOG.md" LogicalName="KeepPC.Changelog" />
     <EmbeddedResource Include="../../feature-catalog.json" LogicalName="KeepPC.FeatureCatalog" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+    <PackageReference Include="LibreHardwareMonitorLib" />
     <PackageReference Include="KeepShell.Automation" />
     <PackageReference Include="KeepShell" />
     <ProjectReference Include="../KeepPC.Monitor/KeepPC.Monitor.csproj" />
