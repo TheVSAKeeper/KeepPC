@@ -101,7 +101,7 @@ try {
   $notes = if ($report.Results.trace) { '   ·   С профилированием' }
   if ($report.Status -eq 'partial') { $notes += '   ·   Часть данных недоступна' }
   Write-ProbeText ("Проба {0}   ·   {1}   ·   Замеров {2}{3}" -f $report.Scenario,(Get-ProbeTime $duration),$rows.Count,$notes) 42 70 18 $muted
-  $stages = @{ monitor = 'Монитор'; processes = 'Процессы'; minimized = 'Свёрнуто'; settings = 'Настройки' }
+  $stages = @{ monitor = 'Монитор'; processes = 'Процессы'; sensors = 'Датчики'; minimized = 'Свёрнуто'; settings = 'Настройки' }
   for ($i = 0; $i -lt $rows.Count; $i++) {
     $key = $rows[$i].Activity
     if (!$key -or !$stages.ContainsKey($key)) { continue }

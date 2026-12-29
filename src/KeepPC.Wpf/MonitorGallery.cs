@@ -44,7 +44,8 @@ internal sealed class MonitorGallery(MainWindow window, MonitorShellViewModel sh
         shell.NavigateByKey("monitor");
         var dashboard = shell.Dashboard;
         dashboard.Reset();
-        if (item.Name != "waiting") dashboard.Display(NetworkGallery.Samples(_report, item.Name));
+        if (item.Kind == "sensors") SensorGallery.Display(shell, _report, item.Name);
+        else if (item.Name != "waiting") dashboard.Display(NetworkGallery.Samples(_report, item.Name));
         if (item.Name.StartsWith("update-", StringComparison.Ordinal))
         {
             preview.Show(item.Name switch

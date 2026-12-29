@@ -37,11 +37,24 @@ internal static class LiveWindowProbe
     private static async Task ObserveAsync(WindowHost host, bool owner)
     {
         var first = await host.StartAsync(owner);
-        foreach (var mode in new[] { "monitor", "processes", "minimized", "settings" })
+        foreach (var mode in new[] { "monitor", "processes", "sensors", "minimized", "settings" })
         {
             host.Window.WindowState = mode == "minimized" ? WindowState.Minimized : WindowState.Normal;
             if (mode != "minimized") Require(host.Shell.NavigateByKey(mode), "Страница недоступна.");
             await host.SettleAsync();
+            if (mode == "sensors" && owner)
+            {
+                while (!host.Shell.Dashboard.Points.Any(p => p.Devices.Sensors != null))
+                    await host.NextAsync(host.Shell.Dashboard.LastSequence);
+                var frame = host.Shell.Dashboard.Points.Last(p => p.Devices.Sensors != null).Devices.Sensors!;
+                host.Run.Record("hardware", new
+                {
+                    Devices = frame.Devices.Length,
+                    Temperatures = frame.Devices.Sum(d => d.Values.Count(v => v.Unit == "°C" && v.Value.HasValue)),
+                    Readings = frame.Devices.Sum(d => d.Values.Count(v => v.Value.HasValue)),
+                    frame.Partial
+                });
+            }
             await ObserveModeAsync(host, first, mode, owner);
         }
     }

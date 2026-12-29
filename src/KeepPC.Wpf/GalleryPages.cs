@@ -12,6 +12,7 @@ internal static class GalleryPages
         new("monitor", "network-leaders"), new("monitor", "network-rates"), new("monitor", "network-compact"), new("monitor", "network-limited"),
         new("monitor", "traffic-hint"),
         new("monitor", "total"), new("monitor", "graphics"), new("monitor", "disk"),
+        new("sensors", "sensors"), new("sensors", "sensors-all"), new("sensors", "sensors-empty"),
         new("processes", "traffic"), new("processes", "traffic-role"), new("processes", "traffic-limited"), new("processes", "window-menu"),
         new("processes", "history"), new("processes", "history-moment"), new("processes", "history-group"),
         new("processes", "history-picker"), new("processes", "history-family"), new("processes", "origins"),

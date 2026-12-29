@@ -38,6 +38,17 @@
         </ks:VectorIcon.Style>
        </ks:VectorIcon>
       </Button>
+      <Button Visibility="{Binding IsSensors, Converter={StaticResource BoolToVisibility}}" Command="{Binding Sensors.TogglePauseCommand}"
+              ToolTip="{Binding Sensors.PauseLabel}" AutomationProperties.Name="{Binding Sensors.PauseLabel}" Style="{StaticResource Chrome.Button}">
+       <ks:VectorIcon Width="16" Height="16">
+        <ks:VectorIcon.Style>
+         <Style TargetType="ks:VectorIcon">
+          <Setter Property="Kind" Value="Pause"/>
+          <Style.Triggers><DataTrigger Binding="{Binding Sensors.Paused}" Value="True"><Setter Property="Kind" Value="Play"/></DataTrigger></Style.Triggers>
+         </Style>
+        </ks:VectorIcon.Style>
+       </ks:VectorIcon>
+      </Button>
       <Button Visibility="{Binding IsProcessPage, Converter={StaticResource BoolToVisibility}}" Command="{Binding Processes.PauseCommand}"
               ToolTip="{Binding Processes.PauseLabel}" AutomationProperties.Name="{Binding Processes.PauseLabel}" Style="{StaticResource Chrome.Button}">
        <ks:VectorIcon Width="16" Height="16">

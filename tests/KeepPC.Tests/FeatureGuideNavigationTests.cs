@@ -13,7 +13,7 @@ public sealed class FeatureGuideNavigationTests
         using var services = App.ConfigureServices(new MemorySettings());
         var shell = (MonitorShellViewModel)services.GetService(typeof(MonitorShellViewModel))!;
         var upper = shell.Sections.TakeWhile(item => !item.StartsBottomGroup).Select(item => item.Key);
-        await Assert.That(string.Join(",", upper)).IsEqualTo("monitor,processes,comparison");
+        await Assert.That(string.Join(",", upper)).IsEqualTo("monitor,sensors,processes,comparison");
         await Assert.That(shell.Sections.Single(item => item.StartsBottomGroup).Key).IsEqualTo("logs");
     }
 
@@ -38,6 +38,7 @@ public sealed class FeatureGuideNavigationTests
 
     [Test]
     [Arguments("processes", null, null, true)]
+    [Arguments("sensors", null, null, true)]
     [Arguments("comparison", null, null, true)]
     [Arguments("diagnostics", null, null, true)]
     [Arguments("monitor", null, "ram", true)]

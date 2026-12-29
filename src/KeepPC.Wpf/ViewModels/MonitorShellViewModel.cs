@@ -10,6 +10,7 @@ public sealed partial class MonitorShellViewModel : ShellViewModelBase
 {
     private readonly NavigationItem _settings;
     public DashboardViewModel Dashboard { get; }
+    public SensorsViewModel Sensors { get; }
     public ProcessesViewModel Processes { get; }
     public PreferencesViewModel Preferences { get; }
     public ToastHostViewModel Toasts { get; }
@@ -21,8 +22,9 @@ public sealed partial class MonitorShellViewModel : ShellViewModelBase
     public bool IsComparison => Selected?.Content == Processes.Comparison;
     public bool IsProcessPage => IsProcesses || IsComparison;
     public bool IsMonitor => Selected?.Content == Dashboard;
+    public bool IsSensors => Selected?.Content == Sensors;
     public string PageStatus => IsMonitor ? Dashboard.Status : Selected?.Title ?? "";
-    public string Footer => IsMonitor ? Dashboard.Footer : IsProcessPage ? Processes.Status : $"KeepPC   ·   {Selected?.Title}";
+    public string Footer => IsMonitor ? Dashboard.Footer : IsSensors ? Sensors.Status : IsProcessPage ? Processes.Status : $"KeepPC   ·   {Selected?.Title}";
     private bool _minimized;
     private readonly ISettingsStore? _store;
 
@@ -33,6 +35,11 @@ public sealed partial class MonitorShellViewModel : ShellViewModelBase
     {
         Banner = banner;
         Dashboard = dashboard;
+        Sensors = new(dashboard);
+        Sensors.PropertyChanged += (_, e) =>
+        {
+            if (IsSensors && e.PropertyName == nameof(Sensors.Status)) OnPropertyChanged(nameof(Footer));
+        };
         Processes = processes;
         Preferences = preferences;
         Dashboard.SetLeaderCount(preferences.LeaderCount);
@@ -67,6 +74,7 @@ public sealed partial class MonitorShellViewModel : ShellViewModelBase
         };
         _settings = new("Настройки", PackIconLucideKind.Settings, preferences, key: "settings");
         Sections.Add(new("Монитор", PackIconLucideKind.Activity, dashboard, key: "monitor"));
+        Sections.Add(new("Датчики", PackIconLucideKind.Thermometer, Sensors, key: "sensors"));
         Sections.Add(new("Процессы", PackIconLucideKind.List, processes, key: "processes"));
         Sections.Add(new("Сравнение", PackIconLucideKind.GitCompare, processes.Comparison, key: "comparison"));
         Sections.Add(new("Логи", PackIconLucideKind.ScrollText, logs, key: "logs") { StartsBottomGroup = true });
@@ -97,6 +105,7 @@ public sealed partial class MonitorShellViewModel : ShellViewModelBase
     private void UpdateShiftPause()
     {
         Dashboard.SetShiftPause(ShiftHeld && IsMonitor);
+        Sensors.SetShiftPause(ShiftHeld && IsSensors);
         Processes.SetShiftPause(ShiftHeld && IsProcessPage);
     }
 
@@ -107,6 +116,7 @@ public sealed partial class MonitorShellViewModel : ShellViewModelBase
             _minimized = value;
             Processes.Active = !value && IsProcessPage;
             Dashboard.SetHidden(value || Selected != Sections[0]);
+            Sensors.Active = !value && IsSensors;
         }
     }
 
@@ -123,7 +133,9 @@ public sealed partial class MonitorShellViewModel : ShellViewModelBase
         Processes.Comparing = IsComparison;
         Processes.Active = !_minimized && IsProcessPage;
         Dashboard.SetHidden(_minimized || !IsMonitor);
+        Sensors.Active = !_minimized && IsSensors;
         UpdateShiftPause();
+        OnPropertyChanged(nameof(IsSensors));
         OnPropertyChanged(nameof(IsMonitor));
         OnPropertyChanged(nameof(IsProcesses));
         OnPropertyChanged(nameof(IsComparison));

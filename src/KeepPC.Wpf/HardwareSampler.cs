@@ -9,6 +9,7 @@ namespace KeepPC.Wpf;
 internal sealed class HardwareSampler(Func<object?> request, ILogger log) : IAsyncDisposable
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly Dictionary<ISensor, string> _identifiers = new(ReferenceEqualityComparer.Instance);
     private object? _owner;
     private Computer? _computer;
     private SensorFrame? _ready;
@@ -53,8 +54,11 @@ internal sealed class HardwareSampler(Func<object?> request, ILogger log) : IAsy
             {
                 _computer = new Computer
                 {
-                    IsCpuEnabled = true, IsGpuEnabled = true, IsMemoryEnabled = true,
-                    IsMotherboardEnabled = true, IsStorageEnabled = true
+                    IsCpuEnabled = true,
+                    IsGpuEnabled = true,
+                    IsMemoryEnabled = true,
+                    IsMotherboardEnabled = true,
+                    IsStorageEnabled = true
                 };
                 _computer.Open();
             }
@@ -99,11 +103,18 @@ internal sealed class HardwareSampler(Func<object?> request, ILogger log) : IAsy
                     if (hardware.HardwareType == HardwareType.Memory)
                         limit ??= sensors.FirstOrDefault(s => s.Name == "Thermal Sensor High Limit")?.Value;
                 }
-                values.Add(new(sensor.Identifier.ToString(), sensor.Name, unit,
+                if (!_identifiers.TryGetValue(sensor, out string? id))
+                    _identifiers.Add(sensor, id = sensor.Identifier.ToString());
+                values.Add(new(id, sensor.Name, unit,
                     sensor.Value is float v && float.IsFinite(v) ? v : null, limit is > 0 and < double.PositiveInfinity ? limit : null));
             }
             if (values.Count > 0)
-                devices.Add(new(hardware.Identifier.ToString(), hardware.Name, slow, values.ToArray()));
+            {
+                string id = hardware.Identifier.ToString();
+                string name = hardware.HardwareType == HardwareType.Storage
+                    ? $"Диск {id[(id.LastIndexOf('/') + 1)..]} · {hardware.Name}" : hardware.Name;
+                devices.Add(new(id, name, slow, values.ToArray()));
+            }
         }
         catch (Exception ex)
         {
@@ -137,6 +148,7 @@ internal sealed class HardwareSampler(Func<object?> request, ILogger log) : IAsy
         try { _computer?.Close(); }
         catch (Exception ex) { log.LogWarning(ex, "Не удалось закрыть аппаратные датчики"); }
         _computer = null;
+        _identifiers.Clear();
     }
 
     public async ValueTask DisposeAsync()

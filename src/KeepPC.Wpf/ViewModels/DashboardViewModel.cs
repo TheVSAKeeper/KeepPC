@@ -158,6 +158,8 @@ public sealed partial class DashboardViewModel(IClipboardService clipboard, Agen
     [ObservableProperty] private string _time = "";
 
     internal HistoryReport? Report => _report;
+    internal IReadOnlyList<HistoryPoint> Points => _points;
+    internal bool SensorReader { get; set; }
     internal object? SensorRequest
     {
         get => Volatile.Read(ref field);

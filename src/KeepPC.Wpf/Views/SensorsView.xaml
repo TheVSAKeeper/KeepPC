@@ -1,0 +1,97 @@
+<UserControl x:Class="KeepPC.Wpf.Views.SensorsView" x:Name="SensorsPage"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:views="clr-namespace:KeepPC.Wpf.Views"
+ xmlns:local="clr-namespace:KeepPC.Wpf"
+ Foreground="{DynamicResource Fg.Primary}">
+ <UserControl.Resources>
+  <Style x:Key="Reading" TargetType="TextBlock">
+   <Setter Property="Foreground" Value="{DynamicResource Fg.Primary}"/>
+   <Setter Property="TextWrapping" Value="NoWrap"/>
+   <Setter Property="TextAlignment" Value="Right"/>
+   <Setter Property="VerticalAlignment" Value="Center"/>
+   <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+   <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+   <Setter Property="Typography.NumeralAlignment" Value="Tabular"/>
+   <Setter Property="FontSize" Value="{DynamicResource Font.Size.Caption}"/>
+  </Style>
+ </UserControl.Resources>
+ <Grid Margin="12,8">
+  <Grid.RowDefinitions>
+   <RowDefinition Height="Auto"/>
+   <RowDefinition Height="Auto"/>
+   <RowDefinition Height="*"/>
+   <RowDefinition Height="Auto"/>
+   <RowDefinition Height="0.28*" MaxHeight="140"/>
+  </Grid.RowDefinitions>
+  <DockPanel>
+   <views:RequiredSegments DockPanel.Dock="Left" ItemsSource="{Binding Modes}" SelectedIndex="{Binding Mode, Mode=TwoWay}"
+                           Style="{StaticResource Monitor.Segments}" AutomationProperties.Name="Показатели" Margin="0,0,8,0"/>
+   <Grid>
+    <TextBox x:Name="Query" Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center"
+             AutomationProperties.Name="Найти устройство или датчик" ToolTip="Поиск по устройству, датчику или единице измерения"/>
+    <TextBlock Text="Поиск" Margin="10,0" IsHitTestVisible="False">
+     <TextBlock.Style>
+      <Style TargetType="TextBlock" BasedOn="{StaticResource Monitor.Sub}">
+       <Setter Property="Visibility" Value="Collapsed"/>
+       <Style.Triggers><DataTrigger Binding="{Binding Text, ElementName=Query}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers>
+      </Style>
+     </TextBlock.Style>
+    </TextBlock>
+   </Grid>
+  </DockPanel>
+  <Grid Grid.Row="1" Margin="5,10,22,5">
+   <Grid.ColumnDefinitions>
+    <ColumnDefinition Width="2.7*"/><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/>
+   </Grid.ColumnDefinitions>
+   <TextBlock Style="{StaticResource Monitor.Sub}" Text="Датчик"/>
+   <TextBlock Grid.Column="1" Style="{StaticResource Monitor.Sub}" Text="Замер" TextAlignment="Right" ToolTip="Последний замер"/>
+   <TextBlock Grid.Column="2" Style="{StaticResource Monitor.Sub}" Text="Мин." TextAlignment="Right" ToolTip="Минимум за 5 минут"/>
+   <TextBlock Grid.Column="3" Style="{StaticResource Monitor.Sub}" Text="Макс." TextAlignment="Right" ToolTip="Максимум за 5 минут"/>
+   <TextBlock Grid.Column="4" Style="{StaticResource Monitor.Sub}" Text="Сред." TextAlignment="Right" ToolTip="Среднее по замерам за 5 минут"/>
+  </Grid>
+  <ListBox Grid.Row="2" x:Name="Readings" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected, Mode=TwoWay}"
+           AutomationProperties.Name="Показания датчиков за последние пять минут" Background="Transparent" BorderThickness="0" Padding="0"
+           VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
+           ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Visible">
+   <ListBox.ItemContainerStyle>
+    <Style TargetType="ListBoxItem" BasedOn="{StaticResource Monitor.Row}">
+     <Setter Property="AutomationProperties.Name" Value="{Binding Description}"/>
+     <Setter Property="AutomationProperties.HelpText" Value="{Binding Caption}"/>
+     <Setter Property="MinHeight" Value="26"/>
+     <Setter Property="Padding" Value="4,2"/>
+    </Style>
+   </ListBox.ItemContainerStyle>
+   <ListBox.ItemTemplate>
+    <DataTemplate>
+     <StackPanel>
+      <TextBlock Text="{Binding Device}" ToolTip="{Binding Device}" FontWeight="SemiBold" Foreground="{DynamicResource Accent.Text}"
+                 Visibility="{Binding First, Converter={StaticResource BoolToVisibility}}" Margin="0,6,0,4" TextTrimming="CharacterEllipsis"/>
+      <Grid>
+       <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="2.7*"/><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/>
+       </Grid.ColumnDefinitions>
+       <TextBlock Text="{Binding Caption}" ToolTip="{Binding Description}" Foreground="{DynamicResource Fg.Primary}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" FontSize="{DynamicResource Font.Size.Caption}"/>
+       <TextBlock Grid.Column="1" Text="{Binding Current}" FontWeight="SemiBold">
+        <TextBlock.Style>
+         <Style TargetType="TextBlock" BasedOn="{StaticResource Reading}">
+          <Style.Triggers><DataTrigger Binding="{Binding Warning}" Value="True"><Setter Property="Foreground" Value="{DynamicResource State.WarningText}"/></DataTrigger></Style.Triggers>
+         </Style>
+        </TextBlock.Style>
+       </TextBlock>
+       <TextBlock Grid.Column="2" Text="{Binding Minimum}" Style="{StaticResource Reading}" Foreground="{DynamicResource Fg.Secondary}"/>
+       <TextBlock Grid.Column="3" Text="{Binding Maximum}" Style="{StaticResource Reading}" Foreground="{DynamicResource Fg.Secondary}"/>
+       <TextBlock Grid.Column="4" Text="{Binding Average}" Style="{StaticResource Reading}" Foreground="{DynamicResource Fg.Secondary}"/>
+      </Grid>
+     </StackPanel>
+    </DataTemplate>
+   </ListBox.ItemTemplate>
+  </ListBox>
+  <TextBlock Grid.Row="2" Margin="5,12" VerticalAlignment="Top" Text="{Binding EmptyMessage}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+  <DockPanel Grid.Row="3" Margin="4,8,4,5">
+   <TextBlock DockPanel.Dock="Right" Text="{Binding Time}" Style="{StaticResource Monitor.Sub}" Margin="6,0,0,0" ToolTip="Время последнего замера"/>
+   <TextBlock Text="{Binding Detail}" ToolTip="{Binding Detail}" TextWrapping="Wrap" FontWeight="SemiBold" FontSize="{DynamicResource Font.Size.Caption}"/>
+  </DockPanel>
+  <local:TraceGraph Grid.Row="4" Series="{Binding Chart}" Detail="True" AutomationProperties.Name="{Binding Detail}"/>
+ </Grid>
+</UserControl>

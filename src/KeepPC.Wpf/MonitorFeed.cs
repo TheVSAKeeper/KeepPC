@@ -109,6 +109,7 @@ public sealed class MonitorFeed(MonitorSession session, ProcessesViewModel proce
                 }
                 catch (MonitorBusyException)
                 {
+                    dashboard.SensorReader = true;
                     _reading = true;
                     try
                     {
@@ -142,7 +143,11 @@ public sealed class MonitorFeed(MonitorSession session, ProcessesViewModel proce
                         dashboard.ShowError("Нет связи со сборщиком. Повторное подключение…");
                         await Task.Delay(period, token);
                     }
-                    finally { _reading = false; }
+                    finally
+                    {
+                        _reading = false;
+                        dashboard.SensorReader = false;
+                    }
                 }
             }
         }
