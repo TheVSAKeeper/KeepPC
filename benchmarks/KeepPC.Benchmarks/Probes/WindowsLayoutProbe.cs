@@ -11,9 +11,10 @@ internal static class WindowsLayoutProbe
     internal static Task RunAsync(ProbeRun run)
     {
         if (WindowsToolchain.Find(run, graphicsHeaders: true) is not { } tools) return Task.CompletedTask;
-        tools.Build(run.Folder, tools.Compiler, "/nologo", "/std:c++17", "/EHsc", "/W4", "/WX",
+        using var workspace = new ProbeBuild();
+        tools.Build(workspace, workspace.Folder, tools.Compiler, "/nologo", "/std:c++17", "/EHsc", "/W4", "/WX",
             "/external:anglebrackets", "/external:W0", Path.Combine(AppContext.BaseDirectory, "Probes/windows-layout.cpp"), "gdi32.lib");
-        string output = Execute(Command(run.FileName("windows-layout.exe")));
+        string output = Execute(Command(Path.Combine(workspace.Folder, "windows-layout.exe")));
         int types = 0, offsets = 0, adapters = 0;
         foreach (string line in output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {

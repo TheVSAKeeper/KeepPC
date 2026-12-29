@@ -12,8 +12,9 @@ internal static class NativeProbe
     {
         if (WindowsToolchain.Find(run) is not { } tools) return Task.CompletedTask;
         string root = Environment.CurrentDirectory;
-        string build = Path.GetRelativePath(root, run.FileName("build"));
-        tools.Build(root, Dotnet, "msbuild", "tools/quality.proj", "-nologo", "-t:BuildNative", "-p:Native=" + build);
+        using var workspace = new ProbeBuild();
+        string build = Path.GetRelativePath(root, workspace.Folder);
+        tools.Build(workspace, root, Dotnet, "msbuild", "tools/quality.proj", "-nologo", "-t:BuildNative", "-p:Native=" + build);
 
         string managed = Path.Combine(AppContext.BaseDirectory, "keeppc.exe");
         string native = Path.Combine(build, "publish", "keeppc.exe");

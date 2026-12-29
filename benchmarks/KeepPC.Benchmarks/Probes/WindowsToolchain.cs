@@ -39,10 +39,15 @@ internal sealed record WindowsToolchain(string Vc, string Kits, string Sdk)
         return sdk == null ? null : new(vc, kits, sdk.Name);
     }
 
-    internal void Build(string directory, string file, params string[] arguments)
+    internal void Build(ProbeBuild workspace, string directory, string file, params string[] arguments)
     {
         var start = Command(file, arguments);
         start.WorkingDirectory = directory;
+        string temporary = Directory.CreateDirectory(Path.Combine(workspace.Folder, "temp")).FullName;
+        start.Environment["TEMP"] = temporary;
+        start.Environment["TMP"] = temporary;
+        start.Environment["UseSharedCompilation"] = "false";
+        start.Environment["MSBUILDDISABLENODEREUSE"] = "1";
         string include = Path.Combine(Kits, "Include", Sdk);
         string lib = Path.Combine(Kits, "Lib", Sdk);
         start.Environment["PATH"] = string.Join(';', Path.GetDirectoryName(Compiler), Path.Combine(Kits, "bin", Sdk, "x64"),
