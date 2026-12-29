@@ -13,7 +13,7 @@
     <Exec WorkingDirectory="$(Root)" Command="dotnet format whitespace KeepPC.slnx --no-restore" />
   </Target>
   <Target Name="HistoryBudget">
-    <Exec WorkingDirectory="$(Root)" Command="dotnet build benchmarks/KeepPC.Benchmarks -c Release -p:RestoreLockedMode=true -warnaserror" />
+    <Exec WorkingDirectory="$(Root)" Command="dotnet build benchmarks/KeepPC.Benchmarks -c Release -m:1 -p:RestoreLockedMode=true -warnaserror" />
     <!-- Otherwise the first workload pays for tiered compilation while the second runs optimized code. -->
     <Exec WorkingDirectory="$(Root)" EnvironmentVariables="DOTNET_TieredCompilation=0"
           Command="dotnet benchmarks/KeepPC.Benchmarks/bin/Release/net11.0-windows/KeepPC.Benchmarks.dll --check-history" />

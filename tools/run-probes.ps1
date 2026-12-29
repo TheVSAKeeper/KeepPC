@@ -21,7 +21,7 @@ $runner = Join-Path $project 'bin/Release/net11.0-windows/KeepPC.Benchmarks.exe'
 
 Push-Location -LiteralPath $root
 try {
-  & $dotnet build $project -c Release -p:RestoreLockedMode=true -warnaserror --verbosity quiet | Out-Host
+  & $dotnet build $project -c Release -m:1 -p:RestoreLockedMode=true -warnaserror --verbosity quiet | Out-Host
   if ($LASTEXITCODE) { throw 'Не удалось собрать проверки KeepPC.' }
   $catalog = & $runner --probe list
   if ($LASTEXITCODE) { throw 'Не удалось получить список проверок.' }
