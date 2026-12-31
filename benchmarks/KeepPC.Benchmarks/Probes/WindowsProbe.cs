@@ -59,6 +59,7 @@ internal static class WindowsProbe
             // Idle GPU rows retain a measured zero, without the mutable per-adapter dictionary.
             var expected = original with
             {
+                SessionId = 0,
                 Gpu = original.Gpu?.Busy == 0 ? restored.Gpu : original.Gpu,
                 NetworkBitsPerSec = original.NetworkBitsPerSec
             };
