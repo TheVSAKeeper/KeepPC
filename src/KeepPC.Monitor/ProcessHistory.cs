@@ -201,6 +201,11 @@ internal readonly struct ProcessMeasurements
 
     public double? CpuRate => _availability.CpuRate(_cpu);
     internal double? ReadRate => _availability.ReadRate(_read);
+    internal double CpuValue => _cpu;
+    internal double ReadValue => _read;
+    internal double WriteValue => _write;
+    internal ProcessRateAvailability Availability => _availability;
+    internal double? TotalReadGb => _present.HasFlag(Present.Read) ? _totalRead : null;
     internal int? Handles => _present.HasFlag(Present.Handles) ? _handles : null;
     internal double? GpuBusy => _present.HasFlag(Present.GpuIdle) ? 0 : Gpu?.Busy;
     public double? WriteRate => _availability.WriteRate(_write);

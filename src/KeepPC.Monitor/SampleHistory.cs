@@ -65,7 +65,7 @@ internal sealed class SampleHistory(TimeSpan period, TimeSpan? retention, TimePr
     internal Guid SessionId => _session;
     internal long LastSequence => _sequence;
 
-    public void Append(LiveSample sample)
+    public ArchiveEntry Append(LiveSample sample)
     {
         lock (_gate)
         {
@@ -84,6 +84,7 @@ internal sealed class SampleHistory(TimeSpan period, TimeSpan? retention, TimePr
             _startsRun = false;
             _activity = sample.Activity;
             _latestProcesses = sample.Processes;
+            return new(point, rows, sample.ProcessCounterSeconds);
         }
     }
 

@@ -30,6 +30,8 @@ public sealed class MonitorSession
     public MonitorSession() : this(CurrentName()) { }
 
     public string? UsageDirectory { get; init; }
+    public HistoryArchive? Archive { get; init; }
+    public bool RecordArchive { get; set; } = true;
 
     internal MonitorSession(string name, Func<TimeSpan, CancellationToken, IEnumerable<LiveSample>>? observe = null)
     {
@@ -135,6 +137,7 @@ public sealed class MonitorSession
         var usage = await Task.Run(() => new UsageCollector(history.SessionId, period, history.Retention, UsageDirectory),
             CancellationToken.None).ConfigureAwait(false);
         await using var cleanup = usage.ConfigureAwait(false);
+        var archive = RecordArchive ? Archive?.Start(history.SessionId, history.Retention) : null;
         var server = ServeAsync(history, lifetime.Token, usage);
         var saving = usage.SavePeriodicallyAsync(lifetime.Token);
         long completed = 0;
@@ -143,7 +146,8 @@ public sealed class MonitorSession
             foreach (var sample in observe(period, lifetime.Token))
             {
                 if (lifetime.IsCancellationRequested) break;
-                history.Append(sample);
+                var entry = history.Append(sample);
+                archive?.Append(entry);
                 usage.Append(sample, history.LastSequence);
                 onSample?.Invoke(history.Read(new HistoryQuery(0, rankingSize?.Invoke() ?? 3, 0), latestOnly: true));
                 if (++completed == count) break;
@@ -156,6 +160,10 @@ public sealed class MonitorSession
             await Task.WhenAll(server, sampler, saving).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        finally
+        {
+            if (archive != null) await archive.DisposeAsync().ConfigureAwait(false);
+        }
         return completed;
     }
 
