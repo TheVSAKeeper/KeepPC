@@ -1,4 +1,5 @@
 using System.Windows;
+using System.IO;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using KeepPC.Core;
@@ -25,6 +26,7 @@ internal static class ProcessHistoryGallery
     {
         var history = new SampleHistory(input.Period, null, TimeProvider.System);
         var points = input.Samples.TakeLast(60).ToArray();
+        var archiveEntries = new List<ArchiveEntry>();
         var start = points[0].CapturedAtUtc;
         for (int i = 0; i < points.Length; i++)
         {
@@ -50,16 +52,18 @@ internal static class ProcessHistoryGallery
                     NetworkBitsPerSec = 0
                 });
             }
-            history.Append(new(point.CapturedAtUtc, point.Elapsed, point.Cpu, point.Memory,
-                point.PhysicalDisks, entries, null, null));
+            archiveEntries.Add(history.Append(new(point.CapturedAtUtc, point.Elapsed, point.Cpu, point.Memory,
+                point.PhysicalDisks, entries, null, null)));
         }
         var view = new ProcessHistoryViewModel((query, token) => Task.FromResult(history.ReadProcesses(query, token)!),
             name == "history-group" ? ProcessMetric.WorkingSet : ProcessMetric.Cpu,
             (_, row) => row.Pid == 48000 ? Purpose : null)
         {
-            Usage = new((period, _, _) => Task.FromResult(UsageExample(period, start)))
+            Usage = new((period, _, _) => Task.FromResult(UsageExample(period, start))),
+            Archive = name == "history-archive" ? await ArchiveAsync(archiveEntries) : null
         };
         await view.OpenAsync();
+        if (name == "history-archive") view.Mode = 3;
         if (name is "history-usage" or "history-clear") view.Mode = 2;
         if (name == "history-moment") view.PeakCommand.Execute(null);
         if (name == "history-group") view.Grouped = true;
@@ -129,6 +133,39 @@ internal static class ProcessHistoryGallery
             if (dialog != owner) dialog.Close();
             if (name == "history-clear") Click(window.UsagePage.CancelButton);
         }
+    }
+
+    private static async Task<ArchiveViewModel> ArchiveAsync(List<ArchiveEntry> entries)
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var archive = new HistoryArchive(directory.FullName);
+            await Task.Run(() =>
+            {
+                var start = new DateTimeOffset(DateTime.Today.AddDays(-1).AddHours(12));
+                var session = Guid.NewGuid();
+                for (int i = 0; i < 30; i++)
+                {
+                    var minute = entries.Select((entry, j) => entry with
+                    {
+                        Point = entry.Point with
+                        {
+                            CapturedAtUtc = start.AddMinutes(i).AddSeconds(j).ToUniversalTime(),
+                            Sequence = i * entries.Count + j + 1,
+                            Cpu = entry.Point.Cpu with { ProcessorTimePct = i == 29 && j == entries.Count / 2 ? 98 : 21 + i % 8 * 4 + 8 * Math.Sin(j * 0.6) }
+                        }
+                    }).ToList();
+                    archive.Save(session, minute);
+                }
+            });
+            var view = new ArchiveViewModel(archive, true);
+            await view.LoadAsync();
+            if (view.Rows.Length == 0 || view.Minutes.Length != 30 || view.Cursor != entries.Count / 2)
+                throw new InvalidOperationException("Не открылась минута с пиком нагрузки.");
+            return view;
+        }
+        finally { directory.Delete(recursive: true); }
     }
 
     private static UsageReport UsageExample(UsagePeriod period, DateTimeOffset start)

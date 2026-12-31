@@ -21,6 +21,8 @@ internal sealed record MonitorSummary(long Samples, TimeSpan Elapsed, TimeSpan C
 [JsonSerializable(typeof(ServicesReport))]
 [JsonSerializable(typeof(MonitorSummary))]
 [JsonSerializable(typeof(HistoryReport))]
+[JsonSerializable(typeof(ArchiveMinute[]))]
+[JsonSerializable(typeof(ArchiveSample[]))]
 [JsonSerializable(typeof(ProcessReport))]
 [JsonSerializable(typeof(UsageReport))]
 [JsonSerializable(typeof(HistoryExport))]

@@ -53,9 +53,28 @@
  <Grid x:Name="Body" DataContextChanged="HistoryChanged" DataContext="{Binding Current}">
   <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
   <views:RequiredSegments Style="{StaticResource Monitor.Segments}" ItemsSource="{Binding Modes}" Margin="0,0,0,6"
-     SelectedIndex="{Binding Mode, Mode=TwoWay}" AutomationProperties.Name="Режим истории"/>
+     SelectedIndex="{Binding Mode, Mode=TwoWay}" AutomationProperties.Name="Режим истории" AlternationCount="4">
+   <views:RequiredSegments.ItemsPanel>
+    <ItemsPanelTemplate>
+     <Grid>
+      <Grid.ColumnDefinitions>
+       <ColumnDefinition/><ColumnDefinition/><ColumnDefinition Width="1.7*"/><ColumnDefinition/>
+      </Grid.ColumnDefinitions>
+     </Grid>
+    </ItemsPanelTemplate>
+   </views:RequiredSegments.ItemsPanel>
+   <views:RequiredSegments.ItemContainerStyle>
+    <Style TargetType="ListBoxItem" BasedOn="{StaticResource SegmentedItem.Base}">
+     <Setter Property="Grid.Column" Value="{Binding (ItemsControl.AlternationIndex), RelativeSource={RelativeSource Self}}"/>
+     <Setter Property="Padding" Value="5,4"/>
+     <Setter Property="AutomationProperties.Name" Value="{Binding}"/>
+    </Style>
+   </views:RequiredSegments.ItemContainerStyle>
+  </views:RequiredSegments>
   <views:UsageView Grid.Row="1" x:Name="UsagePage" DataContext="{Binding Usage}"
                    Visibility="{Binding DataContext.ShowingUsage, ElementName=Body, Converter={StaticResource BoolToVisibility}}"/>
+  <views:ArchiveView Grid.Row="1" DataContext="{Binding Archive}"
+                     Visibility="{Binding DataContext.ShowingArchive, ElementName=Body, Converter={StaticResource BoolToVisibility}}"/>
   <Grid Grid.Row="1" Visibility="{Binding ShowingProcesses, Converter={StaticResource BoolToVisibility}}">
   <Grid.RowDefinitions>
    <RowDefinition Height="Auto"/>

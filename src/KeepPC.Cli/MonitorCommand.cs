@@ -12,6 +12,9 @@ internal static class MonitorCommand
     {
         var command = args[0].ToLowerInvariant();
         bool collect = command == "monitor";
+        if (command == "history" && args.Contains("--archive", StringComparer.Ordinal))
+            return ArchiveCommand.Run(args, new HistoryArchive(Path.Combine(DataDirectory(), "archive")));
+        bool record = true;
         bool json = false;
         int seconds = 5, top = 3, pid = 0, last = 0;
         int? minutes = null;
@@ -24,6 +27,11 @@ internal static class MonitorCommand
         for (int i = 1; i < args.Length; i++)
         {
             var flag = args[i];
+            if (collect && flag == "--no-archive")
+            {
+                record = false;
+                continue;
+            }
             if (command == "history" && flag is "--processes" or "--by-name")
             {
                 if (flag == "--processes") processes = true;
@@ -102,13 +110,12 @@ internal static class MonitorCommand
         Console.CancelKeyPress += Cancel;
         try
         {
-            string? directory = null;
-            if (collect && Environment.ProcessPath is { } path)
+            string? directory = collect ? DataDirectory() : null;
+            var session = new MonitorSession
             {
-                var desktop = ProductInstallation.FromCli(path).Desktop;
-                directory = Path.Combine(new InstallationPaths(desktop ?? path).Data, "usage");
-            }
-            var session = new MonitorSession { UsageDirectory = directory };
+                UsageDirectory = directory == null ? null : Path.Combine(directory, "usage"),
+                Archive = directory != null && record ? new(Path.Combine(directory, "archive")) : null
+            };
             if (collect)
             {
                 using var process = Process.GetCurrentProcess();
@@ -119,6 +126,7 @@ internal static class MonitorCommand
                 var elapsed = Stopwatch.GetElapsedTime(start);
                 process.Refresh();
                 var cpuTime = process.TotalProcessorTime - initialCpu;
+                if (session.Archive?.Warning is { } warning) await Console.Error.WriteLineAsync(warning).ConfigureAwait(false);
                 if (json)
                 {
                     Console.WriteLine(ConsoleFormatter.ToJson(new MonitorSummary(completed, elapsed, cpuTime,
@@ -193,6 +201,13 @@ internal static class MonitorCommand
         {
             Console.CancelKeyPress -= Cancel;
         }
+    }
+
+    private static string DataDirectory()
+    {
+        var path = Environment.ProcessPath ?? throw new InvalidOperationException("Не удалось определить папку KeepPC.");
+        var desktop = ProductInstallation.FromCli(path).Desktop;
+        return new InstallationPaths(desktop ?? path).Data;
     }
 
     private static void WriteStatistics(ProcessReport report)

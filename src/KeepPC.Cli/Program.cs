@@ -157,11 +157,14 @@ public static class Program
             Commands:
               update status|check|install [--json]             Inspect, check or install KeepPC updates
               boot-check [--after <timestamp> --save <path>]    Post-logon diagnostics, JSON; saves first qualifying full boot
-              monitor [--seconds 5] [--minutes 15 | --whole-session] [--samples N] [--json]    Collect in memory until Ctrl+C or N samples
+              monitor [--seconds 5] [--minutes 15 | --whole-session] [--samples N] [--no-archive] [--json]
+                       Collect until Ctrl+C or N samples, save 30 days locally unless --no-archive
               cpu --number N [--json]                           Top processes on logical CPU N (zero-based), one second
               network [--seconds 3] [--pid N] [--json]          Network rates, applications, relays and unassigned traffic
                                                                 Use --pid N --role auto|relay|app to save a rule for a program
               history [--last 5m] [--sample session/number] [--pid N] [--top 3] [--json]      Read intervals from the current session
+                history --archive [--day yyyy-MM-dd | --minute session/number | --sample session/number] [--json]
+                       List saved minutes or read all processes at the original resolution (30 days)
                 history --usage today|yesterday|7d|30d|all [--json]    Application running, foreground and background time
                 history --processes [--metric cpu] [--by-name] [--last 5m] [--pid N] [--sample session/number] [--json]
                 Metrics: cpu, workingSet, private, gpu, disk, network, receive, send, read, write, threads, handles

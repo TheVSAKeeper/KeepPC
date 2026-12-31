@@ -40,6 +40,8 @@ public sealed class MonitorFeed(MonitorSession session, ProcessesViewModel proce
     }
 
     internal LaunchLabels Labels => processes.Labels;
+    internal HistoryArchive? Archive => session.Archive;
+    internal bool Recording => session.RecordArchive;
 
     private void RecognitionChanged(object? sender, PropertyChangedEventArgs args)
     {
@@ -96,6 +98,7 @@ public sealed class MonitorFeed(MonitorSession session, ProcessesViewModel proce
         await using var sensors = new HardwareSampler(() => dashboard.SensorRequest, log);
         Probe = probe.StartAsync;
         var period = TimeSpan.FromSeconds(preferences.PeriodSeconds);
+        session.RecordArchive = preferences.RecordArchive;
         TimeSpan? retention = preferences.WholeSession ? null : TimeSpan.FromMinutes(preferences.RetentionMinutes);
         Labels.Enable(preferences.RecognizeLaunches);
         preferences.PropertyChanged += RecognitionChanged;

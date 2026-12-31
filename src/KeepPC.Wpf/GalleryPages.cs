@@ -17,6 +17,7 @@ internal static class GalleryPages
         new("sensors", "sensors-stats"),
         new("processes", "traffic"), new("processes", "traffic-role"), new("processes", "traffic-limited"), new("processes", "window-menu"),
         new("processes", "history"), new("processes", "history-moment"), new("processes", "history-group"),
+        new("processes", "history-archive"),
         new("processes", "history-usage"), new("processes", "history-clear"), new("processes", "history-picker"), new("processes", "history-family"), new("processes", "origins"),
         new("monitor", "leaders-menu"), new("monitor", "cpu-activity"), new("monitor", "cpu-menu"),
         new("monitor", "resource-list"), new("monitor", "resource-item"), new("monitor", "memory"), new("monitor", "cards"), new("monitor", "hover"), new("monitor", "cpu-hover"),

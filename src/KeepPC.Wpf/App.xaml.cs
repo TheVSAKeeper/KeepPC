@@ -75,7 +75,8 @@ public partial class App : Application
         services.AddSingleton<AgentCommand>();
         services.AddSingleton(_ => new MonitorSession
         {
-            UsageDirectory = Path.Combine(new InstallationPaths(environment.ExecutablePath).Data, "usage")
+            UsageDirectory = Path.Combine(new InstallationPaths(environment.ExecutablePath).Data, "usage"),
+            Archive = new(Path.Combine(new InstallationPaths(environment.ExecutablePath).Data, "archive"))
         });
         services.AddSingleton(provider =>
         {

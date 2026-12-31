@@ -35,7 +35,8 @@ public partial class ProcessHistoryView : UserControl, IView<HistoryPageViewMode
         {
             var view = new ProcessHistoryViewModel(main.Feed.ReadProcessesAsync, metric, main.Feed.Labels.For)
             {
-                Usage = (shell.History.Current as ProcessHistoryViewModel)?.Usage ?? new(main.Feed.ReadUsageAsync)
+                Usage = (shell.History.Current as ProcessHistoryViewModel)?.Usage ?? new(main.Feed.ReadUsageAsync),
+                Archive = main.Feed.Archive is { } archive ? new(archive, main.Feed.Recording) : null
             };
             shell.History.Show(view);
             _ = view.OpenAsync(instance, at);
@@ -115,7 +116,7 @@ public partial class ProcessHistoryView : UserControl, IView<HistoryPageViewMode
 
     private void KeyPressed(object sender, KeyEventArgs args)
     {
-        if (_view.ShowingUsage) return;
+        if (!_view.ShowingProcesses) return;
         if (args.Key == Key.Escape && Picker.IsVisible)
         {
             args.Handled = true;

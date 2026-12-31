@@ -30,6 +30,7 @@ public sealed partial class PreferencesViewModel : ShellPreferencesBase
     [ObservableProperty] private int _periodSeconds;
     [ObservableProperty] private int _retentionMinutes;
     [ObservableProperty] private bool _wholeSession;
+    [ObservableProperty] private bool _recordArchive = true;
     [ObservableProperty] private bool _recognizeLaunches;
     [ObservableProperty] private bool _pinned;
     [ObservableProperty] private bool _collapsed;
@@ -79,6 +80,7 @@ public sealed partial class PreferencesViewModel : ShellPreferencesBase
         Bind("sampling", "seconds", 1, nameof(PeriodSeconds), () => PeriodSeconds, v => PeriodSeconds = v, Periods);
         Bind("sampling", "minutes", 15, nameof(RetentionMinutes), () => RetentionMinutes, v => RetentionMinutes = v, Retentions);
         Bind("sampling", "wholeSession", false, nameof(WholeSession), () => WholeSession, v => WholeSession = v);
+        Bind("sampling", "archive", true, nameof(RecordArchive), () => RecordArchive, v => RecordArchive = v);
         Bind("sampling", "recognizeLaunches", false, nameof(RecognizeLaunches), () => RecognizeLaunches, v => RecognizeLaunches = v);
         Bind("sampling", "diagnostics", false, nameof(BackgroundDiagnostics), () => BackgroundDiagnostics, v => BackgroundDiagnostics = v);
         Bind("window", "pinned", false, nameof(Pinned), () => Pinned, v => Pinned = v);
