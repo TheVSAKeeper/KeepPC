@@ -24,9 +24,14 @@ public sealed class MonitorFeed(MonitorSession session, ProcessesViewModel proce
     internal Task<ProcessReport> ReadProcessesAsync(ProcessQuery query, CancellationToken token) =>
         session.ReadProcessesAsync(query, token);
 
-    internal async Task<UsageReport> ReadUsageAsync(UsagePeriod period, CancellationToken token)
+    internal async Task<UsageReport> ReadUsageAsync(UsagePeriod period, CancellationToken token, bool clear)
     {
-        try { return await session.ReadUsageAsync(period, token); }
+        try
+        {
+            var report = clear ? await session.ClearUsageAsync(period, token) : await session.ReadUsageAsync(period, token);
+            if (report.Warning != null) log.LogWarning("Статистика приложений за {Period}: {Warning}", period, report.Warning);
+            return report;
+        }
         catch (Exception ex) when (ex is IOException or InvalidOperationException or JsonException or UnauthorizedAccessException)
         {
             log.LogWarning(ex, "Не удалось получить статистику приложений за {Period}", period);

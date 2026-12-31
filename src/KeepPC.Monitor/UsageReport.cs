@@ -29,7 +29,7 @@ public sealed record UsageRow(string Name, string Identity, TimeSpan Total, Time
 }
 
 public sealed record UsageReport(UsagePeriod Period, Guid SessionId, DateTimeOffset? From, DateTimeOffset? Until,
-    TimeSpan Observed, TimeSpan KnownFocus, UsageRow[] Rows, string? Warning = null);
+    TimeSpan Observed, TimeSpan KnownFocus, UsageRow[] Rows, string? Warning = null, bool HasGaps = false);
 
 internal readonly record struct DailyUsage(string Name, long Total, long Foreground, long Background, int Launches);
 
@@ -37,6 +37,7 @@ internal sealed class UsageDay
 {
     public DateTimeOffset From { get; set; }
     public DateTimeOffset Until { get; set; }
+    public bool HasGaps { get; set; }
     public long Observed { get; set; }
     public long KnownFocus { get; set; }
     public Dictionary<string, DailyUsage> Apps { get; init; } = [];

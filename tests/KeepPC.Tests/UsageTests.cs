@@ -6,7 +6,7 @@ namespace KeepPC.Tests;
 
 public sealed class UsageTests
 {
-    private static readonly DateTimeOffset Start = new(2026, 12, 15, 12, 0, 0, TimeZoneInfo.Local.GetUtcOffset(new DateTime(2026, 12, 15)));
+    private static readonly DateTimeOffset Start = new(new DateTime(2024, 12, 15, 12, 0, 0, DateTimeKind.Local));
     private static readonly DateOnly Today = DateOnly.FromDateTime(Start.LocalDateTime);
     private static ProcessLiveEntry Run(int pid, int start = -1) =>
         HistoryTests.Sample(0, pid).Processes[0] with { SessionId = 1, StartedAtUtc = Start.AddSeconds(start) };
@@ -92,7 +92,7 @@ public sealed class UsageTests
         try
         {
             var client = new MonitorSession(name);
-            var view = new Wpf.ViewModels.UsageViewModel(async (period, token) => await client.ReadUsageAsync(period, token));
+            var view = new Wpf.ViewModels.UsageViewModel(async (period, token, _) => await client.ReadUsageAsync(period, token));
             await view.EnsureAsync();
             var other = await host.ReadUsageAsync(UsagePeriod.Today, stop.Token);
             await Assert.That(view.SessionId).IsEqualTo(other.SessionId);
@@ -124,6 +124,134 @@ public sealed class UsageTests
             try { await run; }
             catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
         }
+    }
+
+    [Test]
+    public async Task DailySnapshotsReplaceWithoutDuplicatingOrPersistingDetails()
+    {
+        var folder = Directory.CreateTempSubdirectory("KeepPC-usage-");
+        try
+        {
+            var history = new UsageHistory(Guid.NewGuid(), 1, TimeSpan.FromSeconds(1), null, (_, _) => "identity");
+            var row = Run(17) with { Name = @"C:\Private\Editor.exe" };
+            history.Append([row], Start, 1, At(0, 17));
+            history.Append([row], Start.AddSeconds(1), 2, At(1, 17));
+            using (var store = new UsageStore(folder.FullName))
+            {
+                store.Open();
+                store.Write(Today, history.Days[Today]);
+                store.Write(Today, history.Days[Today]);
+            }
+            var json = await File.ReadAllTextAsync(folder.GetFiles("*.json").Single().FullName);
+            foreach (string forbidden in new[] { "Private", "Pid", "Sequence", "Started", "Intervals", "Window", "Command" })
+                await Assert.That(json.Contains(forbidden, StringComparison.OrdinalIgnoreCase)).IsFalse();
+            var restored = new UsageHistory(Guid.NewGuid(), 1, TimeSpan.FromSeconds(1), null, (_, _) => null);
+            using var reader = new UsageStore(folder.FullName);
+            reader.Open();
+            reader.Restore(restored.Days);
+            var app = restored.Read(UsagePeriod.Today, Today).Rows.Single();
+            await Assert.That(app.Total).IsEqualTo(TimeSpan.FromSeconds(1));
+            await Assert.That(app.Foreground).IsEqualTo(app.Total);
+            await Assert.That(app.Intervals).IsEmpty();
+        }
+        finally { folder.Delete(true); }
+    }
+
+    [Test]
+    public async Task ClearThroughSecondReaderPersistsAcrossRestartAndKeepsSamples()
+    {
+        var folder = Directory.CreateTempSubdirectory("KeepPC-usage-");
+        try
+        {
+            var day = new UsageDay { From = Start, Until = Start.AddSeconds(10), Observed = 10000 };
+            day.Add("key", "Editor", 10000, UsageState.Unknown, 1);
+            using (var store = new UsageStore(folder.FullName))
+            {
+                store.Open();
+                store.Write(Today, day);
+            }
+            var name = $"KeepPC-tests-{Guid.NewGuid():N}";
+            var host = new MonitorSession(name) { UsageDirectory = folder.FullName };
+            using var stop = new CancellationTokenSource();
+            var run = host.RunAsync(TimeSpan.FromMinutes(1), null, null, stop.Token);
+            try
+            {
+                var other = new MonitorSession(name);
+                var before = await other.ReadUsageAsync(UsagePeriod.All, stop.Token);
+                await Assert.That(before.Rows.Single().Total).IsEqualTo(TimeSpan.FromSeconds(10));
+                var cleared = await other.ClearUsageAsync(UsagePeriod.All, stop.Token);
+                await Assert.That(cleared.Warning).IsNull();
+                await Assert.That(cleared.Rows).IsEmpty();
+                await Assert.That((await host.ReadAsync(new(0, 1, 0), stop.Token)).SessionId).IsEqualTo(before.SessionId);
+            }
+            finally
+            {
+                await stop.CancelAsync();
+                await run;
+            }
+            await using var reloaded = new UsageCollector(Guid.NewGuid(), TimeSpan.FromSeconds(1), null, folder.FullName);
+            await Assert.That(reloaded.Read(UsagePeriod.All).Rows).IsEmpty();
+            await Assert.That(folder.GetFiles("*.json")).IsEmpty();
+        }
+        finally { folder.Delete(true); }
+    }
+
+    [Test]
+    public async Task DamagedDayCannotBeSilentlyOverwritten()
+    {
+        var folder = Directory.CreateTempSubdirectory("KeepPC-usage-");
+        try
+        {
+            var file = Path.Combine(folder.FullName, "usage-2026-12-15.json");
+            await File.WriteAllTextAsync(file, "{}");
+            await using var collector = new UsageCollector(Guid.NewGuid(), TimeSpan.FromSeconds(1), null, folder.FullName);
+            await Assert.That(collector.Read(UsagePeriod.All).Warning).IsNotNull();
+            await collector.FlushAsync();
+            await Assert.That(await File.ReadAllTextAsync(file)).IsEqualTo("{}");
+            await collector.ClearAsync();
+            await Assert.That(collector.Read(UsagePeriod.All).Warning).IsNull();
+            await Assert.That(File.Exists(file)).IsFalse();
+        }
+        finally { folder.Delete(true); }
+    }
+
+    [Test]
+    [Arguments(UsagePeriod.Today, 1)]
+    [Arguments(UsagePeriod.Yesterday, 1)]
+    [Arguments(UsagePeriod.Week, 7)]
+    [Arguments(UsagePeriod.Month, 30)]
+    [Arguments(UsagePeriod.All, 35)]
+    public async Task CalendarWindowsDoNotDependOnRetention(UsagePeriod period, int days)
+    {
+        var usage = new UsageHistory(Guid.NewGuid(), 1, TimeSpan.FromSeconds(1), TimeSpan.FromMinutes(5), (_, _) => "test");
+        for (int i = 0; i < 35; i++)
+        {
+            var day = new UsageDay { From = Start.AddDays(-i), Until = Start.AddDays(-i).AddSeconds(2), Observed = 2000 };
+            day.Add("key", "Test", 2000, UsageState.Unknown, 1);
+            usage.Days.Add(Today.AddDays(-i), day);
+        }
+        var report = usage.Read(period, Today);
+        await Assert.That(report.Rows.Single().Launches).IsEqualTo(days);
+        await Assert.That(report.Observed).IsEqualTo(TimeSpan.FromSeconds(2 * days));
+        await Assert.That(report.Until).IsEqualTo(Start.AddDays(period == UsagePeriod.Yesterday ? -1 : 0).AddSeconds(2));
+        await Assert.That(report.Rows.Single().Intervals).IsEmpty();
+    }
+
+    [Test]
+    public async Task ClockChangeAndLostFocusRemainUnknown()
+    {
+        var usage = new UsageHistory(Guid.NewGuid(), 1, TimeSpan.FromSeconds(1), null, (_, _) => "shared");
+        var app = Run(10) with { Name = "dotnet" };
+        usage.Append([app], Start, 1, At(0, 10));
+        usage.Append([app], Start.AddSeconds(1), 2, At(1, 0));
+        usage.Append([app], Start.AddHours(-1), 3, At(2, 10));
+        usage.Append([app], Start.AddHours(-1).AddSeconds(1), 4, At(3, 10, new FocusChange(1100, 10)));
+        var report = usage.Read(UsagePeriod.Today, Today);
+        await Assert.That(report.Rows.Single().Name).Contains("общий хост");
+        await Assert.That(report.HasGaps).IsTrue();
+        await Assert.That(report.Observed).IsEqualTo(TimeSpan.FromSeconds(2));
+        await Assert.That(report.KnownFocus).IsEqualTo(TimeSpan.Zero);
+        await Assert.That(report.Rows.Single().Background).IsEqualTo(TimeSpan.Zero);
     }
 
     [Test]

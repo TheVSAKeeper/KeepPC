@@ -41,8 +41,15 @@ internal static class LaunchProbe
         var app = usage.Rows.SingleOrDefault(r => r.Identity == key);
         var peers = page.Report!.LatestProcesses!.Where(p => p.Name == current.ProcessName && p.StartedAtUtc.HasValue &&
             Windows.ForegroundMonitor.ApplicationKey(p.Pid, p.StartedAtUtc.Value) == key).ToArray();
-        host.Run.Record("usage", new { Applications = usage.Rows.Length, usage.Observed, usage.KnownFocus,
-            Instances = peers.Length, app?.Total, OwnAnchor = app?.Intervals.Any(i => i.Pid == current.Id) });
+        host.Run.Record("usage", new
+        {
+            Applications = usage.Rows.Length,
+            usage.Observed,
+            usage.KnownFocus,
+            Instances = peers.Length,
+            app?.Total,
+            OwnAnchor = app?.Intervals.Any(i => i.Pid == current.Id)
+        });
         Require(usage.Observed > TimeSpan.Zero && app?.Total == usage.Observed &&
             app.Intervals.Any(i => peers.Any(p => p.Pid == i.Pid && p.StartedAtUtc == i.Started)),
             "Сборщик не учёл приложение или неверно выбрал запуск для графика.");

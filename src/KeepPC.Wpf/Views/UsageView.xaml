@@ -1,7 +1,7 @@
 <UserControl x:Class="KeepPC.Wpf.Views.UsageView"
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
- xmlns:ks="https://schemas.keepshell.dev/wpf" IsVisibleChanged="VisibilityChanged" DataContextChanged="ContextChanged">
+ xmlns:ks="https://schemas.keepshell.dev/wpf" IsVisibleChanged="VisibilityChanged" DataContextChanged="ContextChanged" PreviewKeyDown="KeyPressed">
  <UserControl.Resources>
   <Style x:Key="Cell" TargetType="TextBlock" BasedOn="{StaticResource Monitor.Sub}">
    <Setter Property="Foreground" Value="{DynamicResource Fg.Primary}"/>
@@ -13,6 +13,7 @@
   </Style>
  </UserControl.Resources>
  <Grid>
+  <Grid x:Name="ContentPanel">
   <Grid.RowDefinitions>
    <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
    <RowDefinition Height="2*"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/>
@@ -21,6 +22,10 @@
    <Button DockPanel.Dock="Right" Style="{StaticResource Monitor.Button}" Margin="6,0,0,0" Command="{Binding LoadCommand}"
            ToolTip="Обновить статистику" AutomationProperties.Name="Обновить статистику">
     <ks:VectorIcon Kind="RefreshCw" Width="16" Height="16"/>
+   </Button>
+   <Button DockPanel.Dock="Right" Style="{StaticResource Monitor.Button}" Margin="6,0,0,0" x:Name="ClearButton" Click="ConfirmClear"
+           ToolTip="Очистить историю использования за все дни" AutomationProperties.Name="Очистить историю использования">
+    <ks:VectorIcon Kind="Trash2" Width="16" Height="16"/>
    </Button>
    <ComboBox Style="{StaticResource ComboBox.Form}" ItemsSource="{Binding Periods}" SelectedIndex="{Binding Index, Mode=TwoWay}"
              AutomationProperties.Name="Период использования"/>
@@ -38,7 +43,7 @@
     <TextBlock Grid.Column="4" Style="{StaticResource Cell}" Text="Запуски" ToolTip="Появления приложения после отсутствия всех его процессов"/>
    </Grid>
   </Border>
-  <ListBox Grid.Row="3" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected, Mode=TwoWay}"
+  <ListBox x:Name="UsageRows" Grid.Row="3" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected, Mode=TwoWay}"
            ItemContainerStyle="{StaticResource Monitor.Row}" BorderThickness="0" Background="Transparent"
            ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Visible"
            VirtualizingPanel.VirtualizationMode="Recycling" AutomationProperties.Name="Время использования приложений">
@@ -74,5 +79,16 @@
     </DataTemplate>
    </ListBox.ItemTemplate>
   </ListBox>
+  </Grid>
+  <Border KeyboardNavigation.TabNavigation="Cycle" x:Name="Confirmation" Visibility="Collapsed" Background="{DynamicResource Bg.Surface}" Padding="18">
+   <StackPanel VerticalAlignment="Center">
+    <TextBlock Text="Очистить историю использования за все дни?" FontWeight="SemiBold" TextWrapping="Wrap"/>
+    <TextBlock Text="Дневные итоги и интервалы использования будут удалены. Замеры нагрузки останутся. Сбор продолжится." TextWrapping="Wrap" Margin="0,8"/>
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+     <Button x:Name="CancelButton" Style="{StaticResource Monitor.Button}" Click="CancelClear" Content="Отмена" Margin="0,0,8,0"/>
+     <Button Style="{StaticResource Monitor.Button}" Click="ClearHistory" Content="Очистить"/>
+    </StackPanel>
+   </StackPanel>
+  </Border>
  </Grid>
 </UserControl>

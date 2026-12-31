@@ -12,6 +12,7 @@ internal static class ProbeCatalog
 
     private static readonly Scenario[] Cases =
     [
+        new("usage", "Час одинаковых замеров с учётом времени приложений и без него", UsageProbe.RunAsync),
         new("history", "Десять часов, утренний пик и повторное использование PID", HistoryProbe.RunAsync),
         new("storage", "Объём часовой истории при разной частоте изменения показаний", StorageProbe.RunAsync),
         new("rolling", "Сутки с часовым окном и сменой процессов", RollingProbe.RunAsync),

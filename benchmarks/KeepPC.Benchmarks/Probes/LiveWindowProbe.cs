@@ -1,5 +1,10 @@
+using System.Diagnostics;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Threading;
+using KeepShell.Services.Platform;
 using KeepPC.Monitor;
+using KeepPC.Wpf.ViewModels;
 using static KeepPC.Benchmarks.Probes.ProbeRun;
 
 namespace KeepPC.Benchmarks.Probes;
@@ -37,7 +42,8 @@ internal static class LiveWindowProbe
     private static async Task ObserveAsync(WindowHost host, bool owner)
     {
         var first = await host.StartAsync(owner);
-        foreach (var mode in new[] { "monitor", "processes", "sensors", "minimized", "settings" })
+        int changes = 0;
+        foreach (var mode in new[] { "monitor", "processes", "sensors", "history", "minimized", "settings" })
         {
             host.Window.WindowState = mode == "minimized" ? WindowState.Minimized : WindowState.Normal;
             if (mode != "minimized") Require(host.Shell.NavigateByKey(mode), "Страница недоступна.");
@@ -55,7 +61,42 @@ internal static class LiveWindowProbe
                     frame.Partial
                 });
             }
+            if (mode == "history")
+            {
+                var history = (ProcessHistoryViewModel)host.Shell.History.Current!;
+                await history.Pending;
+                var view = history.Usage!;
+                await host.Run.ObserveAsync("usage-open", async () =>
+                {
+                    await view.EnsureAsync();
+                    history.Mode = 2;
+                    await host.SettleAsync();
+                });
+                Require(view.SessionId == first.SessionId && view.Rows.Length > 0, "Нет данных об использовании приложений.");
+                var list = (ListBox)ViewCapture.Find(host.Window, "UsageRows")!;
+                var latency = new double[20];
+                for (int i = 0; i < latency.Length; i++)
+                {
+                    int index = (i + 1) % view.Rows.Length;
+                    long start = Stopwatch.GetTimestamp();
+                    await host.Window.Dispatcher.InvokeAsync(() => list.SelectedIndex = index, DispatcherPriority.Input);
+                    await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                    latency[i] = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+                    Require(view.Selected == view.Rows[index] && ReferenceEquals(list.SelectedItem, view.Selected) && list.IsVisible,
+                        "После выбора приложения показаны чужие интервалы.");
+                }
+                host.Run.Timings("usage-selection", latency);
+                view.PropertyChanged += (_, args) =>
+                {
+                    if (args.PropertyName == nameof(view.Rows)) changes++;
+                };
+            }
             await ObserveModeAsync(host, first, mode, owner);
+            if (mode is "minimized" or "settings")
+            {
+                Require(changes == 0, "Обновилась скрытая таблица использования.");
+                host.Run.Record(mode + "-usage-updates", changes);
+            }
         }
     }
 

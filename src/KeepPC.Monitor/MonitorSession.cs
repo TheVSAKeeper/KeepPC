@@ -29,6 +29,8 @@ public sealed class MonitorSession
 
     public MonitorSession() : this(CurrentName()) { }
 
+    public string? UsageDirectory { get; init; }
+
     internal MonitorSession(string name, Func<TimeSpan, CancellationToken, IEnumerable<LiveSample>>? observe = null)
     {
         _name = name;
@@ -130,9 +132,11 @@ public sealed class MonitorSession
         Func<int>? rankingSize)
     {
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(token);
-        var usage = new UsageCollector(history.SessionId, period, history.Retention);
+        var usage = await Task.Run(() => new UsageCollector(history.SessionId, period, history.Retention, UsageDirectory),
+            CancellationToken.None).ConfigureAwait(false);
         await using var cleanup = usage.ConfigureAwait(false);
         var server = ServeAsync(history, lifetime.Token, usage);
+        var saving = usage.SavePeriodicallyAsync(lifetime.Token);
         long completed = 0;
         var sampler = Task.Run(() =>
         {
@@ -149,7 +153,7 @@ public sealed class MonitorSession
         await lifetime.CancelAsync().ConfigureAwait(false);
         try
         {
-            await Task.WhenAll(server, sampler).ConfigureAwait(false);
+            await Task.WhenAll(server, sampler, saving).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
         return completed;
@@ -213,7 +217,9 @@ public sealed class MonitorSession
                     await pipe.WriteAsync(new byte[] { QueryProtocol }, token).ConfigureAwait(false);
                     var operation = new byte[sizeof(int)];
                     await pipe.ReadExactlyAsync(operation, token).ConfigureAwait(false);
-                    if (BinaryPrimitives.ReadInt32LittleEndian(operation) != 0) return;
+                    int action = BinaryPrimitives.ReadInt32LittleEndian(operation);
+                    if (action == 1) await usage.ClearAsync().ConfigureAwait(false);
+                    else if (action != 0) return;
                     var result = usage.Read((UsagePeriod)query.Top);
                     await JsonSerializer.SerializeAsync(pipe, result, HistoryJsonContext.Default.UsageReport, token).ConfigureAwait(false);
                     return;
@@ -264,11 +270,17 @@ public sealed class MonitorSession
         return await RequestAsync(query, token, onWaiting).ConfigureAwait(false);
     }
 
-    public async Task<UsageReport> ReadUsageAsync(UsagePeriod period, CancellationToken token, Action? onWaiting = null)
+    public Task<UsageReport> ReadUsageAsync(UsagePeriod period, CancellationToken token, Action? onWaiting = null) =>
+        RequestUsageAsync(period, false, token, onWaiting);
+
+    public Task<UsageReport> ClearUsageAsync(UsagePeriod period, CancellationToken token) =>
+        RequestUsageAsync(period, true, token, null);
+
+    private async Task<UsageReport> RequestUsageAsync(UsagePeriod period, bool clear, CancellationToken token, Action? onWaiting)
     {
         if (period == UsagePeriod.None || !Enum.IsDefined(period)) throw new ArgumentOutOfRangeException(nameof(period));
         using var pipe = CreateClient();
-        if (!await SendAsync(pipe, new(0, (int)period, 0), UsagePid, onWaiting, token).ConfigureAwait(false))
+        if (!await SendAsync(pipe, new(0, (int)period, clear ? 1 : 0), UsagePid, onWaiting, token).ConfigureAwait(false))
             throw new InvalidOperationException("Для статистики приложений обновите и перезапустите сборщик KeepPC.");
         var result = await JsonSerializer.DeserializeAsync(pipe, HistoryJsonContext.Default.UsageReport, token).ConfigureAwait(false);
         if (result == null || result.Period != period || result.Rows == null)

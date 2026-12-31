@@ -57,10 +57,10 @@ internal static class ProcessHistoryGallery
             name == "history-group" ? ProcessMetric.WorkingSet : ProcessMetric.Cpu,
             (_, row) => row.Pid == 48000 ? Purpose : null)
         {
-            Usage = new((period, _) => Task.FromResult(UsageExample(period, start)))
+            Usage = new((period, _, _) => Task.FromResult(UsageExample(period, start)))
         };
         await view.OpenAsync();
-        if (name == "history-usage") view.Mode = 2;
+        if (name is "history-usage" or "history-clear") view.Mode = 2;
         if (name == "history-moment") view.PeakCommand.Execute(null);
         if (name == "history-group") view.Grouped = true;
         var shell = (MonitorShellViewModel)owner.DataContext;
@@ -68,6 +68,7 @@ internal static class ProcessHistoryGallery
         shell.NavigateByKey("history");
         await context.SettleAsync();
         var window = (ProcessHistoryView)(ViewCapture.Find(owner, "HistoryPage") ?? throw new InvalidOperationException("HistoryPage"));
+        if (name == "history-clear") Click(window.UsagePage.ClearButton);
         Window dialog = owner;
         if (name == "history-family" && view.Rows.FirstOrDefault(r => r.Statistic.Pid == 48000) is { } row &&
             await view.InspectAsync(row) is { } sample)
@@ -123,7 +124,11 @@ internal static class ProcessHistoryGallery
             await context.SettleAsync();
             return context.Save(dialog, name);
         }
-        finally { if (dialog != owner) dialog.Close(); }
+        finally
+        {
+            if (dialog != owner) dialog.Close();
+            if (name == "history-clear") Click(window.UsagePage.CancelButton);
+        }
     }
 
     private static UsageReport UsageExample(UsagePeriod period, DateTimeOffset start)

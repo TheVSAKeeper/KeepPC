@@ -35,7 +35,7 @@ public partial class ProcessHistoryView : UserControl, IView<HistoryPageViewMode
         {
             var view = new ProcessHistoryViewModel(main.Feed.ReadProcessesAsync, metric, main.Feed.Labels.For)
             {
-                Usage = new(main.Feed.ReadUsageAsync)
+                Usage = (shell.History.Current as ProcessHistoryViewModel)?.Usage ?? new(main.Feed.ReadUsageAsync)
             };
             shell.History.Show(view);
             _ = view.OpenAsync(instance, at);

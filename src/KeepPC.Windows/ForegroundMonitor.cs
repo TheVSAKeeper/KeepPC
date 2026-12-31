@@ -52,7 +52,7 @@ public sealed class ForegroundMonitor : IDisposable
             long now = GetTickCount64();
             int pid = interactive ? Owner(GetForegroundWindow()) : 0;
             QueryUnbiasedInterruptTime(out long awake);
-            var events = _changes.ToArray();
+            var events = interactive ? _changes.ToArray() : [];
             _changes.Clear();
             return new(now, awake, pid, events);
         }

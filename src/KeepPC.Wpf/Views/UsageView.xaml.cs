@@ -12,12 +12,48 @@ public partial class UsageView : UserControl
     {
         if (DataContext is not UsageViewModel view) return;
         if (IsVisible) _ = view.EnsureAsync();
-        else view.Cancel();
+        else
+        {
+            Dismiss();
+            view.Cancel();
+        }
     }
 
     private void ContextChanged(object sender, DependencyPropertyChangedEventArgs args)
     {
         if (IsVisible && args.NewValue is UsageViewModel view) _ = view.EnsureAsync();
+    }
+
+    private void ConfirmClear(object sender, RoutedEventArgs args)
+    {
+        ContentPanel.IsEnabled = false;
+        Confirmation.Visibility = Visibility.Visible;
+        CancelButton.Focus();
+    }
+
+    private void Dismiss()
+    {
+        ContentPanel.IsEnabled = true;
+        Confirmation.Visibility = Visibility.Collapsed;
+    }
+
+    private void CancelClear(object sender, RoutedEventArgs args)
+    {
+        Dismiss();
+        ClearButton.Focus();
+    }
+
+    private void KeyPressed(object sender, System.Windows.Input.KeyEventArgs args)
+    {
+        if (args.Key != System.Windows.Input.Key.Escape || !Confirmation.IsVisible) return;
+        args.Handled = true;
+        CancelClear(sender, args);
+    }
+
+    private void ClearHistory(object sender, RoutedEventArgs args)
+    {
+        Dismiss();
+        if (DataContext is UsageViewModel view) _ = view.ClearAsync();
     }
 
     private void OpenSample(object sender, RoutedEventArgs args)

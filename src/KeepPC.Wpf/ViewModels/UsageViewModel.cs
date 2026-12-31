@@ -38,7 +38,7 @@ internal sealed record UsageItem(UsageRow Row, string Title)
     public string Detail => Row.Unknown > TimeSpan.Zero ? $"Фокус неизвестен {Duration(Row.Unknown)}" : "Фокус известен";
 }
 
-internal sealed partial class UsageViewModel(Func<UsagePeriod, CancellationToken, Task<UsageReport>> read) : ObservableObject
+internal sealed partial class UsageViewModel(Func<UsagePeriod, CancellationToken, bool, Task<UsageReport>> read) : ObservableObject
 {
     private Action? _request;
     private UsageReport? _report;
@@ -77,9 +77,18 @@ internal sealed partial class UsageViewModel(Func<UsagePeriod, CancellationToken
     }
     public string Detail => Selected == null ? "" : $"{Selected.Detail} · " +
         (Details.Length == 0 ? "Подробные замеры недоступны" : "Интервалы в памяти");
-    public string Status => _message ?? (_report?.From == null ? "За этот период нет наблюдений" :
-        $"{_report.From?.LocalDateTime:dd.MM HH:mm:ss} – {_report.Until?.LocalDateTime:dd.MM HH:mm:ss} · Наблюдение {UsageItem.Duration(_report.Observed)}") +
-        (_report?.Warning == null ? "" : $" · {_report.Warning}");
+    public string Status
+    {
+        get
+        {
+            if (_message != null) return _message;
+            string status = _report?.From == null ? "За этот период нет наблюдений" :
+                $"{_report.From?.LocalDateTime:dd.MM HH:mm:ss} – {_report.Until?.LocalDateTime:dd.MM HH:mm:ss} · Наблюдение {UsageItem.Duration(_report.Observed)}";
+            if (_report?.HasGaps == true) status += " · Есть перерывы в сборе";
+            if (_report?.Warning != null) status += $" · {_report.Warning}";
+            return status;
+        }
+    }
     internal Guid SessionId => _report?.SessionId ?? Guid.Empty;
 
     internal void Cancel()
@@ -90,13 +99,17 @@ internal sealed partial class UsageViewModel(Func<UsagePeriod, CancellationToken
     internal Task EnsureAsync() => _report == null && _request == null ? LoadAsync() : Task.CompletedTask;
 
     [RelayCommand]
-    private async Task LoadAsync()
+    private Task LoadAsync() => RequestAsync(false);
+
+    internal Task ClearAsync() => RequestAsync(true);
+
+    private async Task RequestAsync(bool clear)
     {
         Cancel();
         using var request = new CancellationTokenSource();
         Action cancel = request.Cancel;
         _request = cancel;
-        _message = "Чтение статистики…";
+        _message = clear ? "Очистка истории…" : "Чтение статистики…";
         _report = null;
         Rows = [];
         Selected = null;
@@ -104,7 +117,7 @@ internal sealed partial class UsageViewModel(Func<UsagePeriod, CancellationToken
         OnPropertyChanged(nameof(Status));
         try
         {
-            var result = await read(Periods[Index].Period, request.Token);
+            var result = await read(Periods[Index].Period, request.Token, clear);
             if (request.IsCancellationRequested) return;
             _report = result;
             _message = null;

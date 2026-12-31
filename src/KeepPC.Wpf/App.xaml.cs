@@ -73,7 +73,10 @@ public partial class App : Application
         services.AddSingleton<ProcessesViewModel>();
         services.AddSingleton<MonitorShellViewModel>();
         services.AddSingleton<AgentCommand>();
-        services.AddSingleton<MonitorSession>();
+        services.AddSingleton(_ => new MonitorSession
+        {
+            UsageDirectory = Path.Combine(new InstallationPaths(environment.ExecutablePath).Data, "usage")
+        });
         services.AddSingleton(provider =>
         {
             using var process = Process.GetCurrentProcess();

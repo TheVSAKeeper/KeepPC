@@ -15,6 +15,7 @@ internal sealed class UsageHistory(Guid session, int sessionId, TimeSpan period,
     private FocusReading _last;
     private DateTimeOffset? _time;
     private long _sequence;
+    private bool _interrupted;
     internal Dictionary<DateOnly, UsageDay> Days { get; } = [];
     internal HashSet<DateOnly> Dirty { get; } = [];
 
@@ -26,6 +27,7 @@ internal sealed class UsageHistory(Guid session, int sessionId, TimeSpan period,
         _details.Clear();
         _coverage.Clear();
         _time = null;
+        _interrupted = false;
     }
 
     private Instance Resolve(ProcessLiveEntry row, DateTimeOffset started)
@@ -73,6 +75,7 @@ internal sealed class UsageHistory(Guid session, int sessionId, TimeSpan period,
         }
         else if (_time != null && time > start)
             AppendSpan(_coverage, new(start, time, UsageState.Gap, 0, default, sequence));
+        _interrupted = !continuous && (_time != null || Days.Count != 0);
         if (time < start)
         {
             _coverage.Clear();
@@ -120,26 +123,33 @@ internal sealed class UsageHistory(Guid session, int sessionId, TimeSpan period,
         if (offset < elapsed) Slice(start, time, elapsed, offset, elapsed, active);
     }
 
-    private void Slice(DateTimeOffset start, DateTimeOffset time, long elapsed, long offset, long end, string? active)
+    private void Slice(DateTimeOffset start, DateTimeOffset time, long elapsed, long offset, long end, string? active, long origin = 0)
     {
-        DateTimeOffset Stamp(long ms) => ms == elapsed ? time : start.AddTicks((time - start).Ticks * ms / elapsed);
+        DateTimeOffset Stamp(long ms) => ms == elapsed ? time : start.AddTicks((long)((time - start).Ticks * (double)ms / elapsed));
         var from = Stamp(offset);
         var until = Stamp(end);
         var date = DateOnly.FromDateTime(from.LocalDateTime);
         if (date != DateOnly.FromDateTime(until.LocalDateTime))
         {
             var midnight = new DateTimeOffset(date.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Local));
-            long split = (long)Math.Round((midnight - start).TotalMilliseconds);
+            long split = (long)Math.Round((midnight - start).TotalMilliseconds * elapsed / (time - start).TotalMilliseconds);
             if (split > offset && split < end)
             {
-                Slice(start, time, elapsed, offset, split, active);
-                Slice(start, time, elapsed, split, end, active);
+                Accumulate(date, from, midnight, offset + origin, split + origin, active);
+                Slice(midnight, time, elapsed - split, 0, end - split, active, split + origin);
                 return;
             }
         }
+        Accumulate(date, from, until, offset + origin, end + origin, active);
+    }
+
+    private void Accumulate(DateOnly date, DateTimeOffset from, DateTimeOffset until, long offset, long end, string? active)
+    {
         if (!Days.TryGetValue(date, out var day)) Days[date] = day = new() { From = from };
+        day.HasGaps |= _interrupted;
         Dirty.Add(date);
-        day.Until = until;
+        if (day.From > from) day.From = from;
+        if (day.Until < until) day.Until = until;
         day.Observed += end - offset;
         if (active != null) day.KnownFocus += end - offset;
 
@@ -151,13 +161,15 @@ internal sealed class UsageHistory(Guid session, int sessionId, TimeSpan period,
                 active == key ? UsageState.Foreground : UsageState.Background;
             day.Add(key, app.Run.Name, end - since, state, app.Launch && since == app.Since ? 1 : 0);
             if (!_details.TryGetValue(key, out var spans)) _details.Add(key, spans = []);
-            AppendSpan(spans, new(Stamp(since), until, state, app.Run.Pid, app.Run.Started, _sequence));
+            var observed = since == offset ? from : from.AddTicks((long)((until - from).Ticks * (double)(since - offset) / (end - offset)));
+            AppendSpan(spans, new(observed, until, state, app.Run.Pid, app.Run.Started, _sequence));
         }
     }
 
     private static void AppendSpan(LinkedList<UsageInterval> spans, UsageInterval item)
     {
         if (spans.Last is { Value: var last } node && last.Until == item.From && last.State == item.State &&
+            DateOnly.FromDateTime(last.From.LocalDateTime) == DateOnly.FromDateTime(item.From.LocalDateTime) &&
             last.Pid == item.Pid && last.Started == item.Started)
             node.Value = item with { From = last.From };
         else spans.AddLast(item);
@@ -194,12 +206,14 @@ internal sealed class UsageHistory(Guid session, int sessionId, TimeSpan period,
         var last = period == UsagePeriod.Yesterday ? first : today;
         DateTimeOffset? from = null, until = null;
         long observed = 0, known = 0;
+        bool gaps = false;
         var totals = new Dictionary<string, DailyUsage>();
         foreach (var (date, day) in Days)
         {
             if (date < first || date > last) continue;
             if (from == null || from > day.From) from = day.From;
             if (until == null || until < day.Until) until = day.Until;
+            gaps |= day.HasGaps;
             observed += day.Observed;
             known += day.KnownFocus;
             foreach (var (key, item) in day.Apps)
@@ -217,7 +231,7 @@ internal sealed class UsageHistory(Guid session, int sessionId, TimeSpan period,
                 TimeSpan.FromMilliseconds(item.Foreground), TimeSpan.FromMilliseconds(item.Background), item.Launches,
                 Details(pair.Key, from!.Value, until!.Value));
         }).OrderByDescending(row => row.Total).ThenBy(row => row.Name).ToArray();
-        return new(period, session, from, until, TimeSpan.FromMilliseconds(observed), TimeSpan.FromMilliseconds(known), rows);
+        return new(period, session, from, until, TimeSpan.FromMilliseconds(observed), TimeSpan.FromMilliseconds(known), rows, HasGaps: gaps);
     }
 
     private UsageInterval[] Details(string key, DateTimeOffset first, DateTimeOffset last)

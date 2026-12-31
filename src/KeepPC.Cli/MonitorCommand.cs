@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Text.Json;
 using KeepPC.Cli.Formatting;
 using KeepPC.Monitor;
+using KeepPC.Updates;
 
 namespace KeepPC.Cli;
 
@@ -101,7 +102,13 @@ internal static class MonitorCommand
         Console.CancelKeyPress += Cancel;
         try
         {
-            var session = new MonitorSession();
+            string? directory = null;
+            if (collect && Environment.ProcessPath is { } path)
+            {
+                var desktop = ProductInstallation.FromCli(path).Desktop;
+                directory = Path.Combine(new InstallationPaths(desktop ?? path).Data, "usage");
+            }
+            var session = new MonitorSession { UsageDirectory = directory };
             if (collect)
             {
                 using var process = Process.GetCurrentProcess();
@@ -134,6 +141,7 @@ internal static class MonitorCommand
                     if (report.Warning != null) await Console.Error.WriteLineAsync(report.Warning).ConfigureAwait(false);
                     if (report.From == null) Console.WriteLine("Нет наблюдений за этот период.");
                     else Console.WriteLine($"{report.From?.LocalDateTime:g} – {report.Until?.LocalDateTime:g}   Наблюдение {report.Observed}   Без данных о фокусе {report.Observed - report.KnownFocus}");
+                    if (report.HasGaps) Console.WriteLine("В выбранном периоде есть перерывы в сборе.");
                     Console.WriteLine("Приложение   Всего   На переднем плане   В фоне   Без данных   Запуски");
                     foreach (var row in report.Rows)
                         Console.WriteLine($"{row.Name}   {row.Total}   {(row.Unknown == row.Total ? "–" : row.Foreground.ToString())}   {(row.Unknown == row.Total ? "–" : row.Background.ToString())}   {row.Unknown}   {row.Launches}");
