@@ -77,14 +77,23 @@ internal static class LaunchProbe
     private static async Task CheckLaunchAsync(WindowHost host, ProcessLiveEntry entry, LaunchLabels labels)
     {
         var model = new ProcessHistoryViewModel(host.Window.Feed.ReadProcessesAsync, ProcessMetric.WorkingSet, labels.For);
-        var dialog = new ProcessHistoryWindow(host.Window, model);
-        dialog.Show();
+        host.Shell.History.Show(model);
+        host.Shell.NavigateByKey("history");
         try
         {
             await host.Run.ObserveAsync("open", () => model.OpenAsync(ProcessInstance.From(entry)));
             Require(!model.HasError && model.Selected?.Statistic.Pid == entry.Pid &&
                 model.Selected.Detail == labels.For(entry) && model.Charts.Single().Series.Values[^1] == null,
                 "Завершённый процесс потерян или его график продолжился.");
+            model.Search = entry.Name;
+            var selected = model.Selected;
+            host.Shell.NavigateByKey("processes");
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            host.Shell.NavigateByKey("history");
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            Require(host.Shell.History.Current == model && selected == model.Selected && model.Search == entry.Name,
+                "При возврате потеряны запуск или фильтр.");
+            model.Search = "";
             model.PeakCommand.Execute(null);
             await model.Pending;
             Require(model.AtSample && model.Rows.Length > 1 && model.Selected?.Statistic.Pid == entry.Pid,
@@ -106,7 +115,8 @@ internal static class LaunchProbe
                 "Не получена сводка по именам.");
             host.Run.Record("navigation", new { Groups = model.Rows.Length, Samples = model.LastIndex + 1 });
         }
-        finally { dialog.Close(); }
+        finally { host.Shell.NavigateByKey("monitor"); }
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
     }
 
     private static async Task CheckMenuAsync(WindowHost host)
@@ -123,21 +133,11 @@ internal static class LaunchProbe
         var last = page.LastSequence;
         await host.NextAsync(last);
 
-        // ShowDialog pumps the dispatcher. Inspect and close this dialog from its own nested loop.
-        var inspect = host.Window.Dispatcher.InvokeAsync(async () =>
-        {
-            var dialog = host.Window.OwnedWindows.OfType<ProcessHistoryWindow>().Single();
-            try
-            {
-                var history = (ProcessHistoryViewModel)dialog.DataContext;
-                await history.Pending;
-                Require(history.AtSample && history.Measure.Key == target.Metric && history.Rows.Length > 1 &&
-                    history.Time.Contains(time, StringComparison.Ordinal), "Меню открыло другой замер.");
-                host.Run.Record("menu", new { Selected = target.Window.First, Current = page.LastSequence });
-            }
-            finally { dialog.Close(); }
-        }, DispatcherPriority.ApplicationIdle);
         item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent, item));
-        await inspect.Task.Unwrap();
+        var history = (ProcessHistoryViewModel)host.Shell.History.Current!;
+        await history.Pending;
+        Require(host.Shell.Selected?.Key == "history" && history.AtSample && history.Measure.Key == target.Metric &&
+            history.Rows.Length > 1 && history.Time.Contains(time, StringComparison.Ordinal), "Меню открыло другой замер.");
+        host.Run.Record("menu", new { Selected = target.Window.First, Current = page.LastSequence });
     }
 }

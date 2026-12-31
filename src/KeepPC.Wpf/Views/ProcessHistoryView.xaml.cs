@@ -7,33 +7,37 @@ using KeepShell.Bootstrap;
 
 namespace KeepPC.Wpf.Views;
 
-public partial class ProcessHistoryWindow : Window
+public partial class ProcessHistoryView : UserControl, IView<HistoryPageViewModel>
 {
-    private readonly ProcessHistoryViewModel _view;
+    public ProcessHistoryView() => InitializeComponent();
 
-    internal ProcessHistoryWindow(Window owner, ProcessHistoryViewModel view)
+    private ProcessHistoryViewModel _view => (ProcessHistoryViewModel)Body.DataContext;
+
+    private void HistoryChanged(object sender, DependencyPropertyChangedEventArgs args)
     {
-        _view = view;
-        InitializeComponent();
-        WindowChromeTheming.Attach(this);
-        Owner = owner;
-        DataContext = view;
+        if (args.NewValue is not ProcessHistoryViewModel || args.OldValue is not ProcessHistoryViewModel) return;
+        if (Picker.Visibility == Visibility.Visible) ClosePicker();
+        HistoryContent.RowDefinitions[0].Height = new GridLength(1.25, GridUnitType.Star);
+        HistoryContent.RowDefinitions[2].Height = new GridLength(1, GridUnitType.Star);
+        ChartHeight.Value = 84;
+    }
+
+    private void PageLoaded(object sender, RoutedEventArgs args)
+    {
+        if (DataContext is HistoryPageViewModel { Current: null }) Open(this);
     }
 
     internal static void Open(DependencyObject source, ProcessInstance? instance = null,
         ProcessMetric metric = ProcessMetric.Cpu, ProcessWindow? at = null)
     {
-        if (GetWindow(source) is not MainWindow main) return;
-        var view = new ProcessHistoryViewModel(main.Feed.ReadProcessesAsync, metric, main.Feed.Labels.For);
-        var dialog = new ProcessHistoryWindow(main, view);
-        dialog.Loaded += (_, _) => _ = dialog.LoadPeriodAsync(instance, at);
-        dialog.ShowDialog();
-    }
-
-    private async Task LoadPeriodAsync(ProcessInstance? instance, ProcessWindow? at)
-    {
-        await _view.OpenAsync(instance, at);
-        if (IsVisible && _view.Selected != null) Table.ScrollIntoView(_view.Selected);
+        if (Window.GetWindow(source) is not MainWindow { DataContext: MonitorShellViewModel shell } main) return;
+        if (instance != null || at != null || shell.History.Current == null)
+        {
+            var view = new ProcessHistoryViewModel(main.Feed.ReadProcessesAsync, metric, main.Feed.Labels.For);
+            shell.History.Show(view);
+            _ = view.OpenAsync(instance, at);
+        }
+        shell.NavigateByKey("history");
     }
 
     private void ChooseCharts(object sender, RoutedEventArgs args)
@@ -101,16 +105,17 @@ public partial class ProcessHistoryWindow : Window
 
     private void SelectRow(object sender, SelectionChangedEventArgs args)
     {
-        if (Table.SelectedItem is ProcessHistoryRow row) _view.Select(row);
+        if (Table.SelectedItem is not ProcessHistoryRow row) return;
+        if (_view.Selected == row) Table.ScrollIntoView(row);
+        else _view.Select(row);
     }
 
     private void KeyPressed(object sender, KeyEventArgs args)
     {
-        if (args.Key == Key.Escape)
+        if (args.Key == Key.Escape && Picker.IsVisible)
         {
             args.Handled = true;
-            if (Picker.IsVisible) ClosePicker();
-            else Close();
+            ClosePicker();
             return;
         }
         if (args.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control)
@@ -155,5 +160,4 @@ public partial class ProcessHistoryWindow : Window
         await ProcessPropertiesWindow.OpenAsync(this, sample.Entry, sample.Time, preferOriginal: true, family: sample.Family);
     }
 
-    private void WindowClosed(object? sender, EventArgs args) => _view.Close();
 }

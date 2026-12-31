@@ -6,6 +6,7 @@ using KeepPC.Monitor;
 using KeepPC.Wpf.ViewModels;
 using KeepPC.Wpf.Views;
 using KeepShell.Automation;
+using KeepShell.Services.Platform;
 
 namespace KeepPC.Wpf;
 
@@ -58,21 +59,25 @@ internal static class ProcessHistoryGallery
         await view.OpenAsync();
         if (name == "history-moment") view.PeakCommand.Execute(null);
         if (name == "history-group") view.Grouped = true;
-        Window dialog;
+        var shell = (MonitorShellViewModel)owner.DataContext;
+        shell.History.Show(view);
+        shell.NavigateByKey("history");
+        await context.SettleAsync();
+        var window = (ProcessHistoryView)(ViewCapture.Find(owner, "HistoryPage") ?? throw new InvalidOperationException("HistoryPage"));
+        Window dialog = owner;
         if (name == "history-family" && view.Rows.FirstOrDefault(r => r.Statistic.Pid == 48000) is { } row &&
             await view.InspectAsync(row) is { } sample)
         {
             var family = sample.Family;
             var profile = new ProcessProfile(null, null, null, family.Parents, family.Children, false);
             dialog = new ProcessPropertiesWindow(owner, sample.Entry, profile, sample.Time, true, family, Purpose);
+            dialog.Width = Math.Min(dialog.Width, owner.Width);
+            dialog.Height = Math.Min(dialog.Height, owner.Height);
+            dialog.Show();
         }
-        else dialog = new ProcessHistoryWindow(owner, view);
-        dialog.Width = Math.Min(dialog.Width, owner.Width);
-        dialog.Height = Math.Min(dialog.Height, owner.Height);
-        dialog.Show();
         try
         {
-            if (dialog is ProcessHistoryWindow window && name is "history-moment" or "history-group" or "history-picker")
+            if (name is "history-moment" or "history-group" or "history-picker")
             {
                 Click(window.ChartPicker);
                 Click(window.AllCharts);
@@ -114,7 +119,7 @@ internal static class ProcessHistoryGallery
             await context.SettleAsync();
             return context.Save(dialog, name);
         }
-        finally { dialog.Close(); }
+        finally { if (dialog != owner) dialog.Close(); }
     }
 
     private static void Click(ButtonBase button) => button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));

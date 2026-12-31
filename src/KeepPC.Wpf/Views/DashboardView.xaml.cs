@@ -150,7 +150,7 @@ public partial class DashboardView : UserControl, IView<DashboardViewModel>
         {
             history.Header = $"Все процессы в {at.Time.LocalDateTime:HH:mm:ss}…";
             history.IsEnabled = true;
-            history.Click += (_, _) => ProcessHistoryWindow.Open(this, metric: at.Metric, at: at.Window);
+            history.Click += (_, _) => ProcessHistoryView.Open(this, metric: at.Metric, at: at.Window);
         }
         menu.Items.Insert(0, history);
         if (graph.Series is not { Processors.Count: > 0 } chart ||
@@ -190,7 +190,7 @@ public partial class DashboardView : UserControl, IView<DashboardViewModel>
     private void HistoryAtPoint(object sender, RoutedEventArgs args)
     {
         if (DataContext is DashboardViewModel vm && vm.ProcessesAt(vm.Cursor) is { } at)
-            ProcessHistoryWindow.Open(this, metric: at.Metric, at: at.Window);
+            ProcessHistoryView.Open(this, metric: at.Metric, at: at.Window);
     }
 
     private void OpenLeaders(object sender, RoutedEventArgs args)

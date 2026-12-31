@@ -11,6 +11,7 @@ public sealed partial class MonitorShellViewModel : ShellViewModelBase
     private readonly NavigationItem _settings;
     public DashboardViewModel Dashboard { get; }
     public SensorsViewModel Sensors { get; }
+    internal HistoryPageViewModel History { get; } = new();
     public ProcessesViewModel Processes { get; }
     public PreferencesViewModel Preferences { get; }
     public ToastHostViewModel Toasts { get; }
@@ -76,6 +77,7 @@ public sealed partial class MonitorShellViewModel : ShellViewModelBase
         Sections.Add(new("Монитор", PackIconLucideKind.Activity, dashboard, key: "monitor"));
         Sections.Add(new("Датчики", PackIconLucideKind.Thermometer, Sensors, key: "sensors"));
         Sections.Add(new("Процессы", PackIconLucideKind.List, processes, key: "processes"));
+        Sections.Add(new("История", PackIconLucideKind.History, History, key: "history") { KeepAlive = true });
         Sections.Add(new("Сравнение", PackIconLucideKind.GitCompare, processes.Comparison, key: "comparison"));
         Sections.Add(new("Логи", PackIconLucideKind.ScrollText, logs, key: "logs") { StartsBottomGroup = true });
         Sections.Add(new("Диагностика", PackIconLucideKind.Gauge, diagnostics, key: "diagnostics"));

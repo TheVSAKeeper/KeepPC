@@ -93,6 +93,7 @@ public partial class MainWindow : Window
             return;
         }
         if (_saveBounds && _shell.Preferences.RememberPosition) WindowPlacement.Save(this, _settings, Placement);
+        _shell.History.Close();
         _stop.Dispose();
         base.OnClosing(e);
     }

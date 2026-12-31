@@ -94,7 +94,7 @@ public partial class ProcessesView : UserControl, IView<ProcessesViewModel>
         page.MarkCommand.Execute(row);
     }
 
-    private void OpenHistory(object sender, RoutedEventArgs args) => ProcessHistoryWindow.Open(this);
+    private void OpenHistory(object sender, RoutedEventArgs args) => ProcessHistoryView.Open(this);
 
     private void OpenProcess(object sender, ContextMenuEventArgs args)
     {
@@ -113,7 +113,7 @@ public partial class ProcessesView : UserControl, IView<ProcessesViewModel>
         menu.Items.Add(properties);
         if (row.Instance == null) return true;
         var history = new MenuItem { Header = "История запуска…" };
-        history.Click += (_, _) => ProcessHistoryWindow.Open(this, row.Instance);
+        history.Click += (_, _) => ProcessHistoryView.Open(this, row.Instance);
         menu.Items.Add(history);
         menu.Items.Add(new MenuItem
         {
