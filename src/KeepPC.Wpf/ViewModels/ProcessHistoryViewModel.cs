@@ -51,7 +51,10 @@ internal sealed partial class ProcessHistoryViewModel(
 
     public IReadOnlyList<HistoryMeasure> Measures => HistoryMeasure.All;
     public IReadOnlyList<HistoryDuration> Durations => HistoryDuration.All;
-    public IReadOnlyList<string> Modes { get; } = ["Период", "Замер"];
+    public IReadOnlyList<string> Modes { get; } = ["Период", "Замер", "Использование"];
+    public bool ShowingUsage { get; private set; }
+    public bool ShowingProcesses => !ShowingUsage;
+    public UsageViewModel? Usage { get; init; }
     public ProcessHistoryRow[] Rows { get; private set; } = [];
     public ProcessHistoryRow? Selected { get; private set; }
     private HistoryMeasure[]? _chosen;
@@ -132,11 +135,13 @@ internal sealed partial class ProcessHistoryViewModel(
 
     public int Mode
     {
-        get => _mode;
+        get => ShowingUsage ? 2 : _mode;
         set
         {
-            if (_notifying || value is not (0 or 1) || value == _mode) return;
-            Pending = ChangeModeAsync(value, _cursor);
+            if (_notifying || value is < 0 or > 2 || value == Mode) return;
+            ShowingUsage = value == 2;
+            if (ShowingUsage || value == _mode || !HasPeriod) Notify();
+            else Pending = ChangeModeAsync(value, _cursor);
         }
     }
 
@@ -415,7 +420,11 @@ internal sealed partial class ProcessHistoryViewModel(
         return report;
     }
 
-    internal void Close() => _cancel?.Invoke();
+    internal void Close()
+    {
+        _cancel?.Invoke();
+        Usage?.Cancel();
+    }
 
     private async Task RequestAsync(Func<CancellationToken, Task> action, bool changingCharts = false)
     {

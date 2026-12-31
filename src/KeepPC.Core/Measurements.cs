@@ -104,6 +104,8 @@ public sealed record ProcessLiveEntry(
         return total;
     }
 
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int SessionId { get; init; }
     public DateTimeOffset? StartedAtUtc { get; init; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public ProcessGpu? Gpu { get; init; }

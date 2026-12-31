@@ -35,6 +35,17 @@ internal static class LaunchProbe
                 "Не удалось безопасно определить назначение запуска.");
         }
         await host.NextAsync(page.LastSequence + 1);
+        var usage = await host.Session.ReadUsageAsync(UsagePeriod.Today, CancellationToken.None);
+        using var current = Process.GetCurrentProcess();
+        var key = Windows.ForegroundMonitor.ApplicationKey(current.Id, new DateTimeOffset(current.StartTime));
+        var app = usage.Rows.SingleOrDefault(r => r.Identity == key);
+        var peers = page.Report!.LatestProcesses!.Where(p => p.Name == current.ProcessName && p.StartedAtUtc.HasValue &&
+            Windows.ForegroundMonitor.ApplicationKey(p.Pid, p.StartedAtUtc.Value) == key).ToArray();
+        host.Run.Record("usage", new { Applications = usage.Rows.Length, usage.Observed, usage.KnownFocus,
+            Instances = peers.Length, app?.Total, OwnAnchor = app?.Intervals.Any(i => i.Pid == current.Id) });
+        Require(usage.Observed > TimeSpan.Zero && app?.Total == usage.Observed &&
+            app.Intervals.Any(i => peers.Any(p => p.Pid == i.Pid && p.StartedAtUtc == i.Started)),
+            "Сборщик не учёл приложение или неверно выбрал запуск для графика.");
         await CheckLaunchAsync(host, entry, labels);
         labels.Enable(false);
         Require(labels.For(entry) == null, "Отключение распознавания не удалило подпись.");

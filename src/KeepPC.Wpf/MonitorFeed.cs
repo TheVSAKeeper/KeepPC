@@ -24,6 +24,16 @@ public sealed class MonitorFeed(MonitorSession session, ProcessesViewModel proce
     internal Task<ProcessReport> ReadProcessesAsync(ProcessQuery query, CancellationToken token) =>
         session.ReadProcessesAsync(query, token);
 
+    internal async Task<UsageReport> ReadUsageAsync(UsagePeriod period, CancellationToken token)
+    {
+        try { return await session.ReadUsageAsync(period, token); }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException or JsonException or UnauthorizedAccessException)
+        {
+            log.LogWarning(ex, "Не удалось получить статистику приложений за {Period}", period);
+            throw;
+        }
+    }
+
     internal LaunchLabels Labels => processes.Labels;
 
     private void RecognitionChanged(object? sender, PropertyChangedEventArgs args)

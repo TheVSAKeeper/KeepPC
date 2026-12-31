@@ -61,6 +61,10 @@ internal sealed class SampleHistory(TimeSpan period, TimeSpan? retention, TimePr
     private bool _startsRun = true;
     private IReadOnlyDictionary<int, ProcessActivity>? _activity;
 
+    internal TimeSpan? Retention => retention;
+    internal Guid SessionId => _session;
+    internal long LastSequence => _sequence;
+
     public void Append(LiveSample sample)
     {
         lock (_gate)

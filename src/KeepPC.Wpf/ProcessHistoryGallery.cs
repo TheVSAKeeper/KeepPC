@@ -55,8 +55,12 @@ internal static class ProcessHistoryGallery
         }
         var view = new ProcessHistoryViewModel((query, token) => Task.FromResult(history.ReadProcesses(query, token)!),
             name == "history-group" ? ProcessMetric.WorkingSet : ProcessMetric.Cpu,
-            (_, row) => row.Pid == 48000 ? Purpose : null);
+            (_, row) => row.Pid == 48000 ? Purpose : null)
+        {
+            Usage = new((period, _) => Task.FromResult(UsageExample(period, start)))
+        };
         await view.OpenAsync();
+        if (name == "history-usage") view.Mode = 2;
         if (name == "history-moment") view.PeakCommand.Execute(null);
         if (name == "history-group") view.Grouped = true;
         var shell = (MonitorShellViewModel)owner.DataContext;
@@ -120,6 +124,19 @@ internal static class ProcessHistoryGallery
             return context.Save(dialog, name);
         }
         finally { if (dialog != owner) dialog.Close(); }
+    }
+
+    private static UsageReport UsageExample(UsagePeriod period, DateTimeOffset start)
+    {
+        var names = new[] { "Редактор", "Браузер", "KeepPC", "Терминал", "Studio", "Preview", "Explorer", "Почта" };
+        var rows = names.Select((name, i) => new UsageRow(name, name, TimeSpan.FromMinutes(90 - i * 10),
+            TimeSpan.FromMinutes(24 - i * 3), TimeSpan.FromMinutes(61 - i * 7), i + 1,
+            [
+                new(start, start.AddSeconds(12), UsageState.Background, 48000, start, 12),
+                new(start.AddSeconds(12), start.AddSeconds(48), UsageState.Foreground, 48000, start, 48),
+                new(start.AddSeconds(48), start.AddMinutes(1), UsageState.Closed, 0, default, 60)
+            ])).ToArray();
+        return new(period, Guid.Empty, start.AddHours(-2), start.AddMinutes(1), TimeSpan.FromMinutes(121), TimeSpan.FromMinutes(116), rows);
     }
 
     private static void Click(ButtonBase button) => button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));

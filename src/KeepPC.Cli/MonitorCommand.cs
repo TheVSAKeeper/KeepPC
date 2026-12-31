@@ -16,6 +16,7 @@ internal static class MonitorCommand
         int? minutes = null;
         bool wholeSession = false;
         bool processes = false, byName = false, limit = false;
+        UsagePeriod usage = UsagePeriod.None;
         ProcessMetric? metric = null;
         int? count = null;
         string? sampleKey = null;
@@ -41,6 +42,19 @@ internal static class MonitorCommand
 
             if (++i == args.Length) throw new ArgumentException($"Отсутствует значение {flag}.", nameof(args));
             var value = args[i];
+            if (command == "history" && flag == "--usage")
+            {
+                usage = value switch
+                {
+                    "today" => UsagePeriod.Today,
+                    "yesterday" => UsagePeriod.Yesterday,
+                    "7d" => UsagePeriod.Week,
+                    "30d" => UsagePeriod.Month,
+                    "all" => UsagePeriod.All,
+                    _ => throw new ArgumentException("Выберите период today, yesterday, 7d, 30d или all.", nameof(args))
+                };
+                continue;
+            }
             if (command == "history" && flag == "--metric")
             {
                 metric = Enum.GetValues<ProcessMetric>().FirstOrDefault(m =>
@@ -109,6 +123,23 @@ internal static class MonitorCommand
             }
 
             static void Waiting() => Console.Error.WriteLine("Ожидание подключения к сборщику. Для отмены нажмите Ctrl+C.");
+            if (usage != UsagePeriod.None)
+            {
+                if (processes || pid != 0 || last != 0 || limit || sampleKey != null)
+                    throw new ArgumentException("Для статистики приложений укажите только --usage и период.", nameof(args));
+                var report = await session.ReadUsageAsync(usage, stop.Token, Waiting).ConfigureAwait(false);
+                if (json) Console.WriteLine(ConsoleFormatter.ToJson(report));
+                else
+                {
+                    if (report.Warning != null) await Console.Error.WriteLineAsync(report.Warning).ConfigureAwait(false);
+                    if (report.From == null) Console.WriteLine("Нет наблюдений за этот период.");
+                    else Console.WriteLine($"{report.From?.LocalDateTime:g} – {report.Until?.LocalDateTime:g}   Наблюдение {report.Observed}   Без данных о фокусе {report.Observed - report.KnownFocus}");
+                    Console.WriteLine("Приложение   Всего   На переднем плане   В фоне   Без данных   Запуски");
+                    foreach (var row in report.Rows)
+                        Console.WriteLine($"{row.Name}   {row.Total}   {(row.Unknown == row.Total ? "–" : row.Foreground.ToString())}   {(row.Unknown == row.Total ? "–" : row.Background.ToString())}   {row.Unknown}   {row.Launches}");
+                }
+                return 0;
+            }
             if (processes)
             {
                 var request = new ProcessQuery(metric ?? ProcessMetric.Cpu, last, pid, byName);

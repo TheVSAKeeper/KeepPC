@@ -122,7 +122,8 @@ public readonly record struct ProcessAccounting(long Created, ulong? Disk, ulong
                 extra.Length >= 160 ? BitConverter.ToUInt64(extra[152..]) : null,
                 BitConverter.ToUInt64(row[24..]), suspended);
             result.Add(pid, new(name, BitConverter.ToInt32(row[88..]), count, BitConverter.ToInt32(row[96..]),
-                BitConverter.ToInt64(row[144..]), BitConverter.ToInt64(row[200..]), counters, accounting));
+                BitConverter.ToInt64(row[144..]), BitConverter.ToInt64(row[200..]), counters, accounting)
+            { SessionId = BitConverter.ToInt32(row[100..]) });
             if (next == 0) return result;
             rest = rest[next..];
             address += next;
@@ -136,6 +137,7 @@ public readonly record struct ProcessAccounting(long Created, ulong? Disk, ulong
 internal record struct ProcessSnapshot(string Name, int ParentPid, int Threads, int Handles,
     long WorkingSetBytes, long PrivateBytes, ProcessCounters Counters, ProcessAccounting Accounting)
 {
+    internal int SessionId { get; init; }
     internal double? Trend { get; set; }
     internal ProcessLiveEntry? Published { get; set; }
 }

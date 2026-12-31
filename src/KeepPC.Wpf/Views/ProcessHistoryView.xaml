@@ -51,6 +51,12 @@
   </Style>
  </UserControl.Resources>
  <Grid x:Name="Body" DataContextChanged="HistoryChanged" DataContext="{Binding Current}">
+  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
+  <views:RequiredSegments Style="{StaticResource Monitor.Segments}" ItemsSource="{Binding Modes}" Margin="0,0,0,6"
+     SelectedIndex="{Binding Mode, Mode=TwoWay}" AutomationProperties.Name="Режим истории"/>
+  <views:UsageView Grid.Row="1" x:Name="UsagePage" DataContext="{Binding Usage}"
+                   Visibility="{Binding DataContext.ShowingUsage, ElementName=Body, Converter={StaticResource BoolToVisibility}}"/>
+  <Grid Grid.Row="1" Visibility="{Binding ShowingProcesses, Converter={StaticResource BoolToVisibility}}">
   <Grid.RowDefinitions>
    <RowDefinition Height="Auto"/>
    <RowDefinition Height="Auto"/>
@@ -59,13 +65,11 @@
   </Grid.RowDefinitions>
   <Grid x:Name="Filters">
    <Grid.ColumnDefinitions>
-    <ColumnDefinition Width="1.25*" MinWidth="155" MaxWidth="220"/>
+    <ColumnDefinition Width="0"/>
     <ColumnDefinition Width="1.2*"/>
     <ColumnDefinition Width="1.4*" MaxWidth="195"/>
     <ColumnDefinition Width="Auto"/>
    </Grid.ColumnDefinitions>
-   <views:RequiredSegments Style="{StaticResource Monitor.Segments}" ItemsSource="{Binding Modes}"
-     SelectedIndex="{Binding Mode, Mode=TwoWay}" AutomationProperties.Name="Период или отдельный замер" IsEnabled="{Binding HasPeriod}"/>
    <ComboBox Grid.Column="1" Style="{StaticResource Chooser}" ItemsSource="{Binding Measures}" ToolTip="{Binding Measure.Hint}"
              SelectedItem="{Binding Measure, Mode=TwoWay}" AutomationProperties.Name="Показатель процесса"/>
    <ComboBox Grid.Column="2" Style="{StaticResource Chooser}" ItemsSource="{Binding Durations}" ToolTip="{Binding Duration.Title}"
@@ -290,5 +294,6 @@
     </TextBlock.Style>
    </TextBlock>
   </DockPanel>
+  </Grid>
  </Grid>
 </UserControl>

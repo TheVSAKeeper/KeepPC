@@ -23,13 +23,20 @@ public sealed class NetworkRules
     private static extern bool GetProcessTimes(SafeProcessHandle process, out long creation, out long exit,
         out long kernel, out long user);
 
-    private static string? Image(int pid, long created)
+    internal static SafeProcessHandle? OpenInstance(int pid, long created)
     {
         if (pid <= 4 || created <= 0) return null;
-        using var handle = OpenProcess(0x1000, false, pid);
-        if (handle.IsInvalid || !GetProcessTimes(handle, out long actual, out _, out _, out _) || created != actual)
-            return null;
-        return Win32.ProcessImagePath(handle);
+        var handle = OpenProcess(0x1000, false, pid);
+        if (!handle.IsInvalid && GetProcessTimes(handle, out long actual, out _, out _, out _) && created == actual)
+            return handle;
+        handle.Dispose();
+        return null;
+    }
+
+    private static string? Image(int pid, long created)
+    {
+        using var handle = OpenInstance(pid, created);
+        return handle == null ? null : Win32.ProcessImagePath(handle);
     }
 
     public static void Set(int pid, DateTimeOffset startedAtUtc, NetworkRole role) =>

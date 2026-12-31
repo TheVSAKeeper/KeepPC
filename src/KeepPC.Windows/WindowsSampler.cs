@@ -221,7 +221,7 @@ public static class WindowsSampler
 
         // GPU entries expose a mutable per-adapter dictionary. Keep it private to the sample.
         if (gpu == null && previous is { Gpu: null } && started != null && previous.StartedAtUtc == started &&
-            previous.Pid == pid && previous.Name == now.Name && previous.ParentPid == now.ParentPid &&
+            previous.SessionId == now.SessionId && previous.Pid == pid && previous.Name == now.Name && previous.ParentPid == now.ParentPid &&
             previous.ParentAlive == parentAlive && previous.ParentName == parentName &&
             previous.CpuRate == cpu && previous.ReadRate == read && previous.WriteRate == write &&
             previous.WorkingSetMb == workingSet && previous.PrivateMemoryMb == privateMemory &&
@@ -242,6 +242,7 @@ public static class WindowsSampler
             Traffic = traffic,
             Gpu = gpu,
             StartedAtUtc = started,
+            SessionId = now.SessionId,
             HasCpuRate = cpu.HasValue,
             HasReadRate = read.HasValue,
             HasWriteRate = write.HasValue

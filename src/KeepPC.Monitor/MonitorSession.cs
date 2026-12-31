@@ -18,6 +18,7 @@ public sealed class MonitorSession
     private const int PeaksPid = -3;
     private const int BatchesPid = -4;
     private const int ProcessesPid = -5;
+    private const int UsagePid = -6;
     private const byte QueryProtocol = 1;
     private const int SampleRequestSize = 4 + 16 + 8;
     private readonly string _name;
@@ -129,7 +130,9 @@ public sealed class MonitorSession
         Func<int>? rankingSize)
     {
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(token);
-        var server = ServeAsync(history, lifetime.Token);
+        var usage = new UsageCollector(history.SessionId, period, history.Retention);
+        await using var cleanup = usage.ConfigureAwait(false);
+        var server = ServeAsync(history, lifetime.Token, usage);
         long completed = 0;
         var sampler = Task.Run(() =>
         {
@@ -137,6 +140,7 @@ public sealed class MonitorSession
             {
                 if (lifetime.IsCancellationRequested) break;
                 history.Append(sample);
+                usage.Append(sample, history.LastSequence);
                 onSample?.Invoke(history.Read(new HistoryQuery(0, rankingSize?.Invoke() ?? 3, 0), latestOnly: true));
                 if (++completed == count) break;
             }
@@ -151,7 +155,7 @@ public sealed class MonitorSession
         return completed;
     }
 
-    internal async Task ServeAsync(SampleHistory history, CancellationToken token)
+    internal async Task ServeAsync(SampleHistory history, CancellationToken token, UsageCollector? usage = null)
     {
         var clients = new List<Task>();
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(token);
@@ -171,7 +175,7 @@ public sealed class MonitorSession
                     await pipe.DisposeAsync().ConfigureAwait(false);
                     throw;
                 }
-                clients.Add(ServeClientAsync(pipe, history, stop.Token));
+                clients.Add(ServeClientAsync(pipe, history, stop.Token, usage));
                 clients.RemoveAll(task => task.IsCompleted);
             }
         }
@@ -182,16 +186,16 @@ public sealed class MonitorSession
         }
     }
 
-    private static async Task ServeClientAsync(NamedPipeServerStream pipe, SampleHistory history, CancellationToken token)
+    private static async Task ServeClientAsync(NamedPipeServerStream pipe, SampleHistory history, CancellationToken token, UsageCollector? usage)
     {
-        try { await ReplyAsync(pipe, history, token).ConfigureAwait(false); }
+        try { await ReplyAsync(pipe, history, token, usage).ConfigureAwait(false); }
         catch (Exception ex)
         {
             System.Diagnostics.Trace.TraceError("History response failed: {0}", ex);
         }
     }
 
-    private static async Task ReplyAsync(NamedPipeServerStream pipe, SampleHistory history, CancellationToken token)
+    private static async Task ReplyAsync(NamedPipeServerStream pipe, SampleHistory history, CancellationToken token, UsageCollector? usage)
     {
         using (pipe)
         {
@@ -203,6 +207,17 @@ public sealed class MonitorSession
                     BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(4)),
                     BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(8)));
                 int requestPid = query.Pid;
+                if (requestPid == UsagePid)
+                {
+                    if (usage == null || query.Seconds != 0 || !Enum.IsDefined((UsagePeriod)query.Top) || query.Top == 0) return;
+                    await pipe.WriteAsync(new byte[] { QueryProtocol }, token).ConfigureAwait(false);
+                    var operation = new byte[sizeof(int)];
+                    await pipe.ReadExactlyAsync(operation, token).ConfigureAwait(false);
+                    if (BinaryPrimitives.ReadInt32LittleEndian(operation) != 0) return;
+                    var result = usage.Read((UsagePeriod)query.Top);
+                    await JsonSerializer.SerializeAsync(pipe, result, HistoryJsonContext.Default.UsageReport, token).ConfigureAwait(false);
+                    return;
+                }
                 if (requestPid == ProcessesPid)
                 {
                     await pipe.WriteAsync(new byte[] { QueryProtocol }, token).ConfigureAwait(false);
@@ -247,6 +262,18 @@ public sealed class MonitorSession
     {
         query.Validate();
         return await RequestAsync(query, token, onWaiting).ConfigureAwait(false);
+    }
+
+    public async Task<UsageReport> ReadUsageAsync(UsagePeriod period, CancellationToken token, Action? onWaiting = null)
+    {
+        if (period == UsagePeriod.None || !Enum.IsDefined(period)) throw new ArgumentOutOfRangeException(nameof(period));
+        using var pipe = CreateClient();
+        if (!await SendAsync(pipe, new(0, (int)period, 0), UsagePid, onWaiting, token).ConfigureAwait(false))
+            throw new InvalidOperationException("Для статистики приложений обновите и перезапустите сборщик KeepPC.");
+        var result = await JsonSerializer.DeserializeAsync(pipe, HistoryJsonContext.Default.UsageReport, token).ConfigureAwait(false);
+        if (result == null || result.Period != period || result.Rows == null)
+            throw new InvalidDataException("Сборщик не вернул статистику за выбранный период.");
+        return result;
     }
 
     public async Task<ProcessReport> ReadProcessesAsync(ProcessQuery query, CancellationToken token,
@@ -387,7 +414,7 @@ public sealed class MonitorSession
         BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(4), query.Top);
         BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(8), requestPid);
         await pipe.WriteAsync(bytes, token).ConfigureAwait(false);
-        if (requestPid is SamplePid or PeaksPid or BatchesPid or ProcessesPid)
+        if (requestPid is SamplePid or PeaksPid or BatchesPid or ProcessesPid or UsagePid)
         {
             // Older collectors reject an unknown negative PID by closing the pipe without a response.
             if (await pipe.ReadAsync(bytes.AsMemory(0, 1), token).ConfigureAwait(false) == 0) return false;

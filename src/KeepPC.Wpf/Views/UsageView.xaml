@@ -1,0 +1,78 @@
+<UserControl x:Class="KeepPC.Wpf.Views.UsageView"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:ks="https://schemas.keepshell.dev/wpf" IsVisibleChanged="VisibilityChanged" DataContextChanged="ContextChanged">
+ <UserControl.Resources>
+  <Style x:Key="Cell" TargetType="TextBlock" BasedOn="{StaticResource Monitor.Sub}">
+   <Setter Property="Foreground" Value="{DynamicResource Fg.Primary}"/>
+   <Setter Property="TextAlignment" Value="Right"/>
+   <Setter Property="VerticalAlignment" Value="Center"/>
+   <Setter Property="Typography.NumeralAlignment" Value="Tabular"/>
+   <Setter Property="TextWrapping" Value="NoWrap"/>
+   <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+  </Style>
+ </UserControl.Resources>
+ <Grid>
+  <Grid.RowDefinitions>
+   <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+   <RowDefinition Height="2*"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/>
+  </Grid.RowDefinitions>
+  <DockPanel>
+   <Button DockPanel.Dock="Right" Style="{StaticResource Monitor.Button}" Margin="6,0,0,0" Command="{Binding LoadCommand}"
+           ToolTip="Обновить статистику" AutomationProperties.Name="Обновить статистику">
+    <ks:VectorIcon Kind="RefreshCw" Width="16" Height="16"/>
+   </Button>
+   <ComboBox Style="{StaticResource ComboBox.Form}" ItemsSource="{Binding Periods}" SelectedIndex="{Binding Index, Mode=TwoWay}"
+             AutomationProperties.Name="Период использования"/>
+  </DockPanel>
+  <TextBlock Grid.Row="1" Text="{Binding Status}" Margin="0,6" Style="{StaticResource Monitor.Sub}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+  <Border Grid.Row="2" Background="{DynamicResource Bg.Surface}" CornerRadius="{DynamicResource Radius.S}" Padding="6,5,21,5">
+   <Grid>
+    <Grid.ColumnDefinitions>
+     <ColumnDefinition Width="1.55*"/><ColumnDefinition/><ColumnDefinition Width="1.3*"/><ColumnDefinition/><ColumnDefinition Width="0.88*"/>
+    </Grid.ColumnDefinitions>
+    <TextBlock Style="{StaticResource Cell}" TextAlignment="Left" Text="Приложение"/>
+    <TextBlock Grid.Column="1" Style="{StaticResource Cell}" Text="Всего"/>
+    <TextBlock Grid.Column="2" Style="{StaticResource Cell}" TextWrapping="Wrap" Text="На переднем плане"/>
+    <TextBlock Grid.Column="3" Style="{StaticResource Cell}" Text="В фоне"/>
+    <TextBlock Grid.Column="4" Style="{StaticResource Cell}" Text="Запуски" ToolTip="Появления приложения после отсутствия всех его процессов"/>
+   </Grid>
+  </Border>
+  <ListBox Grid.Row="3" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected, Mode=TwoWay}"
+           ItemContainerStyle="{StaticResource Monitor.Row}" BorderThickness="0" Background="Transparent"
+           ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Visible"
+           VirtualizingPanel.VirtualizationMode="Recycling" AutomationProperties.Name="Время использования приложений">
+   <ListBox.ItemTemplate>
+    <DataTemplate>
+     <Grid Margin="5,6" ToolTip="{Binding Value}" AutomationProperties.Name="{Binding Value}">
+      <Grid.ColumnDefinitions>
+       <ColumnDefinition Width="1.55*"/><ColumnDefinition/><ColumnDefinition Width="1.3*"/><ColumnDefinition/><ColumnDefinition Width="0.88*"/>
+      </Grid.ColumnDefinitions>
+      <TextBlock Style="{StaticResource Cell}" TextAlignment="Left" Text="{Binding Title}" FontWeight="SemiBold"/>
+      <TextBlock Grid.Column="1" Style="{StaticResource Cell}" Text="{Binding Total}"/>
+      <TextBlock Grid.Column="2" Style="{StaticResource Cell}" Text="{Binding Foreground}" Foreground="{DynamicResource Accent.Text}"/>
+      <TextBlock Grid.Column="3" Style="{StaticResource Cell}" Text="{Binding Background}"/>
+      <TextBlock Grid.Column="4" Style="{StaticResource Cell}" Text="{Binding Row.Launches}"/>
+     </Grid>
+    </DataTemplate>
+   </ListBox.ItemTemplate>
+  </ListBox>
+  <TextBlock Grid.Row="4" Margin="0,6" Style="{StaticResource Monitor.Sub}" TextWrapping="Wrap" Text="{Binding Detail}"/>
+  <ListBox Grid.Row="5" ItemsSource="{Binding Details}" ItemContainerStyle="{StaticResource Monitor.Row}" Background="Transparent"
+           BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.VirtualizationMode="Recycling"
+           AutomationProperties.Name="Интервалы работы приложения">
+   <ListBox.ItemTemplate>
+    <DataTemplate>
+     <DockPanel Margin="4,2">
+      <Button DockPanel.Dock="Right" Visibility="{Binding HasSample, Converter={StaticResource BoolToVisibility}}" Click="OpenSample"
+              Style="{StaticResource Monitor.Button}" ToolTip="Открыть график запуска за этот интервал" AutomationProperties.Name="Открыть график запуска">
+       <ks:VectorIcon Kind="ChartLine" Width="15" Height="15"/>
+      </Button>
+      <TextBlock DockPanel.Dock="Left" Style="{StaticResource Cell}" Text="{Binding Title}" Margin="0,0,8,0"/>
+      <TextBlock Style="{StaticResource Cell}" Text="{Binding Value}" TextWrapping="Wrap" TextAlignment="Left"/>
+     </DockPanel>
+    </DataTemplate>
+   </ListBox.ItemTemplate>
+  </ListBox>
+ </Grid>
+</UserControl>
